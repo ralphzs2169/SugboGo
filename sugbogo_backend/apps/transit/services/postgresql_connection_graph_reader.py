@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
 from apps.transit.services.route_connection_service import RouteConnection, TransferValidationStatus
+from apps.transit.services.transfer_graph_logical_budget import LOGICAL_BYTE_VERSION
 from apps.transit.services.transfer_graph_storage_service import geometry_fingerprint
 from apps.transit.transfer_graph_models import (
     TransferGraphConnection,
@@ -71,7 +72,7 @@ def directed_summaries(revision_id: int):
 
 
 class PostgreSQLConnectionGraphReader:
-    """Serve directed adjacency and connections from a single sealed artifact import."""
+    """Serve directed adjacency and verified costs from a single sealed revision."""
 
     uncovered_variant_ids = ()
 
@@ -85,11 +86,14 @@ class PostgreSQLConnectionGraphReader:
             raise ValueError("Database graph revision does not exist.") from error
         if revision.TGRV_STATE != TransferGraphRevision.State.SEALED:
             raise ValueError("Database graph revision must be sealed.")
-        if revision.TGRV_ARTIFACT_REVISION is None:
-            raise ValueError("Database graph revision has no verified artifact budget metadata.")
+        if (
+            revision.TGRV_ARTIFACT_REVISION is None
+            and revision.TGRV_LOGICAL_BYTE_VERSION != LOGICAL_BYTE_VERSION
+        ):
+            raise ValueError("Database graph revision has no verified logical budget metadata.")
 
         self.revision_id = revision.pk
-        self.revision = revision.TGRV_ARTIFACT_REVISION
+        self.revision = revision.TGRV_ARTIFACT_REVISION or f"postgresql-{revision.pk}"
         self._identities = dict(TransferGraphRouteSnapshot.objects.filter(
             TGRV_ID_id=revision.pk,
         ).values_list("TGVS_VARIANT_ID", "TGVS_GEOMETRY_FINGERPRINT"))

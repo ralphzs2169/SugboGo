@@ -11,7 +11,7 @@ class TransferGraphMigrationTests(TransactionTestCase):
 
     def test_additive_schema_preserves_routes_and_leaves_graph_inactive(self):
         before = [("transit", "0002_delete_transit_transfer")]
-        after = [("transit", "0005_artifact_graph_budget_metadata")]
+        after = [("transit", "0007_verify_mixed_graph_memberships")]
         executor = MigrationExecutor(connection)
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(after))
         executor.migrate(before)

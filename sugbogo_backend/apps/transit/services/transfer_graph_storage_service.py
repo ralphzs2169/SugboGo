@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import sys
 from collections.abc import Iterable
 from itertools import batched
 from pathlib import Path
@@ -14,8 +15,10 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.transit.services import (
     coordinate_route_matching_service,
+    development_connection_graph_service,
     route_connection_pair_builder,
     route_connection_service,
+    transfer_graph_logical_budget,
 )
 from apps.transit.services.development_connection_graph_service import connection_record, digest
 from apps.transit.services.route_connection_service import (
@@ -25,6 +28,12 @@ from apps.transit.services.route_connection_service import (
     iter_eligible_route_pairs,
 )
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
+from apps.transit.services.transfer_graph_logical_budget import (
+    LOGICAL_BYTE_VERSION,
+    assign_logical_id,
+    logical_connection_line,
+    logical_ids_for_pair,
+)
 from apps.transit.transfer_graph_models import (
     TransferGraphConnection,
     TransferGraphDirection,
@@ -42,7 +51,7 @@ FINAL_PAIR_STATES = (
 )
 
 
-def discovery_fingerprint():
+def discovery_fingerprint(*, logical_byte_budget=False):
     """Bind stored pair results to the current builder, settings and spatial runtime."""
     with connection.cursor() as cursor:
         cursor.execute("SELECT PostGIS_Full_Version(), current_setting('server_version_num')")
@@ -53,7 +62,7 @@ def discovery_fingerprint():
         coordinate_route_matching_service,
         route_connection_pair_builder,
     )
-    return digest({
+    profile = {
         "version": DISCOVERY_STORAGE_VERSION,
         "sources": {
             module.__name__: hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
@@ -65,7 +74,34 @@ def discovery_fingerprint():
         "maximum_transfer_distance_meters": route_connection_service.MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
         "connection_area_meters": route_connection_service.CONNECTION_AREA_METERS,
         "maximum_candidates_per_area": route_connection_service.MAXIMUM_CANDIDATES_PER_AREA,
-    })
+    }
+    if logical_byte_budget:
+        defaults = route_connection_service.RouteConnectionService.discover.__kwdefaults__
+        profile["native_logical_byte_version"] = LOGICAL_BYTE_VERSION
+        profile["python"] = [sys.implementation.name, list(sys.version_info[:3])]
+        for module in (development_connection_graph_service, transfer_graph_logical_budget):
+            profile["sources"][module.__name__] = hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
+        profile["discovery_parameters"] = {
+            name: defaults[name]
+            for name in (
+                "maximum_transfer_distance_meters",
+                "connection_area_meters",
+                "maximum_candidates_per_area",
+                "maximum_segment_pairs",
+                "maximum_broad_phase_work",
+            )
+        }
+        profile["pair_limits"] = {
+            name: getattr(route_connection_pair_builder, name)
+            for name in (
+                "PAIR_EXACT_CHECKS",
+                "PAIR_GENERATED_POSITIONS",
+                "PAIR_RETAINED_CONNECTIONS",
+                "PAIR_PYTHON_BYTES",
+                "PAIR_SECONDS",
+            )
+        }
+    return digest(profile)
 
 
 def geometry_fingerprint(
@@ -106,17 +142,56 @@ def validate_connection(
             raise ValidationError("Transfer point disagrees with its ordered route position.")
 
 
+def eligible_pair_snapshots(
+    revision,
+    first_variant_id,
+    second_variant_id,
+):
+    """Resolve the two immutable endpoints in canonical managed-ID order."""
+    snapshots = list(revision.route_snapshots.filter(
+        TGVS_VARIANT_ID__in=(first_variant_id, second_variant_id),
+    ).order_by("TGVS_VARIANT_ID"))
+    geometries = {
+        snapshot.TGVS_VARIANT_ID: snapshot.TGVS_GEOMETRY
+        for snapshot in snapshots
+    }
+    codes = {
+        snapshot.TGVS_VARIANT_ID: snapshot.TGVS_ROUTE_CODE
+        for snapshot in snapshots
+    }
+    if next(iter_eligible_route_pairs(geometries, codes), None) is None:
+        raise ValidationError("The revision does not have an eligible pair for those variants.")
+    return snapshots
+
+
+def pair_result_identity(
+    revision,
+    low,
+    high,
+):
+    """Describe one canonical calculation without creating or linking a result."""
+    return {
+        "TGPR_LOW_VARIANT_ID": low.TGVS_VARIANT_ID,
+        "TGPR_HIGH_VARIANT_ID": high.TGVS_VARIANT_ID,
+        "TGPR_LOW_FINGERPRINT": low.TGVS_GEOMETRY_FINGERPRINT,
+        "TGPR_HIGH_FINGERPRINT": high.TGVS_GEOMETRY_FINGERPRINT,
+        "TGPR_DISCOVERY_FINGERPRINT": revision.TGRV_DISCOVERY_FINGERPRINT,
+    }
+
+
 class TransferGraphStorageService:
     """Persist independent graph revisions without publishing them to routing."""
 
     @staticmethod
-    def create_revision():
+    def create_revision(*, logical_byte_budget=False):
         """Start an inactive revision using the current discovery fingerprint."""
-        return TransferGraphRevision.objects.create(
-            TGRV_DISCOVERY_FINGERPRINT=discovery_fingerprint(),
-        )
+        values = {"TGRV_DISCOVERY_FINGERPRINT": discovery_fingerprint(logical_byte_budget=logical_byte_budget)}
+        if logical_byte_budget:
+            values["TGRV_LOGICAL_BYTE_VERSION"] = LOGICAL_BYTE_VERSION
+        return TransferGraphRevision.objects.create(**values)
 
     @staticmethod
+    @transaction.atomic
     def add_snapshot(
         *,
         revision_id,
@@ -129,6 +204,11 @@ class TransferGraphStorageService:
     ):
         """Record immutable route inputs from either Admin or a prepared import."""
         TransitSpatialValidationService.validate_geometry(geometry)
+        byte_version = TransferGraphRevision.objects.values_list(
+            "TGRV_LOGICAL_BYTE_VERSION", flat=True,
+        ).get(pk=revision_id)
+        if byte_version == LOGICAL_BYTE_VERSION:
+            assign_logical_id(variant_id)
         fields = {
             "TGVS_ROUTE_ID": route_id,
             "TGVS_ROUTE_CODE": route_code,
@@ -153,6 +233,7 @@ class TransferGraphStorageService:
         first_variant_id,
         second_variant_id,
         artifact_byte_costs: tuple[int, int] | None = None,
+        compatible_result: TransferGraphPairResult | None = None,
     ):
         """Attach one eligible canonical pair and reuse matching computation inputs."""
         try:
@@ -160,30 +241,13 @@ class TransferGraphStorageService:
         except TransferGraphRevision.DoesNotExist as error:
             raise NotFound("Transfer graph revision was not found.") from error
 
-        snapshots = list(
-            revision.route_snapshots.filter(
-                TGVS_VARIANT_ID__in=(first_variant_id, second_variant_id),
-            ).order_by("TGVS_VARIANT_ID"),
-        )
-        geometries = {
-            item.TGVS_VARIANT_ID: item.TGVS_GEOMETRY
-            for item in snapshots
-        }
-        codes = {
-            item.TGVS_VARIANT_ID: item.TGVS_ROUTE_CODE
-            for item in snapshots
-        }
-        if next(iter_eligible_route_pairs(geometries, codes), None) is None:
-            raise ValidationError("The revision does not have an eligible pair for those variants.")
-
-        low, high = snapshots
-        result, _ = TransferGraphPairResult.objects.get_or_create(
-            TGPR_LOW_VARIANT_ID=low.TGVS_VARIANT_ID,
-            TGPR_HIGH_VARIANT_ID=high.TGVS_VARIANT_ID,
-            TGPR_LOW_FINGERPRINT=low.TGVS_GEOMETRY_FINGERPRINT,
-            TGPR_HIGH_FINGERPRINT=high.TGVS_GEOMETRY_FINGERPRINT,
-            TGPR_DISCOVERY_FINGERPRINT=revision.TGRV_DISCOVERY_FINGERPRINT,
-        )
+        low, high = eligible_pair_snapshots(revision, first_variant_id, second_variant_id)
+        if compatible_result is None:
+            result, _ = TransferGraphPairResult.objects.get_or_create(**pair_result_identity(revision, low, high))
+        else:
+            if revision.TGRV_LOGICAL_BYTE_VERSION != LOGICAL_BYTE_VERSION:
+                raise ValidationError("Cross-profile reuse requires a versioned logical budget.")
+            result = compatible_result
         forward_bytes, reverse_bytes = artifact_byte_costs or (None, None)
         membership, _ = TransferGraphRevisionPair.objects.get_or_create(
             TGRV_ID=revision,
@@ -214,6 +278,7 @@ class TransferGraphStorageService:
         """Store a successful calculation atomically, consuming at most one batch of edges at a time."""
         try:
             membership = TransferGraphRevisionPair.objects.select_related(
+                "TGRV_ID",
                 "TGMP_LOW",
                 "TGMP_HIGH",
             ).get(pk=membership_id)
@@ -230,6 +295,9 @@ class TransferGraphStorageService:
 
         low = membership.TGMP_LOW
         high = membership.TGMP_HIGH
+        logical_ids = None
+        if membership.TGRV_ID.TGRV_LOGICAL_BYTE_VERSION == LOGICAL_BYTE_VERSION:
+            logical_ids = logical_ids_for_pair((low.TGVS_VARIANT_ID, high.TGVS_VARIANT_ID))
         directions = {}
         for reverse, source, target in ((False, low, high), (True, high, low)):
             summary = TransferGraphDirection.objects.create(
@@ -251,8 +319,11 @@ class TransferGraphStorageService:
                 validate_connection(link, source_geometry, target_geometry)
                 summary.TGDR_CONNECTION_COUNT += 1
                 # Charge the full logical JSONL block, as the file reader does before filtering.
-                encoded = json.dumps(connection_record(link), separators=(",", ":"), allow_nan=False)
-                summary.TGDR_BYTE_COUNT += len(encoded.encode()) + 1
+                if logical_ids is None:
+                    encoded = json.dumps(connection_record(link), separators=(",", ":"), allow_nan=False)
+                    summary.TGDR_BYTE_COUNT += len(encoded.encode()) + 1
+                else:
+                    summary.TGDR_BYTE_COUNT += len(logical_connection_line(link, logical_ids))
                 rows.append(TransferGraphConnection(
                     TGDR_ID=summary,
                     TGCO_ALIGHT_FRACTION=link.alighting_position.fraction,
@@ -265,6 +336,11 @@ class TransferGraphStorageService:
             TransferGraphConnection.objects.bulk_create(rows)
 
         summaries = [summary for summary, _, _ in directions.values()]
+        if logical_ids is not None and [summary.TGDR_BYTE_COUNT for summary in summaries] != [
+            membership.TGMP_ARTIFACT_FORWARD_BYTES,
+            membership.TGMP_ARTIFACT_REVERSE_BYTES,
+        ]:
+            raise ValidationError("Native logical costs do not match the complete directed blocks.")
         TransferGraphDirection.objects.bulk_update(
             summaries,
             ["TGDR_CONNECTION_COUNT", "TGDR_BYTE_COUNT"],

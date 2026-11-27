@@ -155,6 +155,27 @@ def _inventory_fingerprint(inventory):
     ])
 
 
+def artifact_source_key(
+    index,
+    index_sha256,
+):
+    """Bind a verified revision, graph hash and index hash to an import source."""
+    return digest({
+        "kind": "transfer_graph_artifact_import_v1",
+        "revision": index.revision,
+        "graph": index.graph_sha256,
+        "index": index_sha256,
+    })
+
+
+def artifact_import_key(
+    source_key,
+    inventory_fingerprint,
+):
+    """Bind an artifact source to the exact managed inventory used during import."""
+    return digest({"source": source_key, "managed_inventory": inventory_fingerprint})
+
+
 @contextmanager
 def _import_lock(import_key):
     """Keep one session responsible for an import while committing each pair separately."""
@@ -226,16 +247,8 @@ class TransferGraphArtifactImport:
                     raise ValueError("An artifact direction exceeds the bounded import block size.")
                 self.record_count += block.count
         self.confirmed_sha256 = expected_sha256
-        self.source_key = digest({
-            "kind": "transfer_graph_artifact_import_v1",
-            "revision": self.index.revision,
-            "graph": self.graph_sha256,
-            "index": self.index_sha256,
-        })
-        self.import_key = digest({
-            "source": self.source_key,
-            "managed_inventory": self.inventory_fingerprint,
-        })
+        self.source_key = artifact_source_key(self.index, self.index_sha256)
+        self.import_key = artifact_import_key(self.source_key, self.inventory_fingerprint)
 
     def _report(self):
         """Return stable provenance and progress without exposing route rows."""

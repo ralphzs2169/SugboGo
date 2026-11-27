@@ -5,6 +5,8 @@ from apps.transit.transfer_graph_models import (  # noqa: F401
     TransferGraphActiveRevision,
     TransferGraphConnection,
     TransferGraphDirection,
+    TransferGraphLogicalDirection,
+    TransferGraphPairCompatibility,
     TransferGraphPairResult,
     TransferGraphRevision,
     TransferGraphRevisionPair,

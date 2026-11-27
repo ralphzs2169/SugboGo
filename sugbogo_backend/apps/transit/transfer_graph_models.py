@@ -20,6 +20,7 @@ class TransferGraphRevision(models.Model):
     TGRV_DISCOVERY_FINGERPRINT = models.CharField(max_length=64)
     TGRV_ARTIFACT_IMPORT_KEY = models.CharField(max_length=64, null=True, unique=True)
     TGRV_ARTIFACT_REVISION = models.CharField(max_length=64, null=True)
+    TGRV_LOGICAL_BYTE_VERSION = models.PositiveSmallIntegerField(null=True)
     TGRV_STATE = models.CharField(
         max_length=8,
         choices=State,
@@ -34,6 +35,13 @@ class TransferGraphRevision(models.Model):
             models.Index(fields=["TGRV_STATE", "TGRV_ID"], name="tgrv_state_id_idx"),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGRV_LOGICAL_BYTE_VERSION__isnull=True)
+                    | models.Q(TGRV_LOGICAL_BYTE_VERSION=1, TGRV_ARTIFACT_REVISION__isnull=True)
+                ),
+                name="tgrv_native_logical_byte_version",
+            ),
             models.CheckConstraint(
                 condition=models.Q(TGRV_DISCOVERY_FINGERPRINT__regex=SHA256_PATTERN),
                 name="tgrv_discovery_sha256",
@@ -197,6 +205,7 @@ class TransferGraphRevisionPair(models.Model):
         db_index=False,
         related_name="pairs_as_high",
     )
+    # These columns also hold native costs under the versioned legacy wire format.
     TGMP_ARTIFACT_FORWARD_BYTES = models.PositiveBigIntegerField(null=True)
     TGMP_ARTIFACT_REVERSE_BYTES = models.PositiveBigIntegerField(null=True)
 
@@ -323,4 +332,56 @@ class TransferGraphActiveRevision(models.Model):
         db_table = "TRANSFER_GRAPH_ACTIVE_REVISION"
         constraints = [
             models.CheckConstraint(condition=models.Q(TGAR_ID=1), name="tgar_singleton"),
+        ]
+
+
+class TransferGraphLogicalDirection(models.Model):
+    """Bind a durable wire-format direction ID to one managed variant."""
+
+    TGLD_ID = models.PositiveBigIntegerField(primary_key=True)
+    TGLD_VARIANT_ID = models.PositiveIntegerField(unique=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_LOGICAL_DIRECTION"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(TGLD_ID__gt=0, TGLD_VARIANT_ID__gt=0),
+                name="tgld_positive_ids",
+            ),
+        ]
+
+
+class TransferGraphPairCompatibility(models.Model):
+    """Record an exact replay of one sealed artifact pair under a native fingerprint."""
+
+    TGPC_ID = models.BigAutoField(primary_key=True)
+    TGPC_SOURCE = models.ForeignKey(
+        TransferGraphRevisionPair,
+        on_delete=models.PROTECT,
+        db_column="TGPC_SOURCE_ID",
+        db_index=False,
+        related_name="compatibility_receipts",
+    )
+    TGPC_NATIVE_FINGERPRINT = models.CharField(max_length=64)
+    TGPC_RECORD_SHA256 = models.CharField(max_length=64)
+    TGPC_LOW_LOGICAL_ID = models.PositiveBigIntegerField()
+    TGPC_HIGH_LOGICAL_ID = models.PositiveBigIntegerField()
+    TGPC_CREATED_AT = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_PAIR_COMPATIBILITY"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["TGPC_SOURCE", "TGPC_NATIVE_FINGERPRINT"],
+                name="tgpc_source_native_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGPC_NATIVE_FINGERPRINT__regex=SHA256_PATTERN,
+                    TGPC_RECORD_SHA256__regex=SHA256_PATTERN,
+                    TGPC_LOW_LOGICAL_ID__gt=0,
+                    TGPC_HIGH_LOGICAL_ID__gt=0,
+                ) & ~models.Q(TGPC_LOW_LOGICAL_ID=models.F("TGPC_HIGH_LOGICAL_ID")),
+                name="tgpc_valid_proof_identity",
+            ),
         ]
