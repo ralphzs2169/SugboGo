@@ -1,6 +1,16 @@
 from django.contrib.gis.db import models as gis_models
 from django.db import models
 
+from apps.transit.transfer_graph_models import (  # noqa: F401
+    TransferGraphActiveRevision,
+    TransferGraphConnection,
+    TransferGraphDirection,
+    TransferGraphPairResult,
+    TransferGraphRevision,
+    TransferGraphRevisionPair,
+    TransferGraphRouteSnapshot,
+)
+
 
 class JeepneyRoute(models.Model):
     """A uniquely identified Cebu jeepney route code."""

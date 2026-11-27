@@ -1,0 +1,303 @@
+"""Revisioned storage for the directed transit connection graph."""
+
+from django.contrib.gis.db import models as gis_models
+from django.db import models
+
+from apps.transit.services.route_connection_service import TransferValidationStatus
+
+SHA256_PATTERN = r"^[0-9a-f]{64}$"
+
+
+class TransferGraphRevision(models.Model):
+    """An inventory and its pair membership, sealed together after validation."""
+
+    class State(models.TextChoices):
+        BUILDING = "building"
+        SEALED = "sealed"
+        FAILED = "failed"
+
+    TGRV_ID = models.BigAutoField(primary_key=True)
+    TGRV_DISCOVERY_FINGERPRINT = models.CharField(max_length=64)
+    TGRV_STATE = models.CharField(
+        max_length=8,
+        choices=State,
+        default=State.BUILDING,
+    )
+    TGRV_CREATED_AT = models.DateTimeField(auto_now_add=True)
+    TGRV_SEALED_AT = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_REVISION"
+        indexes = [
+            models.Index(fields=["TGRV_STATE", "TGRV_ID"], name="tgrv_state_id_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(TGRV_DISCOVERY_FINGERPRINT__regex=SHA256_PATTERN),
+                name="tgrv_discovery_sha256",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGRV_STATE="sealed", TGRV_SEALED_AT__isnull=False)
+                    | models.Q(TGRV_STATE__in=["building", "failed"], TGRV_SEALED_AT__isnull=True)
+                ),
+                name="tgrv_valid_state",
+            ),
+        ]
+
+
+class TransferGraphRouteSnapshot(models.Model):
+    """Capture a routing direction without dependencies on editable transit rows."""
+
+    TGVS_ID = models.BigAutoField(primary_key=True)
+    TGRV_ID = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        db_column="TGRV_ID",
+        db_index=False,
+        related_name="route_snapshots",
+    )
+    TGVS_VARIANT_ID = models.PositiveIntegerField()
+    TGVS_ROUTE_ID = models.PositiveIntegerField()
+    TGVS_ROUTE_CODE = models.CharField(max_length=10)
+    TGVS_ORIGIN_NAME = models.CharField(max_length=150)
+    TGVS_DESTINATION_NAME = models.CharField(max_length=150)
+    TGVS_GEOMETRY = gis_models.LineStringField(
+        srid=4326,
+        spatial_index=False,
+    )
+    # Match the itinerary fingerprint, which binds both vertex order and route code.
+    TGVS_GEOMETRY_FINGERPRINT = models.CharField(max_length=64)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_ROUTE_SNAPSHOT"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["TGRV_ID", "TGVS_VARIANT_ID"],
+                name="tgvs_revision_variant_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGVS_VARIANT_ID__gt=0, TGVS_ROUTE_ID__gt=0),
+                name="tgvs_positive_managed_ids",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGVS_GEOMETRY_FINGERPRINT__regex=SHA256_PATTERN),
+                name="tgvs_geometry_sha256",
+            ),
+        ]
+
+
+class TransferGraphPairResult(models.Model):
+    """Share one canonical unordered calculation across compatible revisions."""
+
+    class State(models.TextChoices):
+        PENDING = "pending"
+        PROCESSING = "processing"
+        COMPLETED = "completed"
+        EMPTY = "empty"
+        FAILED = "failed"
+
+    TGPR_ID = models.BigAutoField(primary_key=True)
+    TGPR_LOW_VARIANT_ID = models.PositiveIntegerField()
+    TGPR_HIGH_VARIANT_ID = models.PositiveIntegerField()
+    TGPR_LOW_FINGERPRINT = models.CharField(max_length=64)
+    TGPR_HIGH_FINGERPRINT = models.CharField(max_length=64)
+    TGPR_DISCOVERY_FINGERPRINT = models.CharField(max_length=64)
+    TGPR_STATE = models.CharField(
+        max_length=10,
+        choices=State,
+        default=State.PENDING,
+    )
+    TGPR_CREATED_AT = models.DateTimeField(auto_now_add=True)
+    TGPR_UPDATED_AT = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_PAIR_RESULT"
+        indexes = [
+            models.Index(
+                fields=["TGPR_STATE", "TGPR_UPDATED_AT"],
+                name="tgpr_state_updated_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "TGPR_LOW_VARIANT_ID",
+                    "TGPR_HIGH_VARIANT_ID",
+                    "TGPR_LOW_FINGERPRINT",
+                    "TGPR_HIGH_FINGERPRINT",
+                    "TGPR_DISCOVERY_FINGERPRINT",
+                ],
+                name="tgpr_pair_inputs_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGPR_LOW_VARIANT_ID__gt=0,
+                    TGPR_LOW_VARIANT_ID__lt=models.F("TGPR_HIGH_VARIANT_ID"),
+                ),
+                name="tgpr_canonical_pair",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGPR_LOW_FINGERPRINT__regex=SHA256_PATTERN,
+                    TGPR_HIGH_FINGERPRINT__regex=SHA256_PATTERN,
+                    TGPR_DISCOVERY_FINGERPRINT__regex=SHA256_PATTERN,
+                ),
+                name="tgpr_inputs_sha256",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGPR_STATE__in=["pending", "processing", "completed", "empty", "failed"]),
+                name="tgpr_valid_state",
+            ),
+        ]
+
+
+class TransferGraphRevisionPair(models.Model):
+    """Associate a revision's two snapshots with a compatible shared pair result."""
+
+    TGMP_ID = models.BigAutoField(primary_key=True)
+    TGRV_ID = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        db_column="TGRV_ID",
+        db_index=False,
+        related_name="pair_memberships",
+    )
+    TGPR_ID = models.ForeignKey(
+        TransferGraphPairResult,
+        on_delete=models.PROTECT,
+        db_column="TGPR_ID",
+        related_name="revision_memberships",
+    )
+    TGMP_LOW = models.ForeignKey(
+        TransferGraphRouteSnapshot,
+        on_delete=models.PROTECT,
+        db_column="TGMP_LOW_ID",
+        db_index=False,
+        related_name="pairs_as_low",
+    )
+    TGMP_HIGH = models.ForeignKey(
+        TransferGraphRouteSnapshot,
+        on_delete=models.PROTECT,
+        db_column="TGMP_HIGH_ID",
+        db_index=False,
+        related_name="pairs_as_high",
+    )
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_REVISION_PAIR"
+        indexes = [
+            models.Index(fields=["TGMP_LOW", "TGRV_ID"], name="tgmp_low_revision_idx"),
+            models.Index(fields=["TGMP_HIGH", "TGRV_ID"], name="tgmp_high_revision_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["TGRV_ID", "TGMP_LOW", "TGMP_HIGH"],
+                name="tgmp_revision_pair_unique",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(TGMP_LOW=models.F("TGMP_HIGH")),
+                name="tgmp_distinct_snapshots",
+            ),
+        ]
+
+
+class TransferGraphDirection(models.Model):
+    """Store adjacency and the unfiltered read cost for one direction of a result."""
+
+    TGDR_ID = models.BigAutoField(primary_key=True)
+    TGPR_ID = models.ForeignKey(
+        TransferGraphPairResult,
+        on_delete=models.PROTECT,
+        db_column="TGPR_ID",
+        db_index=False,
+        related_name="directions",
+    )
+    TGDR_REVERSED = models.BooleanField()
+    TGDR_CONNECTION_COUNT = models.PositiveIntegerField(default=0)
+    TGDR_BYTE_COUNT = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_DIRECTION"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["TGPR_ID", "TGDR_REVERSED"],
+                name="tgdr_pair_direction_unique",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGDR_CONNECTION_COUNT=0, TGDR_BYTE_COUNT=0)
+                    | models.Q(TGDR_CONNECTION_COUNT__gt=0, TGDR_BYTE_COUNT__gt=0)
+                ),
+                name="tgdr_consistent_read_cost",
+            ),
+        ]
+
+
+class TransferGraphConnection(models.Model):
+    """Keep one exact directed transfer position and its evidence."""
+
+    TGCO_ID = models.BigAutoField(primary_key=True)
+    TGDR_ID = models.ForeignKey(
+        TransferGraphDirection,
+        on_delete=models.PROTECT,
+        db_column="TGDR_ID",
+        db_index=False,
+        related_name="connections",
+    )
+    TGCO_ALIGHT_FRACTION = models.FloatField()
+    TGCO_BOARD_FRACTION = models.FloatField()
+    TGCO_ALIGHT_POINT = gis_models.PointField(srid=4326, spatial_index=False)
+    TGCO_BOARD_POINT = gis_models.PointField(srid=4326, spatial_index=False)
+    TGCO_DISTANCE_METERS = models.FloatField()
+    TGCO_VALIDATION_STATUS = models.CharField(
+        max_length=20,
+        choices=[(state.value, state.value) for state in TransferValidationStatus],
+    )
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_CONNECTION"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["TGDR_ID", "TGCO_ALIGHT_FRACTION", "TGCO_BOARD_FRACTION"],
+                name="tgco_direction_positions_unique",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGCO_ALIGHT_FRACTION__gt=0.0,
+                    TGCO_ALIGHT_FRACTION__lte=1.0,
+                    TGCO_BOARD_FRACTION__gte=0.0,
+                    TGCO_BOARD_FRACTION__lt=1.0,
+                ),
+                name="tgco_valid_fractions",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGCO_DISTANCE_METERS__gte=0.0,
+                    TGCO_DISTANCE_METERS__lt=float("inf"),
+                ),
+                name="tgco_finite_distance",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGCO_VALIDATION_STATUS__in=[state.value for state in TransferValidationStatus]),
+                name="tgco_valid_evidence_status",
+            ),
+        ]
+
+
+class TransferGraphActiveRevision(models.Model):
+    """The optional singleton pointer to a sealed graph revision."""
+
+    TGAR_ID = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    TGRV_ID = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        db_column="TGRV_ID",
+        related_name="active_pointers",
+    )
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_ACTIVE_REVISION"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(TGAR_ID=1), name="tgar_singleton"),
+        ]

@@ -1,0 +1,306 @@
+"""Validate and persist graph input snapshots and individual pair results."""
+
+import hashlib
+import json
+import math
+from collections.abc import Iterable
+from itertools import batched
+from pathlib import Path
+
+from django.contrib.gis.geos.libgeos import geos_version
+from django.db import connection, transaction
+from django.utils import timezone
+from rest_framework.exceptions import NotFound, ValidationError
+
+from apps.transit.services import (
+    coordinate_route_matching_service,
+    route_connection_pair_builder,
+    route_connection_service,
+)
+from apps.transit.services.development_connection_graph_service import connection_record, digest
+from apps.transit.services.route_connection_service import (
+    MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
+    RouteConnection,
+    TransferValidationStatus,
+    iter_eligible_route_pairs,
+)
+from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
+from apps.transit.transfer_graph_models import (
+    TransferGraphConnection,
+    TransferGraphDirection,
+    TransferGraphPairResult,
+    TransferGraphRevision,
+    TransferGraphRevisionPair,
+    TransferGraphRouteSnapshot,
+)
+
+DISCOVERY_STORAGE_VERSION = 1
+CONNECTION_INSERT_BATCH_SIZE = 1_000
+FINAL_PAIR_STATES = (
+    TransferGraphPairResult.State.COMPLETED,
+    TransferGraphPairResult.State.EMPTY,
+)
+
+
+def discovery_fingerprint():
+    """Bind stored pair results to the current builder, settings and spatial runtime."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT PostGIS_Full_Version(), current_setting('server_version_num')")
+        spatial_version, database_version = cursor.fetchone()
+
+    sources = (
+        route_connection_service,
+        coordinate_route_matching_service,
+        route_connection_pair_builder,
+    )
+    return digest({
+        "version": DISCOVERY_STORAGE_VERSION,
+        "sources": {
+            module.__name__: hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
+            for module in sources
+        },
+        "postgis": spatial_version,
+        "postgresql": database_version,
+        "geos": geos_version().decode(),
+        "maximum_transfer_distance_meters": route_connection_service.MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
+        "connection_area_meters": route_connection_service.CONNECTION_AREA_METERS,
+        "maximum_candidates_per_area": route_connection_service.MAXIMUM_CANDIDATES_PER_AREA,
+    })
+
+
+def geometry_fingerprint(
+    geometry,
+    route_code,
+):
+    """Match the itinerary fingerprint for ordered WGS84 geometry and route code."""
+    return digest([geometry.hexewkb.decode(), route_code])
+
+
+def _validate_connection(
+    link,
+    source_geometry,
+    target_geometry,
+):
+    """Require forward fractions, finite distance, supported evidence and aligned points."""
+    if (
+        not 0 < link.alighting_position.fraction <= 1
+        or not 0 <= link.boarding_position.fraction < 1
+        or not math.isfinite(link.straight_line_distance_meters)
+        or not 0 <= link.straight_line_distance_meters <= MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS
+        or not isinstance(link.validation_status, TransferValidationStatus)
+    ):
+        raise ValidationError("Invalid directed transfer connection.")
+
+    for position, geometry in (
+        (link.alighting_position, source_geometry),
+        (link.boarding_position, target_geometry),
+    ):
+        TransitSpatialValidationService.validate_point(position.point)
+        if (
+            position.point.hasz
+            or not geometry.interpolate_normalized(position.fraction).equals_exact(
+                position.point,
+                tolerance=1e-8,
+            )
+        ):
+            raise ValidationError("Transfer point disagrees with its ordered route position.")
+
+
+class TransferGraphStorageService:
+    """Persist independent graph revisions without publishing them to routing."""
+
+    @staticmethod
+    def create_revision():
+        """Start an inactive revision using the current discovery fingerprint."""
+        return TransferGraphRevision.objects.create(
+            TGRV_DISCOVERY_FINGERPRINT=discovery_fingerprint(),
+        )
+
+    @staticmethod
+    def add_snapshot(
+        *,
+        revision_id,
+        variant_id,
+        route_id,
+        route_code,
+        geometry,
+        origin_name,
+        destination_name,
+    ):
+        """Record immutable route inputs from either Admin or a prepared import."""
+        TransitSpatialValidationService.validate_geometry(geometry)
+        fields = {
+            "TGVS_ROUTE_ID": route_id,
+            "TGVS_ROUTE_CODE": route_code,
+            "TGVS_ORIGIN_NAME": origin_name,
+            "TGVS_DESTINATION_NAME": destination_name,
+            "TGVS_GEOMETRY_FINGERPRINT": geometry_fingerprint(geometry, route_code),
+        }
+        snapshot, _ = TransferGraphRouteSnapshot.objects.get_or_create(
+            TGRV_ID_id=revision_id,
+            TGVS_VARIANT_ID=variant_id,
+            defaults={**fields, "TGVS_GEOMETRY": geometry},
+        )
+        if any(getattr(snapshot, field) != value for field, value in fields.items()):
+            raise ValidationError("The variant already has different inputs in this revision.")
+        return snapshot
+
+    @staticmethod
+    @transaction.atomic
+    def link_pair(
+        *,
+        revision_id,
+        first_variant_id,
+        second_variant_id,
+    ):
+        """Attach one eligible canonical pair and reuse matching computation inputs."""
+        try:
+            revision = TransferGraphRevision.objects.get(pk=revision_id)
+        except TransferGraphRevision.DoesNotExist as error:
+            raise NotFound("Transfer graph revision was not found.") from error
+
+        snapshots = list(
+            revision.route_snapshots.filter(
+                TGVS_VARIANT_ID__in=(first_variant_id, second_variant_id),
+            ).order_by("TGVS_VARIANT_ID"),
+        )
+        geometries = {
+            item.TGVS_VARIANT_ID: item.TGVS_GEOMETRY
+            for item in snapshots
+        }
+        codes = {
+            item.TGVS_VARIANT_ID: item.TGVS_ROUTE_CODE
+            for item in snapshots
+        }
+        if next(iter_eligible_route_pairs(geometries, codes), None) is None:
+            raise ValidationError("The revision does not have an eligible pair for those variants.")
+
+        low, high = snapshots
+        result, _ = TransferGraphPairResult.objects.get_or_create(
+            TGPR_LOW_VARIANT_ID=low.TGVS_VARIANT_ID,
+            TGPR_HIGH_VARIANT_ID=high.TGVS_VARIANT_ID,
+            TGPR_LOW_FINGERPRINT=low.TGVS_GEOMETRY_FINGERPRINT,
+            TGPR_HIGH_FINGERPRINT=high.TGVS_GEOMETRY_FINGERPRINT,
+            TGPR_DISCOVERY_FINGERPRINT=revision.TGRV_DISCOVERY_FINGERPRINT,
+        )
+        membership, _ = TransferGraphRevisionPair.objects.get_or_create(
+            TGRV_ID=revision,
+            TGMP_LOW=low,
+            TGMP_HIGH=high,
+            defaults={"TGPR_ID": result},
+        )
+        if membership.TGPR_ID_id != result.pk:
+            raise ValidationError("The revision already links this pair to different inputs.")
+        return membership
+
+    @staticmethod
+    @transaction.atomic
+    def complete_pair(
+        *,
+        membership_id: int,
+        computation_fingerprint: str,
+        connections: Iterable[RouteConnection],
+    ) -> TransferGraphPairResult:
+        """Store a successful calculation atomically, consuming at most one batch of edges at a time."""
+        try:
+            membership = TransferGraphRevisionPair.objects.select_related(
+                "TGMP_LOW",
+                "TGMP_HIGH",
+            ).get(pk=membership_id)
+        except TransferGraphRevisionPair.DoesNotExist as error:
+            raise NotFound("Transfer graph pair membership was not found.") from error
+        result = TransferGraphPairResult.objects.select_for_update().get(pk=membership.TGPR_ID_id)
+        if result.TGPR_DISCOVERY_FINGERPRINT != computation_fingerprint:
+            raise ValidationError("The calculation used a different discovery fingerprint.")
+        if result.TGPR_STATE not in (
+            TransferGraphPairResult.State.PENDING,
+            TransferGraphPairResult.State.PROCESSING,
+        ):
+            raise ValidationError("The pair is not awaiting a successful calculation.")
+
+        low = membership.TGMP_LOW
+        high = membership.TGMP_HIGH
+        directions = {}
+        for reverse, source, target in ((False, low, high), (True, high, low)):
+            summary = TransferGraphDirection.objects.create(
+                TGPR_ID=result,
+                TGDR_REVERSED=reverse,
+            )
+            directions[(source.TGVS_VARIANT_ID, target.TGVS_VARIANT_ID)] = (
+                summary,
+                source.TGVS_GEOMETRY,
+                target.TGVS_GEOMETRY,
+            )
+        for batch in batched(connections, CONNECTION_INSERT_BATCH_SIZE):
+            rows = []
+            for link in batch:
+                pair = (link.from_variant_id, link.to_variant_id)
+                if pair not in directions:
+                    raise ValidationError("Transfer connection does not belong to this route pair.")
+                summary, source_geometry, target_geometry = directions[pair]
+                _validate_connection(link, source_geometry, target_geometry)
+                summary.TGDR_CONNECTION_COUNT += 1
+                # Charge the full logical JSONL block, as the file reader does before filtering.
+                encoded = json.dumps(connection_record(link), separators=(",", ":"), allow_nan=False)
+                summary.TGDR_BYTE_COUNT += len(encoded.encode()) + 1
+                rows.append(TransferGraphConnection(
+                    TGDR_ID=summary,
+                    TGCO_ALIGHT_FRACTION=link.alighting_position.fraction,
+                    TGCO_BOARD_FRACTION=link.boarding_position.fraction,
+                    TGCO_ALIGHT_POINT=link.alighting_position.point,
+                    TGCO_BOARD_POINT=link.boarding_position.point,
+                    TGCO_DISTANCE_METERS=link.straight_line_distance_meters,
+                    TGCO_VALIDATION_STATUS=link.validation_status.value,
+                ))
+            TransferGraphConnection.objects.bulk_create(rows)
+
+        summaries = [summary for summary, _, _ in directions.values()]
+        TransferGraphDirection.objects.bulk_update(
+            summaries,
+            ["TGDR_CONNECTION_COUNT", "TGDR_BYTE_COUNT"],
+        )
+        if any(summary.TGDR_CONNECTION_COUNT for summary in summaries):
+            result.TGPR_STATE = TransferGraphPairResult.State.COMPLETED
+        else:
+            result.TGPR_STATE = TransferGraphPairResult.State.EMPTY
+        result.save(update_fields=["TGPR_STATE", "TGPR_UPDATED_AT"])
+        return result
+
+    @staticmethod
+    @transaction.atomic
+    def seal_revision(revision_id):
+        """Validate every eligible pair and freeze the revision for a future publication."""
+        try:
+            revision = TransferGraphRevision.objects.select_for_update().get(pk=revision_id)
+        except TransferGraphRevision.DoesNotExist as error:
+            raise NotFound("Transfer graph revision was not found.") from error
+        if revision.TGRV_STATE == TransferGraphRevision.State.SEALED:
+            return revision
+        if revision.TGRV_STATE != TransferGraphRevision.State.BUILDING:
+            raise ValidationError("Only a building revision can be sealed.")
+
+        geometries = {}
+        codes = {}
+        for snapshot in revision.route_snapshots.all():
+            geometry = snapshot.TGVS_GEOMETRY
+            code = snapshot.TGVS_ROUTE_CODE
+            TransitSpatialValidationService.validate_geometry(geometry)
+            if snapshot.TGVS_GEOMETRY_FINGERPRINT != geometry_fingerprint(geometry, code):
+                raise ValidationError("Route snapshot fingerprint does not match its inputs.")
+            geometries[snapshot.TGVS_VARIANT_ID] = geometry
+            codes[snapshot.TGVS_VARIANT_ID] = code
+
+        expected = set(iter_eligible_route_pairs(geometries, codes))
+        complete = set(revision.pair_memberships.filter(
+            TGPR_ID__TGPR_STATE__in=FINAL_PAIR_STATES,
+        ).values_list(
+            "TGMP_LOW__TGVS_VARIANT_ID",
+            "TGMP_HIGH__TGVS_VARIANT_ID",
+        ))
+        if complete != expected or revision.pair_memberships.count() != len(expected):
+            raise ValidationError("The revision needs successful results for exactly its eligible pairs.")
+
+        revision.TGRV_STATE = TransferGraphRevision.State.SEALED
+        revision.TGRV_SEALED_AT = timezone.now()
+        revision.save(update_fields=["TGRV_STATE", "TGRV_SEALED_AT"])
+        return revision
