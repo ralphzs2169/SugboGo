@@ -76,7 +76,7 @@ def geometry_fingerprint(
     return digest([geometry.hexewkb.decode(), route_code])
 
 
-def _validate_connection(
+def validate_connection(
     link,
     source_geometry,
     target_geometry,
@@ -152,6 +152,7 @@ class TransferGraphStorageService:
         revision_id,
         first_variant_id,
         second_variant_id,
+        artifact_byte_costs: tuple[int, int] | None = None,
     ):
         """Attach one eligible canonical pair and reuse matching computation inputs."""
         try:
@@ -183,13 +184,22 @@ class TransferGraphStorageService:
             TGPR_HIGH_FINGERPRINT=high.TGVS_GEOMETRY_FINGERPRINT,
             TGPR_DISCOVERY_FINGERPRINT=revision.TGRV_DISCOVERY_FINGERPRINT,
         )
+        forward_bytes, reverse_bytes = artifact_byte_costs or (None, None)
         membership, _ = TransferGraphRevisionPair.objects.get_or_create(
             TGRV_ID=revision,
             TGMP_LOW=low,
             TGMP_HIGH=high,
-            defaults={"TGPR_ID": result},
+            defaults={
+                "TGPR_ID": result,
+                "TGMP_ARTIFACT_FORWARD_BYTES": forward_bytes,
+                "TGMP_ARTIFACT_REVERSE_BYTES": reverse_bytes,
+            },
         )
-        if membership.TGPR_ID_id != result.pk:
+        if (
+            membership.TGPR_ID_id != result.pk
+            or membership.TGMP_ARTIFACT_FORWARD_BYTES != forward_bytes
+            or membership.TGMP_ARTIFACT_REVERSE_BYTES != reverse_bytes
+        ):
             raise ValidationError("The revision already links this pair to different inputs.")
         return membership
 
@@ -238,7 +248,7 @@ class TransferGraphStorageService:
                 if pair not in directions:
                     raise ValidationError("Transfer connection does not belong to this route pair.")
                 summary, source_geometry, target_geometry = directions[pair]
-                _validate_connection(link, source_geometry, target_geometry)
+                validate_connection(link, source_geometry, target_geometry)
                 summary.TGDR_CONNECTION_COUNT += 1
                 # Charge the full logical JSONL block, as the file reader does before filtering.
                 encoded = json.dumps(connection_record(link), separators=(",", ":"), allow_nan=False)

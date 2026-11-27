@@ -18,6 +18,8 @@ class TransferGraphRevision(models.Model):
 
     TGRV_ID = models.BigAutoField(primary_key=True)
     TGRV_DISCOVERY_FINGERPRINT = models.CharField(max_length=64)
+    TGRV_ARTIFACT_IMPORT_KEY = models.CharField(max_length=64, null=True, unique=True)
+    TGRV_ARTIFACT_REVISION = models.CharField(max_length=64, null=True)
     TGRV_STATE = models.CharField(
         max_length=8,
         choices=State,
@@ -35,6 +37,18 @@ class TransferGraphRevision(models.Model):
             models.CheckConstraint(
                 condition=models.Q(TGRV_DISCOVERY_FINGERPRINT__regex=SHA256_PATTERN),
                 name="tgrv_discovery_sha256",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGRV_ARTIFACT_IMPORT_KEY__isnull=True, TGRV_ARTIFACT_REVISION__isnull=True)
+                    | models.Q(
+                        TGRV_ARTIFACT_IMPORT_KEY__isnull=False,
+                        TGRV_ARTIFACT_REVISION__isnull=False,
+                        TGRV_ARTIFACT_IMPORT_KEY__regex=SHA256_PATTERN,
+                        TGRV_ARTIFACT_REVISION__regex=SHA256_PATTERN,
+                    )
+                ),
+                name="tgrv_artifact_provenance",
             ),
             models.CheckConstraint(
                 condition=(
@@ -183,6 +197,8 @@ class TransferGraphRevisionPair(models.Model):
         db_index=False,
         related_name="pairs_as_high",
     )
+    TGMP_ARTIFACT_FORWARD_BYTES = models.PositiveBigIntegerField(null=True)
+    TGMP_ARTIFACT_REVERSE_BYTES = models.PositiveBigIntegerField(null=True)
 
     class Meta:
         db_table = "TRANSFER_GRAPH_REVISION_PAIR"
@@ -198,6 +214,13 @@ class TransferGraphRevisionPair(models.Model):
             models.CheckConstraint(
                 condition=~models.Q(TGMP_LOW=models.F("TGMP_HIGH")),
                 name="tgmp_distinct_snapshots",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGMP_ARTIFACT_FORWARD_BYTES__isnull=True, TGMP_ARTIFACT_REVERSE_BYTES__isnull=True)
+                    | models.Q(TGMP_ARTIFACT_FORWARD_BYTES__isnull=False, TGMP_ARTIFACT_REVERSE_BYTES__isnull=False)
+                ),
+                name="tgmp_both_artifact_byte_costs",
             ),
         ]
 
