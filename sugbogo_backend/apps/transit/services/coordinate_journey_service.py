@@ -46,7 +46,7 @@ from apps.transit.services.route_connection_service import (
 )
 
 if TYPE_CHECKING:
-    from apps.transit.services.development_connection_graph_index import DevelopmentConnectionGraphIndex
+    from apps.transit.services.connection_graph_reader import ConnectionGraphReader
 
 MAXIMUM_SUPPORTED_TRANSFERS = 2
 
@@ -396,7 +396,7 @@ def _journey_requests(
 
 def _indexed_transfer_requests(
     *,
-    index,
+    index: "ConnectionGraphReader",
     positions,
     routes,
     route_codes,
@@ -584,7 +584,7 @@ class CoordinateJourneyService:
         route_geometries: Mapping[int, LineString],
         route_codes: Mapping[int, str],
         connections: Iterable[RouteConnection] | None = None,
-        connection_index: "DevelopmentConnectionGraphIndex | None" = None,
+        connection_index: "ConnectionGraphReader | None" = None,
         allow_provisional_transfers: bool = False,
         limits: CoordinateJourneySearchLimits = CoordinateJourneySearchLimits(),
         diversify_corridors: bool = False,

@@ -519,8 +519,8 @@ class ExperimentalItineraryService:
         graph_coverage = {}
         if connection_index is not None:
             graph_coverage = {
-                "graph_revision": connection_index.index.revision,
-                "graph_variant_count": len(connection_index.graph_to_managed),
+                "graph_revision": connection_index.revision,
+                "graph_variant_count": connection_index.variant_count,
                 "variants_outside_graph": list(connection_index.uncovered_variant_ids),
             }
             if (
@@ -535,7 +535,7 @@ class ExperimentalItineraryService:
                 progress.incomplete_reason = "connection_budget"
             logger.info(
                 "Experimental indexed search revision=%s outside_graph=%s progress=%s",
-                connection_index.index.revision,
+                connection_index.revision,
                 connection_index.uncovered_variant_ids,
                 progress,
             )

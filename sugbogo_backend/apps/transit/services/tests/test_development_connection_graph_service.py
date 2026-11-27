@@ -65,6 +65,38 @@ class DevelopmentConnectionGraphTests(SimpleTestCase):
             sorted(connection_record(link) for link in actual),
         )
 
+    def test_cross_city_routes_keep_connections_outside_cebu_city(self):
+        """Keep a crossing near the Mandaue end of a route that starts in Cebu City."""
+        self.service.routes = {
+            1: LineString(
+                (123.90, 10.31),
+                (123.95, 10.34),
+                srid=4326,
+            ),
+            2: LineString(
+                (123.947, 10.33),
+                (123.947, 10.35),
+                srid=4326,
+            ),
+        }
+        self.service.codes = {1: "A", 2: "B"}
+        self.service.pairs = [(1, 2)]
+
+        result = self.service.build()
+        links = list(self.service.connections())
+
+        self.assertEqual(result["complete"], 1)
+        self.assertEqual(
+            {
+                (link.from_variant_id, link.to_variant_id)
+                for link in links
+            },
+            {(1, 2), (2, 1)},
+        )
+        self.assertTrue(
+            all(link.alighting_position.point.x > 123.94 for link in links),
+        )
+
     def test_completed_graph_supports_one_and_two_forward_transfers(self):
         self.service.build()
         connections = list(self.service.connections())
@@ -196,7 +228,7 @@ class DevelopmentConnectionGraphTests(SimpleTestCase):
 
     def test_resource_limits_prevent_completed_artifacts(self):
         with patch(
-            "apps.transit.services.development_connection_graph_service.PAIR_RETAINED_CONNECTIONS",
+            "apps.transit.services.route_connection_pair_builder.PAIR_RETAINED_CONNECTIONS",
             1,
         ):
             result = self.service.build()
@@ -231,7 +263,7 @@ class DevelopmentConnectionGraphTests(SimpleTestCase):
         self.assertNotEqual(original.revision, changed.revision)
         self.assertNotEqual(original.directory, changed.directory)
         with patch(
-            "apps.transit.services.development_connection_graph_service.PAIR_SECONDS",
+            "apps.transit.services.route_connection_pair_builder.PAIR_SECONDS",
             1,
         ):
             self.assertNotEqual(changed.revision, load().revision)
