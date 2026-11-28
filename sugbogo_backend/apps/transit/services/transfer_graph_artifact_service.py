@@ -29,15 +29,12 @@ from apps.transit.services.transfer_graph_storage_service import (
     CONNECTION_INSERT_BATCH_SIZE,
     FINAL_PAIR_STATES,
     TransferGraphStorageService,
+    reset_unfinished_pair,
     validate_connection,
 )
 from apps.transit.services.transit_seed_service import TransitSeedService
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
-from apps.transit.transfer_graph_models import (
-    TransferGraphConnection,
-    TransferGraphPairResult,
-    TransferGraphRevision,
-)
+from apps.transit.transfer_graph_models import TransferGraphPairResult, TransferGraphRevision
 
 PRODUCER_MODULES = {
     "discovery_source": route_connection_service,
@@ -177,14 +174,18 @@ def artifact_import_key(
 
 
 @contextmanager
-def _import_lock(import_key):
+def _import_lock(
+    import_key,
+    *,
+    busy_message="An import for this artifact is already running.",
+):
     """Keep one session responsible for an import while committing each pair separately."""
     lock_id = int.from_bytes(bytes.fromhex(import_key)[:8], "big", signed=True)
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s)", [lock_id])
         acquired = cursor.fetchone()[0]
     if not acquired:
-        raise ValueError("An import for this artifact is already running.")
+        raise ValueError(busy_message)
     try:
         yield
     finally:
@@ -333,12 +334,7 @@ class TransferGraphArtifactImport:
             return False
 
         # Only unfinished staging rows for this artifact provenance can be retried here.
-        if result.directions.exists():
-            TransferGraphConnection.objects.filter(TGDR_ID__TGPR_ID=result).delete()
-            result.directions.all().delete()
-        if result.TGPR_STATE != TransferGraphPairResult.State.PENDING:
-            result.TGPR_STATE = TransferGraphPairResult.State.PENDING
-            result.save(update_fields=["TGPR_STATE", "TGPR_UPDATED_AT"])
+        reset_unfinished_pair(result)
 
         def connections():
             """Yield one authenticated artifact direction at a time."""

@@ -19,8 +19,10 @@ from apps.transit.services.coordinate_journey_service import (
 )
 from apps.transit.services.development_connection_graph_index import DevelopmentConnectionGraphIndex
 from apps.transit.services.development_connection_graph_service import connection_record
+from apps.transit.services.incremental_transfer_graph_service import IncrementalTransferGraph
 from apps.transit.services.native_transfer_graph_service import NativeTransferGraphService, build_complete_pair
 from apps.transit.services.postgresql_connection_graph_reader import PostgreSQLConnectionGraphReader
+from apps.transit.services.route_connection_pair_builder import build_route_connection_pair
 from apps.transit.services.tests.test_development_connection_graph_index import write_fixture
 from apps.transit.services.tests.test_postgresql_graph_artifact import inventory_metadata
 from apps.transit.services.transfer_graph_artifact_service import (
@@ -34,6 +36,7 @@ from apps.transit.services.transfer_graph_logical_budget import (
     logical_ids_for_pair,
     register_artifact_logical_ids,
 )
+from apps.transit.services.transfer_graph_inventory import GraphInventory
 from apps.transit.services.transfer_graph_pair_compatibility_service import ArtifactPairVerifier
 from apps.transit.services.transfer_graph_storage_service import TransferGraphStorageService
 from apps.transit.transfer_graph_models import (
@@ -45,6 +48,9 @@ from apps.transit.transfer_graph_models import (
     TransferGraphRevision,
     TransferGraphRevisionPair,
 )
+
+
+PAIR_BUILDER = "apps.transit.services.native_transfer_graph_service.build_route_connection_pair"
 
 
 @override_settings(DEBUG=True)
@@ -83,7 +89,11 @@ class MixedTransferGraphTests(TransactionTestCase):
         self.verifier = ArtifactPairVerifier(source_revision_id=self.source.pk, directory=self.artifact.directory)
         self.verifier.register_logical_ids()
 
-    def make_historical_artifact(self):
+    def make_historical_artifact(
+        self,
+        *,
+        different_record=False,
+    ):
         """Generate a tiny fixture in original ID order with an audited historical producer profile."""
         geometries = {logical_id: self.routes[key] for key, logical_id in self.legacy_ids.items()}
         route_codes = {logical_id: self.codes[key] for key, logical_id in self.legacy_ids.items()}
@@ -98,6 +108,10 @@ class MixedTransferGraphTests(TransactionTestCase):
             matching_source=LEGACY_MATCHING,
             builder_source="c58e79145505427e526f3b8b65c3abbeea605d045aa972a80b8be9335793d2f1",
         )
+        if different_record:
+            record = min(rows, key=lambda row: row[6])
+            record[6] += 0.125
+            metadata["builder_source"] = "9b36ed542a11e2feb6b35a601c06c4d300fd9cd4d3e80680e48f3d78e32a4e29"
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         directory, _ = write_fixture(
@@ -114,6 +128,84 @@ class MixedTransferGraphTests(TransactionTestCase):
         self.assertEqual(artifact.profile, "reviewed_pre_extraction")
         report = artifact.apply()
         return artifact, TransferGraphRevision.objects.get(pk=report["database_revision_id"])
+
+    def test_prepared_baseline_resumes_and_reuses_historical_receipts(self):
+        receipt = self.verifier.certify_pair(410, 510)
+        inventory = GraphInventory.from_revision(self.source)
+        service = IncrementalTransferGraph(
+            base_revision_id=self.source.pk,
+            target=inventory,
+            prepare_baseline=True,
+        )
+        before = TransferGraphConnection.objects.count()
+        source_header = (self.source.TGRV_ARTIFACT_REVISION, self.source.TGRV_DISCOVERY_FINGERPRINT)
+        with patch(PAIR_BUILDER, wraps=build_route_connection_pair) as discovery:
+            self.assertEqual(
+                service.preview()["pair_operations"],
+                {"reuse": 1, "verify": 2, "generate": 0, "recalculate": 0, "exclude": 0},
+            )
+            discovery.assert_not_called()
+            first = service.build(artifact_directory=self.artifact.directory, maximum_pairs=1)
+            self.assertEqual(first["status"], "partial")
+            final = service.build(artifact_directory=self.artifact.directory)
+        self.assertEqual(
+            [call.kwargs["variant_pair"] for call in discovery.call_args_list],
+            [(310, 410), (1, 3), (310, 510), (2, 3)],
+        )
+        self.assertEqual(first["revision_id"], final["revision_id"])
+        self.assertEqual(final["completed_operations"], {"verified": 1, "reuse": 1})
+        self.assertEqual(final["status"], "sealed")
+        baseline = TransferGraphRevision.objects.get(pk=final["revision_id"])
+        self.assertEqual(baseline.pair_memberships.count(), 3)
+        self.assertTrue(baseline.pair_memberships.filter(
+            TGPR_ID_id=receipt.TGPC_SOURCE.TGPR_ID_id,
+        ).exists())
+        self.assertEqual(TransferGraphPairCompatibility.objects.count(), 3)
+        subsequent = IncrementalTransferGraph(base_revision_id=baseline.pk, target=inventory)
+        with patch(PAIR_BUILDER, wraps=build_route_connection_pair) as discovery:
+            self.assertEqual(subsequent.build()["completed_operations"], {"reuse": 3})
+        discovery.assert_not_called()
+        self.assertEqual(TransferGraphConnection.objects.count(), before)
+        self.source.refresh_from_db()
+        self.assertEqual(source_header, (self.source.TGRV_ARTIFACT_REVISION, self.source.TGRV_DISCOVERY_FINGERPRINT))
+        self.assertFalse(TransferGraphActiveRevision.objects.exists())
+
+    def test_baseline_persists_complete_native_replay_when_historical_output_differs(self):
+        artifact, source = self.make_historical_artifact(different_record=True)
+        inventory = GraphInventory.from_revision(source)
+        service = IncrementalTransferGraph(
+            base_revision_id=source.pk, target=inventory, prepare_baseline=True,
+        )
+        before = TransferGraphConnection.objects.count()
+        historical_result = source.pair_memberships.get(
+            TGMP_LOW__TGVS_VARIANT_ID=410, TGMP_HIGH__TGVS_VARIANT_ID=510,
+        ).TGPR_ID_id
+        with patch(PAIR_BUILDER, wraps=build_route_connection_pair) as discovery:
+            report = service.build(artifact_directory=artifact.directory)
+        self.assertEqual(report["status"], "sealed")
+        self.assertEqual(report["completed_operations"], {"verified": 2, "replay_replaced": 1})
+        self.assertEqual(
+            [call.kwargs["variant_pair"] for call in discovery.call_args_list],
+            [(310, 410), (1, 3), (310, 510), (2, 3), (410, 510)],
+        )
+        baseline = TransferGraphRevision.objects.get(pk=report["revision_id"])
+        native = baseline.pair_memberships.get(
+            TGMP_LOW__TGVS_VARIANT_ID=410, TGMP_HIGH__TGVS_VARIANT_ID=510,
+        )
+        self.assertNotEqual(native.TGPR_ID_id, historical_result)
+        self.assertFalse(TransferGraphPairCompatibility.objects.filter(
+            TGPC_SOURCE__TGPR_ID_id=historical_result,
+            TGPC_NATIVE_FINGERPRINT=baseline.TGRV_DISCOVERY_FINGERPRINT,
+        ).exists())
+        self.assertGreater(TransferGraphConnection.objects.count(), before)
+        self.assertTrue(TransferGraphPairResult.objects.filter(pk=historical_result).exists())
+        historical = PostgreSQLConnectionGraphReader(source.pk)
+        replacement = PostgreSQLConnectionGraphReader(baseline.pk)
+        directions = ((410, 510), (510, 410))
+        self.assertNotEqual(
+            [list(historical.connections(*pair)) for pair in directions],
+            [list(replacement.connections(*pair)) for pair in directions],
+        )
 
     def draft(
         self,

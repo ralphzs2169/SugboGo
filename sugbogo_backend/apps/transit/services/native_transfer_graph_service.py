@@ -15,6 +15,7 @@ from apps.transit.services.transfer_graph_storage_service import (
     discovery_fingerprint,
     eligible_pair_snapshots,
     pair_result_identity,
+    reset_unfinished_pair,
 )
 from apps.transit.transfer_graph_models import (
     TransferGraphPairCompatibility,
@@ -37,13 +38,18 @@ def build_complete_pair(
         route_codes=route_codes,
         variant_pair=pair,
     )
+    _validate_complete_pair(result)
+    return result
+
+
+def _validate_complete_pair(result):
+    """Require the discovery builder's successful accounting for every returned record."""
     if (
         result.progress.stop_reason is not None
         or result.progress.route_pair_candidates != 1
         or result.progress.retained_connections != len(result.connections)
     ):
         raise ValidationError("Pair calculation did not produce a complete eligible result.")
-    return result
 
 
 def _native_draft(revision_id):
@@ -83,26 +89,60 @@ class NativeTransferGraphService:
             )
             if discovery_fingerprint(logical_byte_budget=True) != revision.TGRV_DISCOVERY_FINGERPRINT:
                 raise ValidationError("Native discovery assumptions changed during calculation.")
-        with transaction.atomic():
-            result, _ = TransferGraphPairResult.objects.get_or_create(**identity)
-            result = TransferGraphPairResult.objects.select_for_update().get(pk=result.pk)
-            if result.TGPR_STATE in FINAL_PAIR_STATES:
-                summaries = dict(result.directions.values_list("TGDR_REVERSED", "TGDR_BYTE_COUNT"))
-                costs = (summaries[False], summaries[True])
-            else:
-                costs = logical_pair_costs(calculation.connections, pair, logical_ids_for_pair(pair))
-            membership = TransferGraphStorageService.link_pair(
-                revision_id=revision.pk,
-                first_variant_id=pair[0],
-                second_variant_id=pair[1],
-                artifact_byte_costs=costs,
+        return NativeTransferGraphService._persist_pair(revision, pair, identity, calculation)
+
+    @staticmethod
+    def store_replayed_pair(
+        *,
+        revision_id,
+        pair,
+        endpoint_fingerprints,
+        computation_fingerprint,
+        calculation,
+    ):
+        """Store a completed native replay only against the inputs it actually used."""
+        revision = _native_draft(revision_id)
+        low, high = eligible_pair_snapshots(revision, *pair)
+        if (
+            pair != (low.TGVS_VARIANT_ID, high.TGVS_VARIANT_ID)
+            or endpoint_fingerprints != (low.TGVS_GEOMETRY_FINGERPRINT, high.TGVS_GEOMETRY_FINGERPRINT)
+            or computation_fingerprint != revision.TGRV_DISCOVERY_FINGERPRINT
+        ):
+            raise ValidationError("Native replay inputs differ from the target pair.")
+        _validate_complete_pair(calculation)
+        identity = pair_result_identity(revision, low, high)
+        return NativeTransferGraphService._persist_pair(revision, pair, identity, calculation)
+
+    @staticmethod
+    @transaction.atomic
+    def _persist_pair(
+        revision,
+        pair,
+        identity,
+        calculation,
+    ):
+        """Commit one pair and its verified logical costs, or share a completed result."""
+        result, _ = TransferGraphPairResult.objects.get_or_create(**identity)
+        result = TransferGraphPairResult.objects.select_for_update().get(pk=result.pk)
+        completed = result.TGPR_STATE in FINAL_PAIR_STATES
+        if completed:
+            summaries = dict(result.directions.values_list("TGDR_REVERSED", "TGDR_BYTE_COUNT"))
+            costs = (summaries[False], summaries[True])
+        else:
+            reset_unfinished_pair(result)
+            costs = logical_pair_costs(calculation.connections, pair, logical_ids_for_pair(pair))
+        membership = TransferGraphStorageService.link_pair(
+            revision_id=revision.pk,
+            first_variant_id=pair[0],
+            second_variant_id=pair[1],
+            artifact_byte_costs=costs,
+        )
+        if not completed:
+            TransferGraphStorageService.complete_pair(
+                membership_id=membership.pk,
+                computation_fingerprint=revision.TGRV_DISCOVERY_FINGERPRINT,
+                connections=calculation.connections,
             )
-            if result.TGPR_STATE not in FINAL_PAIR_STATES:
-                TransferGraphStorageService.complete_pair(
-                    membership_id=membership.pk,
-                    computation_fingerprint=revision.TGRV_DISCOVERY_FINGERPRINT,
-                    connections=calculation.connections,
-                )
         return membership
 
     @staticmethod

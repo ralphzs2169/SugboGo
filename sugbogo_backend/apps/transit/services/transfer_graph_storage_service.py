@@ -109,7 +109,15 @@ def geometry_fingerprint(
     route_code,
 ):
     """Match the itinerary fingerprint for ordered WGS84 geometry and route code."""
-    return digest([geometry.hexewkb.decode(), route_code])
+    return ordered_geometry_fingerprint(geometry.hexewkb.decode(), route_code)
+
+
+def ordered_geometry_fingerprint(
+    geometry_hex,
+    route_code,
+):
+    """Fingerprint a canonical ordered EWKB value without reconstructing its geometry."""
+    return digest([geometry_hex, route_code])
 
 
 def validate_connection(
@@ -177,6 +185,18 @@ def pair_result_identity(
         "TGPR_HIGH_FINGERPRINT": high.TGVS_GEOMETRY_FINGERPRINT,
         "TGPR_DISCOVERY_FINGERPRINT": revision.TGRV_DISCOVERY_FINGERPRINT,
     }
+
+
+def reset_unfinished_pair(result):
+    """Clear unfinished staging rows under the caller's pair lock before retrying."""
+    if result.TGPR_STATE in FINAL_PAIR_STATES:
+        raise ValidationError("A successful pair result cannot be reset.")
+    if result.directions.exists():
+        TransferGraphConnection.objects.filter(TGDR_ID__TGPR_ID=result).delete()
+        result.directions.all().delete()
+    if result.TGPR_STATE != TransferGraphPairResult.State.PENDING:
+        result.TGPR_STATE = TransferGraphPairResult.State.PENDING
+        result.save(update_fields=["TGPR_STATE", "TGPR_UPDATED_AT"])
 
 
 class TransferGraphStorageService:

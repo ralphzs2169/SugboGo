@@ -5,7 +5,7 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from django.db import connection, transaction
+from django.db import OperationalError, connection, transaction
 from rest_framework.exceptions import ValidationError
 
 from apps.transit.services.development_connection_graph_index import (
@@ -17,6 +17,7 @@ from apps.transit.services.development_connection_graph_service import ARTIFACT_
 from apps.transit.services.managed_development_connection_index import ManagedDevelopmentConnectionIndex
 from apps.transit.services.native_transfer_graph_service import build_complete_pair
 from apps.transit.services.postgresql_connection_graph_reader import ordered_connections, stored_connection
+from apps.transit.services.route_connection_pair_builder import RouteConnectionPairResult
 from apps.transit.services.route_connection_service import RouteConnectionDiscoveryProgress
 from apps.transit.services.transfer_graph_artifact_service import (
     _file_sha256,
@@ -44,6 +45,8 @@ class PairReplay:
     logical_ids: tuple[int, int]
     record_sha256: str
     counts: tuple[int, int]
+    endpoint_fingerprints: tuple[str, str]
+    native_result: RouteConnectionPairResult
     native_progress: RouteConnectionDiscoveryProgress
     artifact_order_progress: RouteConnectionDiscoveryProgress | None
     artifact_order_matches_native: bool | None
@@ -194,24 +197,28 @@ class ArtifactPairVerifier:
         if native_signature != expected:
             reason = "Native replay differs from the authenticated artifact directions."
         if logical_ids[pair[0]] > logical_ids[pair[1]]:
-            legacy = build_complete_pair(
-                route_geometries={logical_ids[key]: self.geometries[key] for key in pair},
-                route_codes={logical_ids[key]: self.codes[key] for key in pair},
-                pair=tuple(sorted(logical_ids.values())),
-            )
-            artifact_order_progress = legacy.progress
-            managed_ids = {logical_value: managed_id for managed_id, logical_value in logical_ids.items()}
-            remapped = (
-                replace(
-                    link,
-                    from_variant_id=managed_ids[link.from_variant_id],
-                    to_variant_id=managed_ids[link.to_variant_id],
+            try:
+                legacy = build_complete_pair(
+                    route_geometries={logical_ids[key]: self.geometries[key] for key in pair},
+                    route_codes={logical_ids[key]: self.codes[key] for key in pair},
+                    pair=tuple(sorted(logical_ids.values())),
                 )
-                for link in legacy.connections
-            )
-            artifact_order_matches_native = _block_signatures(remapped, pair, logical_ids) == native_signature
-            if not artifact_order_matches_native:
-                reason = "Reversing the canonical endpoint order changes directed connection output."
+            except (ValidationError, ValueError, OperationalError):
+                reason = "The secondary artifact-order replay did not complete."
+            else:
+                artifact_order_progress = legacy.progress
+                managed_ids = {logical_value: managed_id for managed_id, logical_value in logical_ids.items()}
+                remapped = (
+                    replace(
+                        link,
+                        from_variant_id=managed_ids[link.from_variant_id],
+                        to_variant_id=managed_ids[link.to_variant_id],
+                    )
+                    for link in legacy.connections
+                )
+                artifact_order_matches_native = _block_signatures(remapped, pair, logical_ids) == native_signature
+                if not artifact_order_matches_native:
+                    reason = "Reversing the canonical endpoint order changes directed connection output."
         if discovery_fingerprint(logical_byte_budget=True) != fingerprint:
             raise ValueError("Native discovery assumptions changed during pair verification.")
         return PairReplay(
@@ -220,6 +227,8 @@ class ArtifactPairVerifier:
             logical_ids=(logical_ids[pair[0]], logical_ids[pair[1]]),
             record_sha256=digest(expected),
             counts=(blocks[0].count, blocks[1].count),
+            endpoint_fingerprints=(result.TGPR_LOW_FINGERPRINT, result.TGPR_HIGH_FINGERPRINT),
+            native_result=native,
             native_progress=native.progress,
             artifact_order_progress=artifact_order_progress,
             artifact_order_matches_native=artifact_order_matches_native,
@@ -232,9 +241,31 @@ class ArtifactPairVerifier:
         second_variant_id,
     ):
         """Persist an explicit pair-scoped receipt only after exact replay verification."""
+        proof, receipt = self.verify_and_record_pair(first_variant_id, second_variant_id)
+        if receipt is None:
+            raise ValidationError(proof.reason)
+        return receipt
+
+    def verify_and_record_pair(
+        self,
+        first_variant_id,
+        second_variant_id,
+    ):
+        """Return verified evidence or the complete native replay for an incompatible pair."""
         proof = self.verify_pair(first_variant_id, second_variant_id)
         if not proof.eligible:
-            raise ValidationError(proof.reason)
+            return proof, None
+        return proof, self._record_verified_pair(proof)
+
+    def _record_verified_pair(self, proof: PairReplay):
+        """Record exact replay evidence already produced for this source and native profile."""
+        if (
+            proof.native_fingerprint != discovery_fingerprint(logical_byte_budget=True)
+            or not TransferGraphRevisionPair.objects.filter(
+                pk=proof.membership_id, TGRV_ID_id=self.source_revision_id,
+            ).exists()
+        ):
+            raise ValidationError("Compatibility proof belongs to a different source or native profile.")
         fields = {
             "TGPC_LOW_LOGICAL_ID": proof.logical_ids[0],
             "TGPC_HIGH_LOGICAL_ID": proof.logical_ids[1],

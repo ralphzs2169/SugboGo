@@ -385,3 +385,41 @@ class TransferGraphPairCompatibility(models.Model):
                 name="tgpc_valid_proof_identity",
             ),
         ]
+
+
+class TransferGraphBuild(models.Model):
+    """Bind a resumable inactive draft to one base, inventory and discovery profile."""
+
+    TGBL_ID = models.BigAutoField(primary_key=True)
+    TGBL_BASE = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        db_column="TGBL_BASE_ID",
+        db_index=False,
+        related_name="incremental_builds",
+    )
+    TGBL_TARGET = models.OneToOneField(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        db_column="TGBL_TARGET_ID",
+        related_name="incremental_build",
+    )
+    TGBL_KEY = models.CharField(max_length=64, unique=True)
+    TGBL_INVENTORY_FINGERPRINT = models.CharField(max_length=64)
+    TGBL_CREATED_AT = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_BUILD"
+        indexes = [
+            models.Index(fields=["TGBL_BASE", "TGBL_ID"], name="tgbl_base_build_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(TGBL_BASE=models.F("TGBL_TARGET")),
+                name="tgbl_distinct_revisions",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGBL_KEY__regex=SHA256_PATTERN, TGBL_INVENTORY_FINGERPRINT__regex=SHA256_PATTERN),
+                name="tgbl_input_sha256",
+            ),
+        ]

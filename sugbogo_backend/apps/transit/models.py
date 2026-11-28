@@ -3,6 +3,7 @@ from django.db import models
 
 from apps.transit.transfer_graph_models import (  # noqa: F401
     TransferGraphActiveRevision,
+    TransferGraphBuild,
     TransferGraphConnection,
     TransferGraphDirection,
     TransferGraphLogicalDirection,
