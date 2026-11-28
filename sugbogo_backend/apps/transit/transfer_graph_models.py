@@ -423,3 +423,89 @@ class TransferGraphBuild(models.Model):
                 name="tgbl_input_sha256",
             ),
         ]
+
+
+class TransferGraphPublication(models.Model):
+    """Store one immutable staging request and its durable publication state."""
+
+    class State(models.TextChoices):
+        PENDING = "pending"
+        PROCESSING = "processing"
+        READY = "ready"
+        PUBLISHED = "published"
+        FAILED = "failed"
+        SUPERSEDED = "superseded"
+
+    TGPU_ID = models.BigAutoField(primary_key=True)
+    TGPU_KEY = models.CharField(max_length=64, unique=True)
+    TGPU_BASE = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        related_name="publication_requests",
+        db_column="TGPU_BASE_ID",
+    )
+    TGPU_TARGET = models.ForeignKey(
+        TransferGraphRevision,
+        on_delete=models.PROTECT,
+        related_name="publication_results",
+        db_column="TGPU_TARGET_ID",
+        null=True,
+    )
+    TGPU_BASE_NETWORK = models.CharField(max_length=64)
+    TGPU_NETWORK = models.JSONField()
+    TGPU_MUTATIONS = models.JSONField()
+    TGPU_GRAPH = models.CharField(max_length=64)
+    TGPU_PROFILE = models.CharField(max_length=64)
+    TGPU_BUILD_EPOCH = models.PositiveBigIntegerField(default=0)
+    TGPU_SOURCE = models.JSONField()
+    TGPU_STATE = models.CharField(max_length=10, choices=State, default=State.PENDING)
+    TGPU_TOKEN = models.UUIDField(null=True)
+    TGPU_LEASE_UNTIL = models.DateTimeField(null=True)
+    TGPU_DUE_AT = models.DateTimeField()
+    TGPU_ATTEMPTS = models.PositiveSmallIntegerField(default=0)
+    TGPU_PAIR_TOTAL = models.PositiveIntegerField(default=0)
+    TGPU_PAIR_DONE = models.PositiveIntegerField(default=0)
+    TGPU_ERROR = models.CharField(max_length=48, blank=True)
+    TGPU_CREATED_AT = models.DateTimeField(auto_now_add=True)
+    TGPU_UPDATED_AT = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "TRANSFER_GRAPH_PUBLICATION"
+        constraints = [
+            models.UniqueConstraint(
+                models.Value(1),
+                condition=models.Q(TGPU_STATE__in=["pending", "processing", "ready"]),
+                name="tgpu_one_outstanding",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(TGPU_STATE__in=[
+                    "pending", "processing", "ready", "published", "failed", "superseded",
+                ]),
+                name="tgpu_known_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(TGPU_STATE__in=["processing", "ready"], TGPU_TOKEN__isnull=False,
+                             TGPU_LEASE_UNTIL__isnull=False)
+                    | ~models.Q(TGPU_STATE="processing")
+                    & models.Q(TGPU_TOKEN__isnull=True, TGPU_LEASE_UNTIL__isnull=True)
+                ),
+                name="tgpu_lease_shape",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(TGPU_STATE__in=["ready", "published"])
+                    | models.Q(TGPU_TARGET__isnull=False, TGPU_PAIR_DONE=models.F("TGPU_PAIR_TOTAL"))
+                ) & models.Q(TGPU_PAIR_DONE__lte=models.F("TGPU_PAIR_TOTAL")),
+                name="tgpu_progress_shape",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    TGPU_KEY__regex=SHA256_PATTERN,
+                    TGPU_BASE_NETWORK__regex=SHA256_PATTERN,
+                    TGPU_GRAPH__regex=SHA256_PATTERN,
+                    TGPU_PROFILE__regex=SHA256_PATTERN,
+                ),
+                name="tgpu_input_sha256",
+            ),
+        ]

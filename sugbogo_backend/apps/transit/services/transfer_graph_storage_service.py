@@ -384,7 +384,15 @@ class TransferGraphStorageService:
             return revision
         if revision.TGRV_STATE != TransferGraphRevision.State.BUILDING:
             raise ValidationError("Only a building revision can be sealed.")
+        TransferGraphStorageService.validate_revision_memberships(revision)
+        revision.TGRV_STATE = TransferGraphRevision.State.SEALED
+        revision.TGRV_SEALED_AT = timezone.now()
+        revision.save(update_fields=["TGRV_STATE", "TGRV_SEALED_AT"])
+        return revision
 
+    @staticmethod
+    def validate_revision_memberships(revision):
+        """Check exact snapshot fingerprints and complete eligible pair membership."""
         geometries = {}
         codes = {}
         for snapshot in revision.route_snapshots.all():
@@ -405,8 +413,3 @@ class TransferGraphStorageService:
         ))
         if complete != expected or revision.pair_memberships.count() != len(expected):
             raise ValidationError("The revision needs successful results for exactly its eligible pairs.")
-
-        revision.TGRV_STATE = TransferGraphRevision.State.SEALED
-        revision.TGRV_SEALED_AT = timezone.now()
-        revision.save(update_fields=["TGRV_STATE", "TGRV_SEALED_AT"])
-        return revision

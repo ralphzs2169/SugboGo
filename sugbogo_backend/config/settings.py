@@ -728,6 +728,16 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+TRANSIT_GRAPH_PUBLICATION_ENABLED = _environment_bool(
+    "TRANSIT_GRAPH_PUBLICATION_ENABLED",
+    default=False,
+)
+if TRANSIT_GRAPH_PUBLICATION_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-transfer-graph-publications"] = {
+        "task": "apps.transit.tasks.recover_transfer_graph_publications",
+        "schedule": 30.0,
+    }
+
 if MAYA_WEBHOOK_ENABLED:
     CELERY_BEAT_SCHEDULE["recover-maya-events"] = {
         "task": "apps.payments.tasks.recover_maya_events",

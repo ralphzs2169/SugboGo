@@ -9,7 +9,6 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.transit.services.development_connection_graph_service import digest
 from apps.transit.services.native_transfer_graph_service import NativeTransferGraphService
-from apps.transit.services.route_connection_service import iter_eligible_route_pairs
 from apps.transit.services.transfer_graph_artifact_service import _import_lock
 from apps.transit.services.transfer_graph_inventory import GraphInventory
 from apps.transit.services.transfer_graph_pair_compatibility_service import ArtifactPairVerifier
@@ -34,6 +33,10 @@ CHANGE_TYPES = (
     "unchanged",
 )
 PAIR_ACTIONS = ("reuse", "verify", "generate", "recalculate", "exclude")
+
+
+class SupersededGraphBuild(ValidationError):
+    """An accepted build request already replaced these planned inputs."""
 
 
 class GraphBuildError(ValueError):
@@ -102,6 +105,7 @@ class IncrementalTransferGraph:
         base_revision_id,
         target: GraphInventory,
         prepare_baseline=False,
+        planning_epoch=None,
     ):
         """Read a sealed base and bind the planned inventory, including display metadata."""
         try:
@@ -126,17 +130,10 @@ class IncrementalTransferGraph:
             self.fingerprint,
         ])
         self.latest_at_planning = self._latest_request_id()
+        if planning_epoch is not None:
+            self.latest_at_planning = planning_epoch
         self.changes = classify_directions(self.source, target)
-        self.expected_pairs = tuple(iter_eligible_route_pairs(
-            {
-                item.variant_id: item.geometry
-                for item in target.directions
-            },
-            {
-                item.variant_id: item.route_code
-                for item in target.directions
-            },
-        ))
+        self.expected_pairs = target.eligible_pairs()
 
     def _plan(self):
         """Classify target work using pair metadata only, with no discovery or writes."""
@@ -236,18 +233,25 @@ class IncrementalTransferGraph:
     def _check_latest(self, request):
         """Fence drafts superseded by a newer request against the same sealed base."""
         if TransferGraphBuild.objects.filter(TGBL_BASE_id=self.base.pk, pk__gt=request.pk).exists():
-            raise ValidationError("A newer target inventory superseded this build.")
+            raise SupersededGraphBuild("A newer target inventory superseded this build.")
 
     def _latest_request_id(self):
         """Read the current request sequence for optimistic planning against this base."""
-        return TransferGraphBuild.objects.filter(TGBL_BASE_id=self.base.pk).order_by(
+        latest = TransferGraphBuild.objects.filter(TGBL_BASE_id=self.base.pk).order_by(
             "-pk",
         ).values_list("pk", flat=True).first()
+        return latest or 0
 
     @transaction.atomic
-    def _start(self, verifier):
+    def _start(
+        self,
+        verifier,
+        check_owner,
+    ):
         """Materialize the complete snapshot inventory and bind its immutable build key."""
         TransferGraphRevision.objects.select_for_update().get(pk=self.base.pk)
+        if check_owner is not None:
+            check_owner()
         existing = TransferGraphBuild.objects.select_related("TGBL_TARGET").filter(TGBL_KEY=self.key).first()
         if existing is not None:
             if existing.TGBL_TARGET.TGRV_STATE != TransferGraphRevision.State.BUILDING:
@@ -255,7 +259,7 @@ class IncrementalTransferGraph:
             self._check_latest(existing)
             return existing
         if self._latest_request_id() != self.latest_at_planning:
-            raise ValidationError("A newer target inventory superseded this plan. Preview or plan again.")
+            raise SupersededGraphBuild("A newer target inventory superseded this plan. Preview or plan again.")
         if verifier is not None:
             verifier.register_logical_ids()
         revision = TransferGraphStorageService.create_revision(logical_byte_budget=True)
@@ -320,9 +324,13 @@ class IncrementalTransferGraph:
         self,
         request,
         check_input,
+        check_owner,
     ):
         """Fence the last input check and defer the final eligibility checks to graph sealing."""
         self._check_inputs()
+        if check_owner is not None:
+            TransferGraphRevision.objects.select_for_update().get(pk=self.base.pk)
+            check_owner()
         self._check_latest(request)
         if check_input is not None:
             check_input()
@@ -336,6 +344,7 @@ class IncrementalTransferGraph:
         artifact_directory=None,
         maximum_pairs=None,
         check_input=None,
+        check_owner=None,
     ):
         """Build bounded pair transactions and return an inactive draft or sealed revision."""
         if connection.in_atomic_block or not connection.get_autocommit():
@@ -344,6 +353,8 @@ class IncrementalTransferGraph:
             raise ValidationError("The maximum pair count must be positive.")
         with _import_lock(self.key, busy_message="This incremental graph build is already running."):
             self._check_inputs()
+            if check_owner is not None:
+                check_owner()
             if check_input is not None:
                 check_input()
             work, excluded = self._plan()
@@ -368,7 +379,7 @@ class IncrementalTransferGraph:
                     source_revision_id=self.base.pk,
                     directory=artifact_directory,
                 )
-            request = self._start(verifier)
+            request = self._start(verifier, check_owner)
             completed = _completed_pairs(request.TGBL_TARGET)
             resumed_pairs = len(completed)
             outcomes = Counter()
@@ -378,6 +389,8 @@ class IncrementalTransferGraph:
                 if maximum_pairs is not None and sum(outcomes.values()) >= maximum_pairs:
                     break
                 self._check_latest(request)
+                if check_owner is not None:
+                    check_owner()
                 try:
                     outcome = self._execute_pair(request.TGBL_TARGET_id, item, verifier)
                 except (DatabaseError, GEOSException, ValueError, ValidationError) as error:
@@ -386,7 +399,7 @@ class IncrementalTransferGraph:
                 completed.add(item.pair)
             pending = len(work) - len(completed)
             if pending == 0:
-                self._seal(request, check_input)
+                self._seal(request, check_input, check_owner)
             elif check_input is not None:
                 check_input()
             return {

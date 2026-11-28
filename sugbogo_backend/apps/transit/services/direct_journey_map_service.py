@@ -5,6 +5,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from apps.transit.models import JeepneyRouteVariant, RouteTransitPoint
 from apps.transit.constants import DIRECT_ROUTE_SEARCH_RADIUS_METERS
 from apps.transit.services.direct_journey_service import DirectJourneyService
+from apps.transit.services.published_transit_read import consistent_transit_read
 
 
 class DirectJourneyMapService:
@@ -240,6 +241,7 @@ class DirectJourneyMapService:
         }
 
     @staticmethod
+    @consistent_transit_read()
     def get_map_guidance(
         *,
         business_id,

@@ -6,6 +6,7 @@ from django.contrib.gis.geos import GEOSException, GEOSGeometry
 from rest_framework.exceptions import ValidationError
 
 from apps.transit.services.development_connection_graph_service import digest
+from apps.transit.services.route_connection_service import iter_eligible_route_pairs
 from apps.transit.services.transfer_graph_storage_service import ordered_geometry_fingerprint
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
 
@@ -42,6 +43,19 @@ class GraphInventory:
     """Freeze a validated route inventory sorted by managed variant ID."""
 
     directions: tuple[GraphDirection, ...]
+
+    def eligible_pairs(self):
+        """Plan the canonical pair inventory without running connection discovery."""
+        return tuple(iter_eligible_route_pairs(
+            {
+                direction.variant_id: direction.geometry
+                for direction in self.directions
+            },
+            {
+                direction.variant_id: direction.route_code
+                for direction in self.directions
+            },
+        ))
 
     def __post_init__(self):
         """Require one immutable entry per managed ID even for programmatic callers."""

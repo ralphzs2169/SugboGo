@@ -119,10 +119,15 @@ def _variants(variant_ids=None, *, rejected_geometries=None):
         "JRV_ORIGIN_ID__TRPT_NAME",
         "JRV_DESTINATION_ID__TRPT_NAME",
     ))
-    if not rows:
-        return {}
+    return _variant_rows(rows, rejected_geometries=rejected_geometries)
+
+
+def _variant_rows(rows, *, rejected_geometries=None):
+    """Use the same per-direction fingerprints for file-backed and pinned graph searches."""
     variants = {}
+    saw_row = False
     for variant_id, geometry, code, origin_name, destination_name in rows:
+        saw_row = True
         try:
             TransitSpatialValidationService.validate_geometry(geometry)
         except ValidationError:
@@ -136,7 +141,8 @@ def _variants(variant_ids=None, *, rejected_geometries=None):
             destination_name=destination_name,
             revision=_digest([geometry.hexewkb.decode(), code]),
         )
-    _apply_route_evidence(variants)
+    if saw_row:
+        _apply_route_evidence(variants)
     return variants
 
 
@@ -478,12 +484,22 @@ class ExperimentalItineraryService:
         latitude,
         longitude,
         max_transfers,
+        published_network=None,
     ):
         """Discover diverse geometric candidates before bounded walking evaluation."""
         origin = Point(longitude, latitude, srid=4326)
         destination, location_id = DirectJourneyService._get_destination_context(business_id)
         rejected_geometries = {}
-        variants = _variants(rejected_geometries=rejected_geometries)
+        if published_network is None:
+            variants = _variants(rejected_geometries=rejected_geometries)
+        else:
+            variants = _variant_rows(
+                (
+                    (item.variant_id, item.geometry, item.route_code, item.origin_name, item.destination_name)
+                    for item in published_network.inventory.directions
+                ),
+                rejected_geometries=rejected_geometries,
+            )
         evidence = _access_evidence(variants)
         limits = CoordinateJourneySearchLimits(max_transfers=max_transfers)
         geometries = valid_route_geometries({
@@ -495,10 +511,13 @@ class ExperimentalItineraryService:
             variant_id: variants[variant_id].code
             for variant_id in geometries
         }
-        connection_index = experimental_connection_index(
-            route_geometries=geometries,
-            route_codes=route_codes,
-        )
+        if published_network is None:
+            connection_index = experimental_connection_index(
+                route_geometries=geometries,
+                route_codes=route_codes,
+            )
+        else:
+            connection_index = published_network.reader
         try:
             geometric = CoordinateJourneyService.search(
                 origin=origin,

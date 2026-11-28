@@ -7,6 +7,7 @@ from apps.transit.transfer_graph_models import (  # noqa: F401
     TransferGraphConnection,
     TransferGraphDirection,
     TransferGraphLogicalDirection,
+    TransferGraphPublication,
     TransferGraphPairCompatibility,
     TransferGraphPairResult,
     TransferGraphRevision,
@@ -24,7 +25,6 @@ class JeepneyRoute(models.Model):
 
     JRT_CODE = models.CharField(
         max_length=10,
-        unique=True,
     )
 
     JRT_CREATED_AT = models.DateTimeField(
@@ -37,6 +37,13 @@ class JeepneyRoute(models.Model):
 
     class Meta:
         db_table = "JEEPNEY_ROUTE"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["JRT_CODE"],
+                name="unique_jeepney_route_code",
+                deferrable=models.Deferrable.IMMEDIATE,
+            ),
+        ]
 
     def __str__(self):
         return self.JRT_CODE
@@ -122,6 +129,7 @@ class JeepneyRouteVariant(models.Model):
                     "JRV_DESTINATION_ID",
                 ],
                 name="unique_jeepney_route_direction",
+                deferrable=models.Deferrable.IMMEDIATE,
             ),
             models.CheckConstraint(
                 condition=~models.Q(
