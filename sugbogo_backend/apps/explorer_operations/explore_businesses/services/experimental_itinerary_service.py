@@ -35,12 +35,15 @@ from apps.transit.services.pedestrian_journey_service import (
     PedestrianJourneyService,
     WalkingEvaluationStatus,
 )
+from apps.transit.services.published_transit_read import PublishedTransitRead
 from apps.transit.services.route_connection_service import (
     CONNECTION_AREA_METERS,
     RouteConnection,
     TransferValidationStatus,
 )
+from apps.transit.services.transfer_graph_publication_service import publication_enabled
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
+from apps.transit.transfer_graph_models import TransferGraphActiveRevision
 from apps.explorer_operations.explore_businesses.services.experimental_connection_graph_service import (
     ItineraryGraphUnavailable,
     experimental_connection_index,
@@ -487,6 +490,11 @@ class ExperimentalItineraryService:
         published_network=None,
     ):
         """Discover diverse geometric candidates before bounded walking evaluation."""
+        if published_network is None and publication_enabled():
+            try:
+                published_network = PublishedTransitRead.load()
+            except (TransferGraphActiveRevision.DoesNotExist, ValueError) as error:
+                raise ItineraryGraphUnavailable() from error
         origin = Point(longitude, latitude, srid=4326)
         destination, location_id = DirectJourneyService._get_destination_context(business_id)
         rejected_geometries = {}

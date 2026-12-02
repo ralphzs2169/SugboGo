@@ -49,6 +49,8 @@ The local write modes of `seed_cebu_city_transit`, `seed_transit_direct_baseline
 
 ## Execution and recovery
 
+For local integration, enable publication and disable both file graph modes in the process environment. Run `python manage.py bootstrap_transfer_graph_publication --revision <sealed-native-id> --confirm-database <local-test-database>` against the disposable PostGIS copy. The command checks the exact published inventory and current discovery profile under the transit write locks. It creates only the first pointer.
+
 In a future coordinated rollout, use the same PostGIS and Redis configuration on the API, workers and Beat. The processing worker must consume `transit_graph`. A worker consuming the default `celery` queue must handle the recovery task. For example, a dedicated Linux worker can use `celery -A config worker -Q transit_graph --concurrency=1`, alongside the default worker and a single Beat instance. Enable `TRANSIT_GRAPH_PUBLICATION_ENABLED` only with a prepared native active base, a coordinated reader cutover, and all authorized transit writers participating in staging.
 
 Each processing delivery handles at most four pairs. The lease is 180 seconds and renews before creation, individual pair starts, and sealing. Celery uses a 135-second soft limit and 150-second hard limit with late acknowledgement and requeue on worker loss. Use a time-limit-capable worker pool and direct PostgreSQL connections or session pooling for the incremental build advisory lock. The pair builder retains its own discovery limits. Three consecutive failed or expired attempts exhaust automatic retries. Handled transient failures wait 30 then 60 seconds. A successful partial stage resets the counter and schedules its continuation after commit.
