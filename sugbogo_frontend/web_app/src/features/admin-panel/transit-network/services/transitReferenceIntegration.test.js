@@ -14,6 +14,7 @@ let service;
 let StopSelector;
 let Inspector;
 let useTransitMutations;
+let publicationContext;
 
 before(async () => {
   server = await createServer({
@@ -32,6 +33,9 @@ before(async () => {
   ));
   ({ default: useTransitMutations } = await server.ssrLoadModule(
     "/src/features/admin-panel/transit-network/hooks/useTransitMutations.js",
+  ));
+  ({ TransitPublicationContext: publicationContext } = await server.ssrLoadModule(
+    "/src/features/admin-panel/transit-network/hooks/transitPublicationContext.js",
   ));
 });
 
@@ -115,7 +119,12 @@ test("renaming a route invalidates complete direction references as well as rout
     mutations = useTransitMutations();
     return null;
   }
-  renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Probe)));
+  const disabledPublication = {
+    submit: async (_request, legacyWrite) => ({ record: await legacyWrite(), staged: false }),
+  };
+  renderToStaticMarkup(createElement(QueryClientProvider, { client },
+    createElement(publicationContext.Provider, { value: disabledPublication }, createElement(Probe)),
+  ));
   apiClient.patch = async () => ({ data: { data: { id: 6, code: "NEW" } } });
   await mutations.updateRoute({ routeId: 6, data: { code: "NEW" } });
   assert.equal(client.getQueryState(variantsKey).isInvalidated, true);

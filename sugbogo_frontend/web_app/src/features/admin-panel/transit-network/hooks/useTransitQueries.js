@@ -3,14 +3,49 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   fetchJeepneyRoute,
   fetchJeepneyRoutes,
+  fetchJeepneyRouteReferences,
   fetchRouteVariants,
   fetchRouteVariant,
   fetchTransitPoint,
   fetchTransitPoints,
   fetchTransitPointReferences,
+  fetchTransitPublication,
+  fetchTransitPublicationJob,
   fetchRouteVariantReferences,
 } from "../services/transitNetworkService";
 import { transitQueryKeys } from "./transitQueryKeys";
+
+export const isOutstandingPublication = (job) =>
+  ["pending", "processing", "ready"].includes(job?.state);
+
+export const isTerminalPublication = (job) =>
+  ["published", "failed", "superseded"].includes(job?.state);
+
+export const transitPublicationQuery = () => ({
+  queryKey: transitQueryKeys.publication(),
+  queryFn: ({ signal }) => fetchTransitPublication({ signal }),
+  staleTime: 0,
+  retry: false,
+});
+
+export function useTransitPublicationMode() {
+  return useQuery({
+    ...transitPublicationQuery(),
+    refetchOnMount: "always",
+    refetchInterval: ({ state }) => state.data?.enabled === true ? 5000 : false,
+  });
+}
+
+export function useTransitPublicationJob(id, enabled) {
+  return useQuery({
+    queryKey: transitQueryKeys.publicationJob(id),
+    queryFn: ({ signal }) => fetchTransitPublicationJob(id, { signal }),
+    enabled: enabled && id != null,
+    retry: false,
+    refetchOnMount: "always",
+    refetchInterval: ({ state }) => isTerminalPublication(state.data) ? false : 2000,
+  });
+}
 
 /** Cache complete references separately and hide stale results after a failed refresh. */
 function useTransitReferences({ queryKey, queryFn, enabled = true }) {
@@ -29,6 +64,14 @@ export function useTransitPointReferences(options = {}) {
     queryKey: transitQueryKeys.transitPointReferences(),
     queryFn: ({ signal }) => fetchTransitPointReferences({ signal }),
     enabled: options.enabled,
+  });
+}
+
+export function useJeepneyRouteReferences(enabled) {
+  return useTransitReferences({
+    queryKey: transitQueryKeys.routeReferences(),
+    queryFn: ({ signal }) => fetchJeepneyRouteReferences({ signal }),
+    enabled,
   });
 }
 

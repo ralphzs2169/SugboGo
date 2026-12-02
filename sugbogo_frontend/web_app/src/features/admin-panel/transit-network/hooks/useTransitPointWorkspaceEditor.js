@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import useTransitMutations from "./useTransitMutations";
+import { useTransitPublication } from "./transitPublicationContext";
 import { getApiFieldErrors } from "../utils/transitFormatters";
 
 const EMPTY_VALUES = {
@@ -43,6 +44,8 @@ function validatePoint(values) {
  * succeeds through the existing React Query mutations.
  */
 export default function useTransitPointWorkspaceEditor() {
+  const publication = useTransitPublication();
+  const reviewRef = useRef(null);
   const [values, setValues] = useState(EMPTY_VALUES);
   const [baseline, setBaseline] = useState(EMPTY_VALUES);
   const [errors, setErrors] = useState({});
@@ -60,6 +63,8 @@ export default function useTransitPointWorkspaceEditor() {
       : null;
 
   function beginAdd() {
+    reviewRef.current = publication?.review();
+    setSubmittingAction(null);
     setValues(EMPTY_VALUES);
     setBaseline(EMPTY_VALUES);
     setErrors({});
@@ -68,18 +73,21 @@ export default function useTransitPointWorkspaceEditor() {
   function beginEdit(point) {
     const nextValues = valuesFromPoint(point);
 
+    reviewRef.current = publication?.review();
     setValues(nextValues);
     setBaseline(nextValues);
     setErrors({});
   }
 
   function reset() {
+    reviewRef.current = null;
     setValues(baseline);
     setErrors({});
     setSubmittingAction(null);
   }
 
   function handleNameChange(event) {
+    if (isSubmitting) return;
     setValues((previous) => ({
       ...previous,
       name: event.target.value,
@@ -91,6 +99,7 @@ export default function useTransitPointWorkspaceEditor() {
   }
 
   function handlePositionChange(position) {
+    if (isSubmitting) return;
     setValues((previous) => ({
       ...previous,
       latitude: position.lat.toFixed(6),
@@ -104,8 +113,8 @@ export default function useTransitPointWorkspaceEditor() {
     }));
   }
 
-  async function save({ mode, selectedPoint, addAnother = false }) {
-    if (isSubmitting) {
+  async function save({ mode, selectedPoint, addAnother = false, onPublished }) {
+    if (isSubmitting || publication?.writesBlocked) {
       return null;
     }
 
@@ -124,14 +133,19 @@ export default function useTransitPointWorkspaceEditor() {
 
     setSubmittingAction(addAnother ? "another" : "save");
 
+    const review = reviewRef.current;
     try {
-      const savedPoint =
+      const { record: savedPoint, job } =
         mode === "edit-transit-point"
           ? await updatePoint({
               transitPointId: selectedPoint.id,
               data,
+              review,
             })
-          : await createPoint(data);
+          : await createPoint(data, review);
+
+      if (review !== reviewRef.current) return null;
+      if (job) onPublished?.(job);
 
       toast.success(
         mode === "edit-transit-point"
@@ -150,6 +164,7 @@ export default function useTransitPointWorkspaceEditor() {
 
       return savedPoint;
     } catch (error) {
+      if (review !== reviewRef.current) return null;
       setErrors(getApiFieldErrors(error));
       toast.error(
         error.response?.data?.message ||
@@ -157,7 +172,7 @@ export default function useTransitPointWorkspaceEditor() {
       );
       return null;
     } finally {
-      setSubmittingAction(null);
+      if (review === reviewRef.current) setSubmittingAction(null);
     }
   }
 
@@ -166,6 +181,7 @@ export default function useTransitPointWorkspaceEditor() {
     errors,
     isDirty,
     isSubmitting,
+    canLeavePending: publication?.canDismissPending,
     submittingAction,
     draftPosition,
     beginAdd,

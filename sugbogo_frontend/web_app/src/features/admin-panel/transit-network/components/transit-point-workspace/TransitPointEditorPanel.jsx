@@ -13,6 +13,7 @@ export default function TransitPointEditorPanel({
   values,
   errors,
   isSubmitting,
+  canLeavePending,
   saveDisabled = false,
   editDisabled = false,
   deleteDisabled = false,
@@ -42,7 +43,7 @@ export default function TransitPointEditorPanel({
             {contextDescription}
           </p>
         )}
-        <Button className="mt-4" size="sm" icon={Plus} onClick={onStartAdd}>
+        <Button className="mt-4" size="sm" icon={Plus} onClick={onStartAdd} disabled={saveDisabled}>
           Add Point
         </Button>
       </div>
@@ -146,6 +147,7 @@ export default function TransitPointEditorPanel({
           onChange={onNameChange}
           error={errors.name}
           required
+          disabled={isSubmitting}
         />
         <p className="text-xs leading-relaxed text-text-secondary">
           Use a name passengers can recognize. Place the marker at the actual
@@ -185,14 +187,14 @@ export default function TransitPointEditorPanel({
 
       {/* Editor actions */}
       <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-stroke pt-4">
-        <Button variant="secondary" onClick={onCancel} disabled={isSubmitting}>
-          Cancel
+        <Button variant="secondary" onClick={onCancel} disabled={isSubmitting && !canLeavePending}>
+          {isSubmitting && canLeavePending ? "Close editor" : "Cancel"}
         </Button>
         {isAdding && allowSaveAndAddAnother && (
           <Button
             variant="secondary"
             loading={isSubmitting && submittingAction === "another"}
-            disabled={isSubmitting}
+            disabled={isSubmitting || saveDisabled}
             onClick={() => onSave(true)}
           >
             Save & Add Another

@@ -7,6 +7,7 @@ import Modal from "@/shared/components/modals/Modal";
 import useModalSubmission from "@/shared/hooks/useModalSubmission";
 
 import useTransitMutations from "../../hooks/useTransitMutations";
+import { useTransitPublication } from "../../hooks/transitPublicationContext";
 import { useTransitPoint } from "../../hooks/useTransitQueries";
 
 /** Check persisted eligibility and confirm one point's permanent deletion. */
@@ -16,6 +17,8 @@ export default function TransitPointDeleteModal({ pointId, onClose, onDeleted })
     retry: false,
   });
   const { deletePoint } = useTransitMutations();
+  const publication = useTransitPublication();
+  const [review] = useState(() => publication?.review());
   const [deleteError, setDeleteError] = useState(null);
   const { isSubmitting, runSubmission, close } = useModalSubmission(
     true,
@@ -29,6 +32,7 @@ export default function TransitPointDeleteModal({ pointId, onClose, onDeleted })
     detail.error || (!loading && (!detail.isFetchedAfterMount || !deletion)),
   );
   const canDelete = !loading && !verificationFailed && deletion?.can_delete === true;
+  const canDismissPending = isSubmitting && publication?.canDismissPending;
 
   async function retryEligibility() {
     setDeleteError(null);
@@ -36,11 +40,11 @@ export default function TransitPointDeleteModal({ pointId, onClose, onDeleted })
   }
 
   async function handleDelete() {
-    if (!canDelete) return;
+    if (!canDelete || publication?.writesBlocked) return;
     return runSubmission(async (isCurrent) => {
       setDeleteError(null);
       try {
-        await deletePoint(pointId);
+        await deletePoint(pointId, review);
         if (isCurrent()) {
           onDeleted(pointId);
           toast.success("Transit Point deleted successfully.");
@@ -56,8 +60,8 @@ export default function TransitPointDeleteModal({ pointId, onClose, onDeleted })
   return (
     <Modal
       isOpen
-      onClose={close}
-      dismissDisabled={isSubmitting}
+      onClose={canDismissPending ? onClose : close}
+      dismissDisabled={isSubmitting && !canDismissPending}
       title="Delete Transit Point?"
       description="Deletion is permanent and cannot be undone."
       scrollable
@@ -92,14 +96,14 @@ export default function TransitPointDeleteModal({ pointId, onClose, onDeleted })
         </p>
       )}
       <div className="mt-6 flex justify-end gap-3">
-        <Button variant="secondary" onClick={close} disabled={isSubmitting}>
-          Cancel
+        <Button variant="secondary" onClick={canDismissPending ? onClose : close} disabled={isSubmitting && !canDismissPending}>
+          {canDismissPending ? "Close and track publication" : "Cancel"}
         </Button>
         <Button
           variant="danger"
           onClick={handleDelete}
           loading={isSubmitting}
-          disabled={!canDelete}
+          disabled={!canDelete || publication?.writesBlocked}
         >
           Delete Point
         </Button>

@@ -12,9 +12,18 @@ import {
   updateTransitPoint,
 } from "../services/transitNetworkService";
 import { transitQueryKeys } from "./transitQueryKeys";
+import { useTransitPublication } from "./transitPublicationContext";
 
 export default function useTransitMutations() {
   const queryClient = useQueryClient();
+  const publication = useTransitPublication();
+
+  function write(collection, method, id, data, review, legacyWrite) {
+    if (!publication) {
+      throw new Error("Transit publication status is unavailable.");
+    }
+    return publication.submit({ collection, method, id, data }, legacyWrite, review);
+  }
 
   async function invalidateRouteQueries(routeId) {
     await Promise.all([
@@ -79,46 +88,54 @@ export default function useTransitMutations() {
   }
 
   const deleteRouteMutation = useMutation({
-    mutationFn: deleteJeepneyRoute,
-    onSuccess: (_, routeId) =>
-      refreshAfterRouteDeletion(transitQueryKeys.routeDetail(routeId)),
+    mutationFn: ({ id, review }) =>
+      write("routes", "delete", id, undefined, review, () => deleteJeepneyRoute(id)),
+    onSuccess: ({ staged }, { id }) => {
+      if (!staged) refreshAfterRouteDeletion(transitQueryKeys.routeDetail(id));
+    },
   });
   const deleteVariantMutation = useMutation({
-    mutationFn: deleteRouteVariant,
-    onSuccess: (_, variantId) =>
-      refreshAfterRouteDeletion(transitQueryKeys.variantDetail(variantId)),
+    mutationFn: ({ id, review }) =>
+      write("route-variants", "delete", id, undefined, review, () => deleteRouteVariant(id)),
+    onSuccess: ({ staged }, { id }) => {
+      if (!staged) refreshAfterRouteDeletion(transitQueryKeys.variantDetail(id));
+    },
   });
   const createRouteMutation = useMutation({
-    mutationFn: createJeepneyRoute,
-    onSuccess: () => invalidateRouteQueries(),
+    mutationFn: ({ data, review }) =>
+      write("routes", "post", undefined, data, review, () => createJeepneyRoute(data)),
+    onSuccess: ({ staged }) => !staged && invalidateRouteQueries(),
   });
   const updateRouteMutation = useMutation({
-    mutationFn: ({ routeId, data }) => updateJeepneyRoute(routeId, data),
-    onSuccess: (_, { routeId }) => invalidateRouteQueries(routeId),
+    mutationFn: ({ routeId, data, review }) =>
+      write("routes", "patch", routeId, data, review, () => updateJeepneyRoute(routeId, data)),
+    onSuccess: ({ staged }, { routeId }) => !staged && invalidateRouteQueries(routeId),
   });
   const createVariantMutation = useMutation({
-    mutationFn: createRouteVariant,
-    onSuccess: (variant) =>
-      invalidateVariantQueries(variant.route_id, variant.id),
+    mutationFn: ({ data, review }) =>
+      write("route-variants", "post", undefined, data, review, () => createRouteVariant(data)),
+    onSuccess: ({ staged, record }) => !staged && invalidateVariantQueries(record.route_id, record.id),
   });
   const updateVariantMutation = useMutation({
-    mutationFn: ({ variantId, data }) => updateRouteVariant(variantId, data),
-    onSuccess: (variant) =>
-      invalidateVariantQueries(variant.route_id, variant.id),
+    mutationFn: ({ variantId, data, review }) =>
+      write("route-variants", "patch", variantId, data, review, () => updateRouteVariant(variantId, data)),
+    onSuccess: ({ staged, record }) => !staged && invalidateVariantQueries(record.route_id, record.id),
   });
   const createPointMutation = useMutation({
-    mutationFn: createTransitPoint,
-    onSuccess: () => invalidateTransitPointQueries(),
+    mutationFn: ({ data, review }) =>
+      write("transit-points", "post", undefined, data, review, () => createTransitPoint(data)),
+    onSuccess: ({ staged }) => !staged && invalidateTransitPointQueries(),
   });
   const updatePointMutation = useMutation({
-    mutationFn: ({ transitPointId, data }) =>
-      updateTransitPoint(transitPointId, data),
-    onSuccess: (_, { transitPointId }) =>
-      invalidateTransitPointQueries(transitPointId),
+    mutationFn: ({ transitPointId, data, review }) =>
+      write("transit-points", "patch", transitPointId, data, review, () => updateTransitPoint(transitPointId, data)),
+    onSuccess: ({ staged }, { transitPointId }) => !staged && invalidateTransitPointQueries(transitPointId),
   });
   const deletePointMutation = useMutation({
-    mutationFn: deleteTransitPoint,
-    onSuccess: async (_, transitPointId) => {
+    mutationFn: ({ id, review }) =>
+      write("transit-points", "delete", id, undefined, review, () => deleteTransitPoint(id)),
+    onSuccess: async ({ staged }, { id: transitPointId }) => {
+      if (staged) return;
       await queryClient.cancelQueries({
         queryKey: transitQueryKeys.transitPoints(),
       });
@@ -163,16 +180,17 @@ export default function useTransitMutations() {
       })));
     },
   });
+  const savedRecord = ({ record }) => record;
   return {
-    createRoute: createRouteMutation.mutateAsync,
-    updateRoute: updateRouteMutation.mutateAsync,
-    createVariant: createVariantMutation.mutateAsync,
-    updateVariant: updateVariantMutation.mutateAsync,
-    createPoint: createPointMutation.mutateAsync,
+    createRoute: (data, review) => createRouteMutation.mutateAsync({ data, review }).then(savedRecord),
+    updateRoute: (variables) => updateRouteMutation.mutateAsync(variables).then(savedRecord),
+    createVariant: (data, review) => createVariantMutation.mutateAsync({ data, review }).then(savedRecord),
+    updateVariant: (variables) => updateVariantMutation.mutateAsync(variables).then(savedRecord),
+    createPoint: (data, review) => createPointMutation.mutateAsync({ data, review }),
     updatePoint: updatePointMutation.mutateAsync,
-    deleteRoute: deleteRouteMutation.mutateAsync,
-    deleteVariant: deleteVariantMutation.mutateAsync,
-    deletePoint: deletePointMutation.mutateAsync,
+    deleteRoute: (id, review) => deleteRouteMutation.mutateAsync({ id, review }),
+    deleteVariant: (id, review) => deleteVariantMutation.mutateAsync({ id, review }),
+    deletePoint: (id, review) => deletePointMutation.mutateAsync({ id, review }),
     isCreatingRoute: createRouteMutation.isPending,
     isUpdatingRoute: updateRouteMutation.isPending,
     isCreatingVariant: createVariantMutation.isPending,

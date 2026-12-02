@@ -11,6 +11,7 @@ import { TRANSIT_CONTEXTS, TRANSIT_MODES } from "./transitWorkspaceModes";
 export default function TransitNetworkContextActions({
   context,
   mode,
+  writesBlocked,
   onAddRoute,
   onAddPoint,
 }) {
@@ -26,14 +27,14 @@ export default function TransitNetworkContextActions({
 
   if (context === TRANSIT_CONTEXTS.ROUTES) {
     return (
-      <Button icon={Plus} onClick={onAddRoute}>
+      <Button icon={Plus} onClick={onAddRoute} disabled={writesBlocked}>
         Add Route
       </Button>
     );
   }
 
   return (
-    <Button icon={Plus} onClick={onAddPoint}>
+    <Button icon={Plus} onClick={onAddPoint} disabled={writesBlocked}>
       Add Point
     </Button>
   );

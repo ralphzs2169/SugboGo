@@ -5,6 +5,7 @@ import {
   MousePointer2,
   Pencil,
   RotateCcw,
+  ArrowLeftRight,
   Trash2,
 } from "lucide-react";
 
@@ -23,6 +24,8 @@ export default function GeometryEditorControls({
   onRequestClear,
   onUpdateVertex,
   onRemoveVertex,
+  onReverse,
+  canReverse,
 }) {
   const [areVertexDetailsVisible, setAreVertexDetailsVisible] = useState(false);
 
@@ -70,12 +73,23 @@ export default function GeometryEditorControls({
           variant="secondary"
           size="sm"
           icon={Eraser}
-          className="col-span-2 text-danger hover:bg-danger/5"
+          className={onReverse ? "text-danger hover:bg-danger/5" : "col-span-2 text-danger hover:bg-danger/5"}
           disabled={!geometry.length}
           onClick={onRequestClear}
         >
           Clear Path
         </Button>
+        {onReverse && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={ArrowLeftRight}
+            disabled={!canReverse || geometry.length < 2}
+            onClick={onReverse}
+          >
+            Reverse Direction
+          </Button>
+        )}
       </div>
 
       {error && (

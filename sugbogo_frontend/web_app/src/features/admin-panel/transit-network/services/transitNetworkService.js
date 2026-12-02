@@ -7,10 +7,45 @@ function unwrapData(response) {
   return response.data.data;
 }
 
-export async function fetchJeepneyRoutes(params = {}) {
-  const response = await apiClient.get(`${BASE_URL}routes/`, { params });
+export async function fetchTransitPublication({ signal } = {}) {
+  const response = await apiClient.get(`${BASE_URL}publication/`, { signal });
+  return unwrapData(response);
+}
+
+export async function fetchTransitPublicationJob(jobId, { signal } = {}) {
+  const response = await apiClient.get(`${BASE_URL}publication-jobs/${jobId}/`, { signal });
+  return unwrapData(response);
+}
+
+export async function retryTransitPublicationJob(jobId) {
+  const response = await apiClient.post(`${BASE_URL}publication-jobs/${jobId}/retry/`);
+  return unwrapData(response).job;
+}
+
+/** Replay the original staged request, including the revision reviewed at submission. */
+export async function stageTransitRecord({ request, revision, key }) {
+  const { collection, method, id, data } = request;
+  const path = `${BASE_URL}${collection}/${id == null ? "" : `${id}/`}`;
+  const config = {
+    headers: {
+      "X-Transit-Base-Revision": String(revision),
+      "Idempotency-Key": key,
+    },
+  };
+  const response = method === "delete"
+    ? await apiClient.delete(path, config)
+    : await apiClient[method](path, data, config);
+  return unwrapData(response).job;
+}
+
+export async function fetchJeepneyRoutes(params = {}, { signal } = {}) {
+  const response = await apiClient.get(`${BASE_URL}routes/`, { params, signal });
 
   return unwrapData(response);
+}
+
+export function fetchJeepneyRouteReferences(options = {}) {
+  return loadTransitReferences(fetchJeepneyRoutes, options);
 }
 
 export async function fetchJeepneyRoute(routeId, { signal } = {}) {

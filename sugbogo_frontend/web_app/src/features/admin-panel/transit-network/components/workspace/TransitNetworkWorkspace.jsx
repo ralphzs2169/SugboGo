@@ -10,6 +10,7 @@ import useRouteVariantWorkspaceEditor from "../../hooks/useRouteVariantWorkspace
 import useTransitPointWorkspaceEditor from "../../hooks/useTransitPointWorkspaceEditor";
 import useTransitWorkspaceFullscreen from "../../hooks/useTransitWorkspaceFullscreen";
 import useTransitWorkspaceKeyboardShortcuts from "../../hooks/useTransitWorkspaceKeyboardShortcuts";
+import { useTransitPublication } from "../../hooks/transitPublicationContext";
 import {
   useJeepneyRoute,
   useJeepneyRoutes,
@@ -29,6 +30,8 @@ import TransitNetworkContextActions from "./TransitNetworkContextActions";
 import TransitNetworkInspector from "./TransitNetworkInspector";
 import TransitNetworkMapCanvas from "./TransitNetworkMapCanvas";
 import TransitNetworkNavigation from "./TransitNetworkNavigation";
+import TransitPublicationProvider from "./TransitPublicationProvider";
+import TransitPublicationStatus from "./TransitPublicationStatus";
 import TransitWorkspaceToolbar from "./TransitWorkspaceToolbar";
 import {
   isPointEditingMode,
@@ -67,6 +70,15 @@ function getWorkspaceGridClass(isBrowserCollapsed, isInspectorCollapsed) {
  * delegating browsers, map layers, inspectors, and editors to focused modules.
  */
 export default function TransitNetworkWorkspace() {
+  return (
+    <TransitPublicationProvider>
+      <TransitWorkspace />
+    </TransitPublicationProvider>
+  );
+}
+
+function TransitWorkspace() {
+  const { writesBlocked } = useTransitPublication();
   const workspaceRef = useRef(null);
   const [mode, setMode] = useState(TRANSIT_MODES.BROWSE);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
@@ -322,7 +334,7 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startAddPoint() {
-    if (isEditing) return;
+    if (isEditing || writesBlocked) return;
 
     pointEditor.beginAdd();
     setSelectedPoint(null);
@@ -331,7 +343,7 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startCreateRoute() {
-    if (isEditing) return;
+    if (isEditing || writesBlocked) return;
 
     setSelectedRouteId(null);
     setSelectedRouteFallback(null);
@@ -343,14 +355,14 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startEditRoute() {
-    if (isEditing) return;
+    if (isEditing || writesBlocked) return;
 
     setIsInspectorCollapsed(false);
     setMode(TRANSIT_MODES.EDIT_ROUTE);
   }
 
   function startEditPoint() {
-    if (isEditing || !pointSelectionState.canAct) return;
+    if (isEditing || writesBlocked || !pointSelectionState.canAct) return;
 
     setEditingPoint(selectedPoint);
     pointEditor.beginEdit(selectedPoint);
@@ -362,6 +374,7 @@ export default function TransitNetworkWorkspace() {
     const record = kind === "route" ? selectedRoute : selectedVariant;
     if (
       isEditing ||
+      writesBlocked ||
       context !== TRANSIT_CONTEXTS.ROUTES ||
       routeDetailQuery.error ||
       !record?.id
@@ -390,6 +403,7 @@ export default function TransitNetworkWorkspace() {
   function startDeletePoint() {
     if (
       mode !== TRANSIT_MODES.BROWSE ||
+      writesBlocked ||
       context !== TRANSIT_CONTEXTS.POINTS ||
       !pointSelectionState.canAct ||
       !Number.isSafeInteger(Number(selectedPoint?.id)) ||
@@ -465,7 +479,7 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startRouteTransitPointCreation(role) {
-    if (!isVariantMode) {
+    if (!isVariantMode || writesBlocked) {
       return;
     }
 
@@ -502,6 +516,7 @@ export default function TransitNetworkWorkspace() {
     const savedPoint = await pointEditor.save({
       mode: TRANSIT_MODES.ADD_POINT,
       selectedPoint: null,
+      onPublished: variantEditor.advanceAfterStopPublication,
     });
 
     if (!savedPoint) {
@@ -532,7 +547,7 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startCreateVariant() {
-    if (!selectedRoute) {
+    if (!selectedRoute || writesBlocked) {
       return;
     }
 
@@ -543,7 +558,7 @@ export default function TransitNetworkWorkspace() {
   }
 
   function startEditVariant() {
-    if (!selectedRoute || !selectedVariant) {
+    if (!selectedRoute || !selectedVariant || writesBlocked) {
       return;
     }
 
@@ -580,6 +595,11 @@ export default function TransitNetworkWorkspace() {
   }
 
   function handleVariantSaved(savedVariant) {
+    setSelectedRouteId(savedVariant.route_id);
+    setExpandedRouteId(savedVariant.route_id);
+    if (String(savedVariant.route_id) !== String(selectedRouteId)) {
+      setSelectedRouteFallback(null);
+    }
     setSelectedVariantId(savedVariant.id);
     setSelectedVariantFallback(savedVariant);
     setMode(TRANSIT_MODES.BROWSE);
@@ -599,6 +619,7 @@ export default function TransitNetworkWorkspace() {
     setIsLocalDiscardOpen(false);
     setFormDirty(false);
     pointEditor.reset();
+    variantEditor.reset();
     setMode(TRANSIT_MODES.BROWSE);
 
     const pendingAction = pendingActionRef.current;
@@ -683,11 +704,13 @@ export default function TransitNetworkWorkspace() {
         <TransitNetworkContextActions
           context={context}
           mode={mode}
+          writesBlocked={writesBlocked}
           onAddRoute={startCreateRoute}
           onAddPoint={startAddPoint}
         />
       </div>
 
+      <TransitPublicationStatus />
       <TransitWorkspaceToolbar
         context={context}
         mode={mode}
@@ -785,6 +808,7 @@ export default function TransitNetworkWorkspace() {
               onPointSelect={selectPoint}
               onRetry={pointsQuery.refetch}
               onStartAdd={startAddPoint}
+              addDisabled={writesBlocked}
             />
           )}
         </div>
@@ -835,6 +859,7 @@ export default function TransitNetworkWorkspace() {
             },
             variantEditor,
             pointEditor,
+            writesBlocked,
             routePointCreationRole,
             onDirtyChange: handleFormDirtyChange,
             onRouteSaved: handleRouteSaved,
@@ -856,12 +881,13 @@ export default function TransitNetworkWorkspace() {
           }}
           pointState={{
             selectedPoint: mode === TRANSIT_MODES.EDIT_POINT ? editingPoint : selectedPoint,
-            saveDisabled: mode === TRANSIT_MODES.EDIT_POINT && !pointSelectionState.canAct,
-            editDisabled: !pointSelectionState.canAct,
-            deleteDisabled: !pointSelectionState.canAct || isDirty || mode !== TRANSIT_MODES.BROWSE,
+            saveDisabled: writesBlocked || (mode === TRANSIT_MODES.EDIT_POINT && !pointSelectionState.canAct),
+            editDisabled: writesBlocked || !pointSelectionState.canAct,
+            deleteDisabled: writesBlocked || !pointSelectionState.canAct || isDirty || mode !== TRANSIT_MODES.BROWSE,
             values: pointEditor.values,
             errors: pointEditor.errors,
             isSubmitting: pointEditor.isSubmitting,
+            canLeavePending: pointEditor.canLeavePending,
             submittingAction: pointEditor.submittingAction,
             onNameChange: pointEditor.handleNameChange,
             onStartAdd: startAddPoint,

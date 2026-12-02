@@ -25,6 +25,7 @@ export default function TransitPointList({
   onPointSelect,
   onRetry,
   onStartAdd,
+  addDisabled,
 }) {
   return (
     <div className="min-h-0 flex-1 rounded-xl border border-stroke bg-background p-4">
@@ -129,7 +130,7 @@ export default function TransitPointList({
                 : "Add boarding and alighting locations to begin building the network."}
             </p>
             {!search && !interactionDisabled && (
-              <Button className="mt-4" size="sm" onClick={onStartAdd}>
+              <Button className="mt-4" size="sm" onClick={onStartAdd} disabled={addDisabled}>
                 Add First Point
               </Button>
             )}
