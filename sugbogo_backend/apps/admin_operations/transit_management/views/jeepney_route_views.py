@@ -10,6 +10,7 @@ from apps.admin_operations.transit_management.services.jeepney_route_service imp
     JeepneyRouteService,
 )
 from apps.admin_operations.transit_management.views import ADMIN_PERMISSIONS
+from apps.admin_operations.transit_management.views.transit_publication_views import admin_transit_mutation
 from core.pagination import StandardPagination
 from core.responses import success_response
 
@@ -42,7 +43,13 @@ class JeepneyRouteListView(APIView):
             serializer.data,
         )
 
-    def post(self, request):
+    @admin_transit_mutation
+    def post(
+        self,
+        request,
+        *,
+        publication=None,
+    ):
         """Create a jeepney route."""
 
         serializer = JeepneyRouteWriteSerializer(
@@ -54,7 +61,10 @@ class JeepneyRouteListView(APIView):
 
         route = JeepneyRouteService.create_route(
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return route
         route = JeepneyRouteService.get_route(
             route.JRT_ID,
         )
@@ -85,13 +95,21 @@ class JeepneyRouteDetailView(APIView):
             message="Jeepney route retrieved successfully.",
         )
 
+    @admin_transit_mutation
     def delete(
         self,
         request,
         route_id,
+        *,
+        publication=None,
     ):
         """Delete an empty route with the existing administrator permissions."""
-        JeepneyRouteService.delete_route(route_id)
+        result = JeepneyRouteService.delete_route(
+            route_id,
+            publication=publication,
+        )
+        if publication is not None:
+            return result
         return success_response(message="Jeepney route deleted successfully.")
 
     def put(self, request, route_id):
@@ -112,11 +130,14 @@ class JeepneyRouteDetailView(APIView):
             partial=True,
         )
 
+    @admin_transit_mutation
     def _update(
         self,
         request,
         route_id,
         partial,
+        *,
+        publication=None,
     ):
         """Validate and persist a route update."""
 
@@ -133,10 +154,13 @@ class JeepneyRouteDetailView(APIView):
             raise_exception=True,
         )
 
-        JeepneyRouteService.update_route(
+        result = JeepneyRouteService.update_route(
             route_id,
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return result
         route = JeepneyRouteService.get_route(
             route_id,
         )

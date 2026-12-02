@@ -9,6 +9,7 @@ from apps.admin_operations.transit_management.services.route_variant_service imp
     RouteVariantService,
 )
 from apps.admin_operations.transit_management.views import ADMIN_PERMISSIONS
+from apps.admin_operations.transit_management.views.transit_publication_views import admin_transit_mutation
 from core.pagination import StandardPagination
 from core.responses import success_response
 
@@ -40,7 +41,13 @@ class JeepneyRouteVariantListView(APIView):
             serializer.data,
         )
 
-    def post(self, request):
+    @admin_transit_mutation
+    def post(
+        self,
+        request,
+        *,
+        publication=None,
+    ):
         """Create a variant and its ordered points atomically."""
 
         serializer = JeepneyRouteVariantWriteSerializer(
@@ -52,7 +59,10 @@ class JeepneyRouteVariantListView(APIView):
 
         variant = RouteVariantService.create_variant(
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return variant
 
         return success_response(
             data=JeepneyRouteVariantSerializer(variant).data,
@@ -80,13 +90,21 @@ class JeepneyRouteVariantDetailView(APIView):
             message="Jeepney route variant retrieved successfully.",
         )
 
+    @admin_transit_mutation
     def delete(
         self,
         request,
         variant_id,
+        *,
+        publication=None,
     ):
         """Delete a direction with the existing administrator permissions."""
-        RouteVariantService.delete_variant(variant_id)
+        result = RouteVariantService.delete_variant(
+            variant_id,
+            publication=publication,
+        )
+        if publication is not None:
+            return result
         return success_response(message="Jeepney route direction deleted successfully.")
 
     def put(self, request, variant_id):
@@ -107,11 +125,14 @@ class JeepneyRouteVariantDetailView(APIView):
             partial=True,
         )
 
+    @admin_transit_mutation
     def _update(
         self,
         request,
         variant_id,
         partial,
+        *,
+        publication=None,
     ):
         """Validate and persist a coherent variant update."""
 
@@ -131,7 +152,10 @@ class JeepneyRouteVariantDetailView(APIView):
         variant = RouteVariantService.update_variant(
             variant_id,
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return variant
 
         return success_response(
             data=JeepneyRouteVariantSerializer(variant).data,

@@ -48,6 +48,10 @@ class StaleGraphJob(ValidationError):
     """The original published inputs have been superseded."""
 
 
+class OutstandingGraphJob(ValidationError):
+    """A distinct publication batch currently owns the network."""
+
+
 class ChangedGraphProfile(ValidationError):
     """The staged runtime and the current runtime cannot share a build."""
 
@@ -65,6 +69,15 @@ def _require_enabled():
     """Keep the publication interface disabled when the runtime uses a file graph."""
     if not publication_enabled():
         raise PermissionDenied("Staged transit graph publication is disabled.")
+
+
+def reject_immediate_transit_write():
+    """Protect the active graph from maintenance writers outside the publication lifecycle."""
+    if publication_enabled():
+        raise PermissionDenied(
+            "This write path is unavailable while transit publication is enabled. "
+            "Use Admin staging or import_approved_transit.",
+        )
 
 
 def database_clock():
@@ -102,6 +115,22 @@ def status(job_id):
         job = TransferGraphPublication.objects.get(pk=job_id)
     except TransferGraphPublication.DoesNotExist as error:
         raise NotFound("Transit graph publication could not be found.") from error
+    terminal = job.TGPU_STATE not in OPEN_STATES
+    changes = {}
+    for name, plan in job.TGPU_MUTATIONS.items():
+        changes[name] = {
+            "upserted_ids": sorted(map(int, plan["write"])),
+            "deleted_ids": [int(key) for key in plan["delete"]],
+        }
+    retryable = (
+        job.TGPU_STATE == State.FAILED
+        and job.TGPU_ERROR in RETRYABLE
+        and TransferGraphActiveRevision.objects.filter(pk=1, TGRV_ID=job.TGPU_BASE_id).exists()
+        and not TransferGraphPublication.objects.filter(TGPU_BASE=job.TGPU_BASE_id, pk__gt=job.pk).exists()
+        and not TransferGraphPublication.objects.filter(TGPU_STATE__in=OPEN_STATES).exists()
+        and publication_enabled()
+        and discovery_fingerprint(logical_byte_budget=True) == job.TGPU_PROFILE
+    )
     return {
         "id": job.pk,
         "state": job.TGPU_STATE,
@@ -109,9 +138,15 @@ def status(job_id):
         "target_revision_id": job.TGPU_TARGET_id,
         "completed_pairs": job.TGPU_PAIR_DONE,
         "total_pairs": job.TGPU_PAIR_TOTAL,
+        "reused_pairs": job.TGPU_PAIR_REUSED,
+        "calculated_pairs": job.TGPU_PAIR_CALCULATED,
+        "source": job.TGPU_SOURCE["kind"],
+        "changes": changes,
+        "submitted_at": job.TGPU_CREATED_AT,
+        "completed_at": job.TGPU_UPDATED_AT if terminal else None,
         "failure_code": job.TGPU_ERROR or None,
         "failure": FAILURES.get(job.TGPU_ERROR),
-        "retryable": job.TGPU_STATE == State.FAILED and job.TGPU_ERROR in RETRYABLE,
+        "retryable": retryable,
     }
 
 
@@ -149,7 +184,7 @@ def submit(
     if pointer.TGRV_ID_id != expected_base_id:
         raise StaleGraphJob("The published graph revision changed. Review the current network.")
     if TransferGraphPublication.objects.filter(TGPU_STATE__in=OPEN_STATES).exists():
-        raise ValidationError("A staged transit batch is already outstanding.")
+        raise OutstandingGraphJob("A staged transit batch is already outstanding.")
     base = pointer.TGRV_ID
     if base.TGRV_ARTIFACT_REVISION is not None or base.TGRV_LOGICAL_BYTE_VERSION != LOGICAL_BYTE_VERSION:
         raise ValidationError("Prepare a sealed native graph baseline before staging changes.")
@@ -183,6 +218,8 @@ def submit(
         TGPU_DUE_AT=database_clock(),
         TGPU_PAIR_TOTAL=total,
         TGPU_PAIR_DONE=total if no_change else 0,
+        TGPU_PAIR_REUSED=total if no_change else 0,
+        TGPU_PAIR_CALCULATED=0,
     )
     if not no_change:
         transaction.on_commit(lambda: dispatch(job.pk), robust=True)

@@ -47,14 +47,9 @@ PAIR_BUILDER = "apps.transit.services.native_transfer_graph_service.build_route_
 DISCOVERY_VERSION = "apps.transit.services.transfer_graph_storage_service.DISCOVERY_STORAGE_VERSION"
 
 
-@override_settings(
-    TRANSIT_GRAPH_PUBLICATION_ENABLED=True,
-    EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED=False,
-    EXPERIMENTAL_ITINERARY_PRODUCTION_GRAPH_ENABLED=False,
-    EXPERIMENTAL_ITINERARY_ROUTE_EVIDENCE="[]",
-    EXPERIMENTAL_ITINERARY_ACCESS_EVIDENCE="[]",
-)
-class TransferGraphPublicationTests(TransactionTestCase):
+class PublicationFixture:
+    """Build a small complete network and isolate publication task delivery."""
+
     def setUp(self):
         broker = patch.object(tasks.process_transfer_graph_publication, "apply_async")
         self.dispatch = broker.start()
@@ -141,6 +136,15 @@ class TransferGraphPublicationTests(TransactionTestCase):
         self.assertEqual(current_network(), self.before)
         self.assertEqual(self.active_id(), self.base.pk)
 
+
+@override_settings(
+    TRANSIT_GRAPH_PUBLICATION_ENABLED=True,
+    EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED=False,
+    EXPERIMENTAL_ITINERARY_PRODUCTION_GRAPH_ENABLED=False,
+    EXPERIMENTAL_ITINERARY_ROUTE_EVIDENCE="[]",
+    EXPERIMENTAL_ITINERARY_ACCESS_EVIDENCE="[]",
+)
+class TransferGraphPublicationTests(PublicationFixture, TransactionTestCase):
     def ready(self, job_id):
         owner = jobs.claim(job_id)
         generator = IncrementalTransferGraph(

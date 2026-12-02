@@ -164,6 +164,9 @@ class Development04LImportService:
         plan,
     ):
         """Apply the locked plan through existing creation and name-update services."""
+        from apps.transit.services.transfer_graph_publication_service import reject_immediate_transit_write
+
+        reject_immediate_transit_write()
         for item in data["points"]:
             point = plan["points"][item["key"]]
             if point is None:

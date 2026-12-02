@@ -10,6 +10,7 @@ from apps.admin_operations.transit_management.services.transit_point_service imp
     TransitPointService,
 )
 from apps.admin_operations.transit_management.views import ADMIN_PERMISSIONS
+from apps.admin_operations.transit_management.views.transit_publication_views import admin_transit_mutation
 from core.pagination import StandardPagination
 from core.responses import success_response
 
@@ -42,7 +43,13 @@ class TransitPointListView(APIView):
             serializer.data,
         )
 
-    def post(self, request):
+    @admin_transit_mutation
+    def post(
+        self,
+        request,
+        *,
+        publication=None,
+    ):
         """Create a Transit Point from latitude and longitude."""
 
         serializer = TransitPointWriteSerializer(
@@ -54,7 +61,10 @@ class TransitPointListView(APIView):
 
         transit_point = TransitPointService.create_transit_point(
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return transit_point
 
         return success_response(
             data=TransitPointSerializer(transit_point).data,
@@ -83,16 +93,22 @@ class TransitPointDetailView(APIView):
             message="Transit Point retrieved successfully.",
         )
 
+    @admin_transit_mutation
     def delete(
         self,
         request,
         transit_point_id,
+        *,
+        publication=None,
     ):
         """Delete an unused Transit Point with the existing administrator permissions."""
 
-        TransitPointService.delete_transit_point(
+        result = TransitPointService.delete_transit_point(
             transit_point_id,
+            publication=publication,
         )
+        if publication is not None:
+            return result
         return success_response(
             message="Transit Point deleted successfully.",
         )
@@ -115,11 +131,14 @@ class TransitPointDetailView(APIView):
             partial=True,
         )
 
+    @admin_transit_mutation
     def _update(
         self,
         request,
         transit_point_id,
         partial,
+        *,
+        publication=None,
     ):
         """Validate and persist a Transit Point update."""
 
@@ -139,7 +158,10 @@ class TransitPointDetailView(APIView):
         transit_point = TransitPointService.update_transit_point(
             transit_point_id,
             serializer.validated_data,
+            publication=publication,
         )
+        if publication is not None:
+            return transit_point
 
         return success_response(
             data=TransitPointSerializer(transit_point).data,

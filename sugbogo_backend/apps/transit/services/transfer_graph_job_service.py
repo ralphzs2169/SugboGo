@@ -80,6 +80,8 @@ def _save_job(job):
         "TGPU_ATTEMPTS",
         "TGPU_PAIR_TOTAL",
         "TGPU_PAIR_DONE",
+        "TGPU_PAIR_REUSED",
+        "TGPU_PAIR_CALCULATED",
         "TGPU_ERROR",
         "TGPU_UPDATED_AT",
     ])
@@ -139,9 +141,24 @@ def renew(job_id, token):
 def _record_stage(job_id, token, report):
     """Save committed progress and either schedule another stage or retain ownership to publish."""
     job = owned_job(job_id, token)
+    completed = report["eligible_pairs"] - report["pending"]
+    operations = report["completed_operations"]
+    reused = operations.get("reuse", 0)
+    calculated = operations.get("generate", 0) + operations.get("recalculate", 0)
+    if (
+        job.TGPU_PAIR_REUSED is not None
+        and job.TGPU_PAIR_CALCULATED is not None
+        and report["resumed_pairs"] == job.TGPU_PAIR_DONE
+        and completed == job.TGPU_PAIR_DONE + reused + calculated
+    ):
+        job.TGPU_PAIR_REUSED += reused
+        job.TGPU_PAIR_CALCULATED += calculated
+    else:
+        job.TGPU_PAIR_REUSED = None
+        job.TGPU_PAIR_CALCULATED = None
     job.TGPU_TARGET_id = report["revision_id"]
     job.TGPU_PAIR_TOTAL = report["eligible_pairs"]
-    job.TGPU_PAIR_DONE = report["eligible_pairs"] - report["pending"]
+    job.TGPU_PAIR_DONE = completed
     job.TGPU_DUE_AT = database_clock()
     job.TGPU_ERROR = ""
     if report["status"] == "sealed":
@@ -165,9 +182,13 @@ def _refresh_progress(job, generator):
     job.TGPU_PAIR_TOTAL = len(generator.expected_pairs)
     if build is not None:
         job.TGPU_TARGET_id = build.TGBL_TARGET_id
-        job.TGPU_PAIR_DONE = build.TGBL_TARGET.pair_memberships.filter(
+        completed = build.TGBL_TARGET.pair_memberships.filter(
             TGPR_ID__TGPR_STATE__in=FINAL_PAIR_STATES,
         ).count()
+        if completed != job.TGPU_PAIR_DONE:
+            job.TGPU_PAIR_REUSED = None
+            job.TGPU_PAIR_CALCULATED = None
+        job.TGPU_PAIR_DONE = completed
 
 
 @transaction.atomic

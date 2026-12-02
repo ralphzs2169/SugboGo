@@ -465,6 +465,8 @@ class TransferGraphPublication(models.Model):
     TGPU_ATTEMPTS = models.PositiveSmallIntegerField(default=0)
     TGPU_PAIR_TOTAL = models.PositiveIntegerField(default=0)
     TGPU_PAIR_DONE = models.PositiveIntegerField(default=0)
+    TGPU_PAIR_REUSED = models.PositiveIntegerField(null=True)
+    TGPU_PAIR_CALCULATED = models.PositiveIntegerField(null=True)
     TGPU_ERROR = models.CharField(max_length=48, blank=True)
     TGPU_CREATED_AT = models.DateTimeField(auto_now_add=True)
     TGPU_UPDATED_AT = models.DateTimeField(auto_now=True)

@@ -312,11 +312,16 @@ class IncrementalTransferGraph:
                 calculation=proof.native_result,
             )
             return "replay_replaced"
-        NativeTransferGraphService.store_pair(
+        _, calculated = NativeTransferGraphService.store_pair(
             revision_id=revision_id,
             first_variant_id=low,
             second_variant_id=high,
+            report_calculation=True,
         )
+        if not calculated:
+            return "reuse"
+        if item.action == "reuse":
+            return "recalculate"
         return item.action
 
     @transaction.atomic

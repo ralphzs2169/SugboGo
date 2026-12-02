@@ -140,6 +140,9 @@ class Command(BaseCommand):
         points,
     ):
         """Reuse exact paths and create validated directions through route-authoring services."""
+        from apps.transit.services.transfer_graph_publication_service import reject_immediate_transit_write
+
+        reject_immediate_transit_write()
         directions = []
         for entry in entries:
             code = entry["code"]
@@ -178,8 +181,12 @@ class Command(BaseCommand):
         **options,
     ):
         """Verify the local target, preserve the source, and atomically register every direction."""
+        from apps.transit.services.transfer_graph_publication_service import reject_immediate_transit_write
+
         try:
             self._confirm(options["confirm_database"])
+            if options["apply"]:
+                reject_immediate_transit_write()
             with Path(options["dataset"]).open("rb") as source:
                 raw = source.read(MAX_DATASET_BYTES + 1)
             if len(raw) > MAX_DATASET_BYTES:

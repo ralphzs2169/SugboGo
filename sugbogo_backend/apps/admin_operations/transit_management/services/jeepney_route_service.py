@@ -2,6 +2,8 @@ from django.db import transaction
 from django.db.models import Count, Prefetch
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.admin_operations.transit_management.services.transit_publication_service import require_publication_context
+
 from apps.transit.models import (
     JeepneyRoute,
     JeepneyRouteVariant,
@@ -115,9 +117,14 @@ class JeepneyRouteService:
     @transaction.atomic
     def create_route(
         validated_data,
-    ) -> JeepneyRoute:
+        *,
+        publication=None,
+    ):
         """Create a normalized jeepney route code."""
 
+        require_publication_context(publication)
+        if publication is not None:
+            return publication.stage("routes", {"id": "new-route", "code": validated_data["code"]})
         return JeepneyRoute.objects.create(
             JRT_CODE=validated_data["code"],
         )
@@ -136,8 +143,13 @@ class JeepneyRouteService:
 
     @staticmethod
     @transaction.atomic
-    def delete_route(route_id):
+    def delete_route(
+        route_id,
+        *,
+        publication=None,
+    ):
         """Delete an empty route after locking out concurrent direction writes."""
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         try:
             route = JeepneyRoute.objects.select_for_update().get(pk=route_id)
@@ -150,6 +162,8 @@ class JeepneyRouteService:
             error.detail["deletion"] = deletion
             raise error
 
+        if publication is not None:
+            return publication.stage("routes", {"id": route.pk, "delete": True})
         route.delete()
 
     @staticmethod
@@ -157,9 +171,12 @@ class JeepneyRouteService:
     def update_route(
         route_id: int,
         validated_data,
-    ) -> JeepneyRoute:
+        *,
+        publication=None,
+    ):
         """Update a jeepney route code."""
 
+        require_publication_context(publication)
         try:
             route = (
                 JeepneyRoute.objects
@@ -172,6 +189,12 @@ class JeepneyRouteService:
             raise NotFound(
                 "The jeepney route could not be found.",
             )
+
+        if publication is not None:
+            return publication.stage("routes", {
+                "id": route.pk,
+                "code": validated_data.get("code", route.JRT_CODE),
+            })
 
         if "code" in validated_data:
             route.JRT_CODE = validated_data["code"]

@@ -73,6 +73,7 @@ class NativeTransferGraphService:
         revision_id,
         first_variant_id,
         second_variant_id,
+        report_calculation=False,
     ):
         """Reuse an exact native result or compute and persist just this bounded pair."""
         revision = _native_draft(revision_id)
@@ -89,7 +90,10 @@ class NativeTransferGraphService:
             )
             if discovery_fingerprint(logical_byte_budget=True) != revision.TGRV_DISCOVERY_FINGERPRINT:
                 raise ValidationError("Native discovery assumptions changed during calculation.")
-        return NativeTransferGraphService._persist_pair(revision, pair, identity, calculation)
+        membership = NativeTransferGraphService._persist_pair(revision, pair, identity, calculation)
+        if report_calculation:
+            return membership, calculation is not None
+        return membership
 
     @staticmethod
     def store_replayed_pair(
