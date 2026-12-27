@@ -6,7 +6,7 @@ import logging
 import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from itertools import pairwise
+from itertools import islice, pairwise
 
 from django.conf import settings
 from django.contrib.gis.geos import LineString, Point
@@ -34,6 +34,7 @@ from apps.transit.services.coordinate_route_matching_service import (
     valid_route_geometries,
 )
 from apps.transit.services.direct_journey_service import DirectJourneyService
+from apps.transit.services.named_spot_service import named_ride_keys
 from apps.transit.services.pedestrian_access_service import (
     AccessLocationEvidence,
     AccessPermission,
@@ -44,6 +45,11 @@ from apps.transit.services.pedestrian_journey_service import (
     PedestrianEvaluationLimits,
     PedestrianJourneyService,
     WalkingEvaluationStatus,
+)
+from apps.transit.services.place_name_service import (
+    LANDMARK_RADIUS_METERS,
+    SpotName,
+    describe_spot,
 )
 from apps.transit.services.published_transit_read import PublishedTransitRead
 from apps.transit.services.route_connection_service import (
@@ -244,6 +250,11 @@ def _leg_key(leg):
     return leg.variant_id, leg.boarding_position.fraction, leg.alighting_position.fraction
 
 
+def _journey_key(journey):
+    """Identify a journey by its exact rides."""
+    return tuple(_leg_key(leg) for leg in journey.ride_legs)
+
+
 def _same_ride(first, second, *, variants, evidence):
     """Require shared stops, similar rides and equal review evidence."""
     longest = max(first.ride_distance_meters, second.ride_distance_meters)
@@ -420,29 +431,51 @@ def _geographic_distances(point_pairs):
         ]
 
 
-def _restore_journey(
+def _build_journeys(
     *,
-    payload,
+    itineraries,
     variants,
     origin,
     destination,
+    limits,
 ):
-    """Rebuild only the signed rides and transitions using current checked geometry."""
-    keys = [tuple(leg) for leg in payload["legs"]]
-    limits = CoordinateJourneySearchLimits(max_transfers=payload["max_transfers"])
+    """Measure itineraries at exact ride positions, or return None for one with an unusable ride."""
     measurements = CoordinateRouteMatchingService.measure_rides(
         route_geometries={
-            variant_id: variant.geometry
-            for variant_id, variant in variants.items()
+            variant_id: variants[variant_id].geometry
+            for variant_id in {key[0] for keys in itineraries for key in keys}
         },
-        rides=keys,
+        rides=list(dict.fromkeys(key for keys in itineraries for key in keys)),
         minimum_ride_distance_meters=limits.minimum_ride_distance_meters,
     )
+    rides = [
+        _build_legs(keys, measurements, variants) if all(key in measurements for key in keys) else None
+        for keys in itineraries
+    ]
+    pairs = [
+        [
+            (origin, legs[0].boarding_position.point),
+            *[
+                (before.alighting_position.point, after.boarding_position.point)
+                for before, after in pairwise(legs)
+            ],
+            (legs[-1].alighting_position.point, destination),
+        ]
+        for legs in rides
+        if legs is not None
+    ]
+    gaps = iter(_geographic_distances([pair for group in pairs for pair in group]) if pairs else ())
+    return [
+        _assemble_journey(legs, list(islice(gaps, len(legs) + 1)), limits) if legs is not None else None
+        for legs in rides
+    ]
+
+
+def _build_legs(keys, measurements, variants):
+    """Create ordered rides from measured slices."""
     legs = []
     for key in keys:
         variant_id, boarding, alighting = key
-        if key not in measurements:
-            raise StaleItinerary()
         line, distance = measurements[key]
         legs.append(CoordinateRideLeg(
             variant_id=variant_id,
@@ -452,15 +485,11 @@ def _restore_journey(
             ride_geometry=line,
             ride_distance_meters=distance,
         ))
-    ride_pairs = list(pairwise(legs))
-    gaps = _geographic_distances([
-        (origin, legs[0].boarding_position.point),
-        *[
-            (before.alighting_position.point, after.boarding_position.point)
-            for before, after in ride_pairs
-        ],
-        (legs[-1].alighting_position.point, destination),
-    ])
+    return legs
+
+
+def _assemble_journey(legs, gaps, limits):
+    """Combine measured rides and walking gaps using the search costs."""
     transfers = [
         RouteConnection(
             from_variant_id=before.variant_id,
@@ -470,7 +499,7 @@ def _restore_journey(
             straight_line_distance_meters=distance,
             validation_status=TransferValidationStatus.PROVISIONAL,
         )
-        for (before, after), distance in zip(ride_pairs, gaps[1:-1], strict=True)
+        for (before, after), distance in zip(pairwise(legs), gaps[1:-1], strict=True)
     ]
     access = gaps[0]
     egress = gaps[-1]
@@ -495,6 +524,87 @@ def _restore_journey(
     )
 
 
+def _restore_journey(
+    *,
+    payload,
+    variants,
+    origin,
+    destination,
+):
+    """Rebuild only the signed rides and transitions using current checked geometry."""
+    (journey,) = _build_journeys(
+        itineraries=[[tuple(leg) for leg in payload["legs"]]],
+        variants=variants,
+        origin=origin,
+        destination=destination,
+        limits=CoordinateJourneySearchLimits(max_transfers=payload["max_transfers"]),
+    )
+    if journey is None:
+        raise StaleItinerary()
+    return journey
+
+
+def _at_named_spots(
+    journeys,
+    *,
+    alternatives,
+    variants,
+    evidence,
+    origin,
+    destination,
+    arrival,
+    limits,
+):
+    """Move suggested spots to named places and keep the original journey if a ride no longer works."""
+    geometries = {variant_id: variant.geometry for variant_id, variant in variants.items()}
+    itineraries = [
+        named_ride_keys(
+            journey,
+            geometries=geometries,
+            alternatives=[list(routes.values()) for routes in alternatives[_journey_key(journey)]],
+            evidence=evidence,
+            origin=origin,
+            destination=destination,
+            maximum_access_meters=limits.maximum_access_distance_meters,
+            maximum_egress_meters=limits.maximum_egress_distance_meters,
+            arrival_point=arrival.BLMK_POINT if arrival else None,
+        )
+        for journey in journeys
+    ]
+    moved = _build_journeys(
+        itineraries=itineraries,
+        variants=variants,
+        origin=origin,
+        destination=destination,
+        limits=limits,
+    )
+    return [
+        (
+            journey
+            if replacement is None or tuple(keys) == _journey_key(journey)
+            else replacement
+        )
+        for journey, keys, replacement in zip(journeys, itineraries, moved, strict=True)
+    ]
+
+
+def _spot_names(journey, arrival):
+    """Describe every spot, using the merchant's landmark for a final drop-off beside it."""
+    names = {
+        position.point.coords: describe_spot(position.point)
+        for leg in journey.ride_legs
+        for position in (leg.boarding_position, leg.alighting_position)
+    }
+    final = journey.ride_legs[-1].alighting_position.point
+    if arrival and _distance(final, arrival.BLMK_POINT) <= LANDMARK_RADIUS_METERS:
+        current = names[final.coords]
+        names[final.coords] = SpotName(
+            corner=current.corner if current else None,
+            landmark=arrival.BLMK_NAME,
+        )
+    return names
+
+
 def _current_selection(payload):
     """Reject geometry, destination, or review changes before using the selected positions."""
     business_id = payload["business"]
@@ -511,7 +621,7 @@ def _current_selection(payload):
     evidence = _access_evidence(variants)
     if payload["evidence"] != _evidence_revision(evidence, payload["legs"], variants):
         raise StaleItinerary()
-    return destination, variants, evidence
+    return destination, location_id, variants, evidence
 
 
 def _empty_search_reason(
@@ -683,29 +793,52 @@ class ExperimentalItineraryService:
             evidence=evidence,
         )
         alternatives = {
-            tuple(_leg_key(leg) for leg in choice.journey.ride_legs): choice.alternatives
+            _journey_key(choice.journey): choice.alternatives
             for choice in choices
         }
         direct = [choice.journey for choice in choices if not choice.journey.transfers]
         transfers = [choice.journey for choice in choices if choice.journey.transfers]
         direct_pool = direct[:limits.maximum_journeys]
         transfer_pool = transfers[:limits.maximum_journeys]
-        evaluated = PedestrianJourneyService.evaluate_candidates(
-            journeys=transfer_pool,
-            direct_journeys=direct_pool,
+
+        def shortlist(direct_journeys, transfer_journeys):
+            return PedestrianJourneyService.evaluate_candidates(
+                journeys=transfer_journeys,
+                direct_journeys=direct_journeys,
+                origin=origin,
+                destination=destination,
+                access_evidence=evidence,
+                evaluate_walking=False,
+                evaluation_limits=replace(
+                    EVALUATION_LIMITS,
+                    maximum_landmark_requests=0,
+                ),
+            )
+
+        selected = [result.journey for result in shortlist(direct_pool, transfer_pool)]
+        named = _at_named_spots(
+            selected,
+            alternatives=alternatives,
+            variants=variants,
+            evidence=evidence,
             origin=origin,
             destination=destination,
-            access_evidence=evidence,
-            evaluate_walking=False,
-            evaluation_limits=replace(
-                EVALUATION_LIMITS,
-                maximum_landmark_requests=0,
-            ),
+            arrival=DirectJourneyService._get_arrival_landmark(location_id) if selected else None,
+            limits=limits,
+        )
+        alternatives = {
+            _journey_key(after): alternatives[_journey_key(before)]
+            for before, after in zip(selected, named, strict=True)
+        }
+        # Moving a spot changes its walk slightly, so rank the final positions.
+        evaluated = shortlist(
+            [journey for journey in named if not journey.transfers],
+            [journey for journey in named if journey.transfers],
         )
         options = []
         for rank, result in enumerate(evaluated, start=1):
             legs = [list(_leg_key(leg)) for leg in result.journey.ride_legs]
-            leg_alternatives = alternatives[tuple(tuple(leg) for leg in legs)]
+            leg_alternatives = alternatives[_journey_key(result.journey)]
             variant_ids = {leg.variant_id for leg in result.journey.ride_legs}.union(
                 *(routes.values() for routes in leg_alternatives),
             )
@@ -795,9 +928,11 @@ class ExperimentalItineraryService:
             raise NotFound("Itinerary selection unavailable.") from error
         if payload["user"] != user_id or payload["business"] != business_id:
             raise NotFound("Itinerary selection unavailable.")
-        destination, variants, evidence = _current_selection(payload)
+        destination, location_id, variants, evidence = _current_selection(payload)
         origin = Point(*payload["origin"], srid=4326)
         journey = _restore_journey(payload=payload, variants=variants, origin=origin, destination=destination)
+        arrival = DirectJourneyService._get_arrival_landmark(location_id)
+        spot_names = _spot_names(journey, arrival)
         (result,) = PedestrianJourneyService.evaluate_candidates(
             journeys=[journey],
             origin=origin,
@@ -805,6 +940,7 @@ class ExperimentalItineraryService:
             access_evidence=evidence,
             evaluation_limits=EVALUATION_LIMITS,
             evaluate_walking=False,
+            named_points={point for point, name in spot_names.items() if name},
         )
         _current_selection(payload)
         return {
@@ -815,6 +951,10 @@ class ExperimentalItineraryService:
             "rank": payload["rank"],
             "result": result,
             "variants": variants,
+            "spot_names": spot_names,
+            "arrival_landmark": (
+                DirectJourneyService._serialize_arrival_landmark(arrival) if arrival else None
+            ),
             # Selections signed before this field was added remain valid until they expire.
             "alternatives": payload.get("alternatives") or [[] for _ in payload["legs"]],
             **_readiness(result, variants),

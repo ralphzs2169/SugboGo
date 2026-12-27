@@ -17,12 +17,26 @@ from apps.business.models import ServiceableBoundary
 from apps.shared.services.google_maps_service import GoogleMapsService, GoogleNearbyLandmark
 from apps.shared.services.google_routes_service import GoogleWalkingResult, GoogleWalkingRoute, GoogleWalkingStatus
 from apps.transit.constants import RIDE_COST_PER_METER, TRANSFER_PENALTY_METERS
+from apps.transit.services.place_name_service import Place, PlaceIndex
 from apps.transit.models import JeepneyRoute, JeepneyRouteVariant, RouteTransitPoint, TransitPoint
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
 from apps.transit.services.direct_journey_service import DirectJourneyService
 from apps.transit.services.pedestrian_access_service import AccessUse
 from apps.transit.services.route_connection_service import RouteConnectionBudgetExceeded, RouteConnectionService
 from apps.users.models import User
+
+
+def use_places(test, *, corners=(), landmarks=()):
+    """Replace the bundled street corners and landmarks for one test."""
+    indexes = tuple(
+        PlaceIndex(Place(*row) for row in rows)
+        for rows in (corners, landmarks)
+    )
+    for module in ("place_name_service", "named_spot_service"):
+        test.enterContext(patch(
+            f"apps.transit.services.{module}.place_indexes",
+            return_value=indexes,
+        ))
 
 
 @override_settings(
@@ -69,6 +83,8 @@ class ExperimentalItineraryViewTests(TestCase):
                 attributions=(("Fixture provider", "https://example.com/provider"),),
             ),
         ))
+        # Fixture routes cross real Cebu streets, so tests choose their own places.
+        use_places(self)
         self.enterContext(patch("requests.Session.request", side_effect=AssertionError("Network requests are forbidden.")))
         self.enterContext(patch.object(
             service,
@@ -720,6 +736,64 @@ class ExperimentalItineraryViewTests(TestCase):
         self.assertEqual(result["reason"], "walking_is_shorter")
         self.assertTrue(result["walking"]["recommended"])
         self.assertEqual(result["walking"]["estimated_minutes"], 2)
+
+    def test_spots_move_to_corners_and_details_name_them(self):
+        self.origin = Point(123.9012, 10.3105, srid=4326)
+        self.destination.return_value = (Point(123.920, 10.328, srid=4326), 100)
+        before = self._search().data["data"]["options"][0]
+        use_places(
+            self,
+            corners=[
+                (123.9015, 10.3101, "First St. corner Main St."),
+                (123.920, 10.3101, "Main St. corner North Rd."),
+                (123.9201, 10.3278, "Last St. corner North Rd."),
+            ],
+            landmarks=[(123.9016, 10.3102, "Town Market")],
+        )
+        option = self._search().data["data"]["options"][0]
+        detail = self._detail(option["selection"]).data["data"]
+        first, second = detail["ride_legs"]
+        self.assertEqual(
+            first["boarding"]["spot_name"],
+            {"corner": "First St. corner Main St.", "landmark": "Town Market"},
+        )
+        self.assertAlmostEqual(first["boarding"]["route_position"]["longitude"], 123.9015, places=5)
+        for access in (first["alighting"], second["boarding"]):
+            self.assertEqual(access["spot_name"], {"corner": "Main St. corner North Rd.", "landmark": None})
+        self.assertAlmostEqual(second["alighting"]["route_position"]["latitude"], 10.3278, places=5)
+        # The list and the details describe the same moved spots.
+        self.assertNotAlmostEqual(option["ride_distance_meters"], before["ride_distance_meters"], places=0)
+        for field in ("ride_distance_meters", "straight_line_walking_distance_meters", "ranking_cost_meters"):
+            self.assertAlmostEqual(detail["totals"][field], option[field], places=6)
+        # Named spots make the Google lookup unnecessary.
+        self.places.assert_not_called()
+
+    def test_only_unnamed_spots_ask_google_for_a_landmark(self):
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        use_places(self, corners=[(self.origin.x, self.origin.y, "First St. corner Main St.")])
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        (ride,) = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertIsNone(ride["boarding"]["landmark"])
+        self.assertIsNone(ride["alighting"]["spot_name"])
+        self.assertEqual(ride["alighting"]["landmark"]["name"], "Synthetic landmark")
+        self.assertEqual(self.places.call_count, 1)
+
+    def test_merchant_arrival_landmark_sets_the_drop_off(self):
+        self.destination.return_value = (Point(123.917, 10.3105, srid=4326), 100)
+        use_places(self, corners=[(123.917, 10.310, "Main St. corner Side St.")])
+        arrival = SimpleNamespace(
+            BLMK_ID=7,
+            BLMK_NAME="Blue gate",
+            BLMK_POINT=Point(123.9174, 10.3102, srid=4326),
+            BLMK_ACCESS_DIRECTIONS="Enter beside the bakery.",
+        )
+        with patch.object(service.DirectJourneyService, "_get_arrival_landmark", return_value=arrival):
+            option = self._search(max_transfers=0).data["data"]["options"][0]
+            detail = self._detail(option["selection"]).data["data"]
+        alighting = detail["ride_legs"][0]["alighting"]
+        self.assertAlmostEqual(alighting["route_position"]["longitude"], 123.9174, places=5)
+        self.assertEqual(alighting["spot_name"]["landmark"], "Blue gate")
+        self.assertEqual(detail["arrival_landmark"]["access_directions"], "Enter beside the bakery.")
 
     def test_places_absence_or_failure_preserves_geometry_and_coordinates(self):
         option = self._search().data["data"]["options"][0]

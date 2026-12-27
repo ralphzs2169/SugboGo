@@ -9,6 +9,7 @@ import MapMarker from "@/shared/components/MapMarker";
 import AppText from "@/shared/components/AppText";
 import SnapshotMapMarker from "@/shared/components/map-related/SnapshotMapMarker";
 import { RIDE_COLORS } from "./ItineraryPresentation";
+import { spotPhrase } from "../../utils/itinerarySpot.utils";
 import type {
   ItineraryAccess,
   ItineraryCoordinate,
@@ -40,6 +41,11 @@ export function validItineraryPath(path: ItineraryCoordinate[]) {
 export function accessPoint(access: ItineraryAccess) {
   return access.access_coordinate ?? access.route_position;
 }
+/** Name a map label after its spot, or describe the area when it has no name. */
+function spotLabel(action: string, access: ItineraryAccess, fallback: string) {
+  const phrase = spotPhrase(access, "");
+  return phrase ? `${action} ${phrase}` : fallback;
+}
 /** Keep labels anchored to access coordinates, never to the nearby landmark pin. */
 export function journeyLabels(detail: ItineraryDetail) {
   const first = detail.ride_legs[0];
@@ -49,9 +55,7 @@ export function journeyLabels(detail: ItineraryDetail) {
       id: "access:0",
       access: first.boarding,
       color: RIDE_COLORS[0],
-      text: first.boarding.landmark
-        ? `Board near ${first.boarding.landmark.name}`
-        : "Suggested boarding area",
+      text: spotLabel("Board", first.boarding, "Suggested boarding area"),
       step: { kind: "access", index: 0 } as JourneyMapStep,
     },
     ...detail.transfers.map((_, index) => {
@@ -60,9 +64,7 @@ export function journeyLabels(detail: ItineraryDetail) {
         id: `transfer:${index}`,
         access,
         color: RIDE_COLORS[index],
-        text: access.landmark
-          ? `Transfer near ${access.landmark.name}`
-          : "Suggested transfer area",
+        text: spotLabel("Transfer", access, "Suggested transfer area"),
         step: { kind: "transfer", index } as JourneyMapStep,
       };
     }),
@@ -70,9 +72,7 @@ export function journeyLabels(detail: ItineraryDetail) {
       id: "egress:0",
       access: last.alighting,
       color: RIDE_COLORS[detail.ride_legs.length - 1],
-      text: last.alighting.landmark
-        ? `Get off near ${last.alighting.landmark.name}`
-        : "Suggested alighting area",
+      text: spotLabel("Get off", last.alighting, "Suggested alighting area"),
       step: { kind: "egress", index: 0 } as JourneyMapStep,
     },
   ]

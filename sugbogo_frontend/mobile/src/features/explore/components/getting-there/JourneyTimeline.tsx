@@ -11,11 +11,11 @@ import type {
   ItineraryAccess,
   ItineraryDetail,
 } from "../../types/experimentalItinerary.types";
+import { spotContext, spotPhrase } from "../../utils/itinerarySpot.utils";
+import ArrivalLandmarkGuidance from "./ArrivalLandmarkGuidance";
 import type { JourneyMapStep } from "./ExperimentalItineraryMap";
 
-function near(access: ItineraryAccess, fallback: string) {
-  return access.landmark ? `near ${access.landmark.name}` : fallback;
-}
+const OPENSTREETMAP_COPYRIGHT = "https://www.openstreetmap.org/copyright";
 
 /** Group presentation only when the supplied points and landmark context agree. */
 export function sharesTransferArea(
@@ -70,6 +70,22 @@ function LandmarkCredit({ accesses }: { accesses: ItineraryAccess[] }) {
           </AppText>
         ))}
     </View>
+  );
+}
+
+/** Credit the map data behind street corner and landmark names. */
+function SpotNameCredit({ accesses }: { accesses: ItineraryAccess[] }) {
+  if (!accesses.some((access) => access.spot_name)) return null;
+  return (
+    <AppText
+      className="mt-1 text-[10px] text-text-secondary"
+      accessibilityRole="link"
+      onPress={() => {
+        void Linking.openURL(OPENSTREETMAP_COPYRIGHT).catch(() => {});
+      }}
+    >
+      Place names © OpenStreetMap contributors
+    </AppText>
   );
 }
 
@@ -133,6 +149,10 @@ export function JourneyTimeline({
   renderAccessDetails?: () => ReactNode;
 }) {
   const first = detail.ride_legs[0];
+  const accesses = detail.ride_legs.flatMap((ride) => [
+    ride.boarding,
+    ride.alighting,
+  ]);
   return (
     <View>
       <TimelineRow color="#9CA3AF">
@@ -141,13 +161,15 @@ export function JourneyTimeline({
           onPress={() => onSelectAccess?.({ kind: "access", index: 0 })}
         >
           <AppText weight="bold" className="text-sm">
-            Head to boarding area
+            {first.boarding.spot_name
+              ? `Board ${spotPhrase(first.boarding, "")}`
+              : "Head to boarding area"}
           </AppText>
           <AppText className="mt-1 text-xs leading-5 text-text-secondary">
             {first.boarding.landmark
               ? `Near ${first.boarding.landmark.name} · `
               : ""}
-            ~
+            {spotContext(first.boarding)}~
             {formatJourneyDistance(
               detail.access_walk.straight_line_distance_meters,
             )}{" "}
@@ -177,7 +199,7 @@ export function JourneyTimeline({
             detail.transfers[index - 1].walk.straight_line_distance_meters,
           ),
         );
-        const transferArea = ride.alighting.landmark
+        const transferArea = ride.alighting.landmark || ride.alighting.spot_name
           ? ride.alighting
           : (next?.boarding ?? ride.alighting);
         return (
@@ -212,7 +234,7 @@ export function JourneyTimeline({
                   }
                 >
                   <AppText className="mt-1 text-xs text-text-secondary">
-                    Board {near(ride.boarding, "at the suggested area")}
+                    Board {spotPhrase(ride.boarding, "at the suggested area")}
                   </AppText>
                 </Pressable>
               )}
@@ -256,10 +278,11 @@ export function JourneyTimeline({
               >
                 <AppText weight="bold" className="text-sm">
                   {grouped
-                    ? `Transfer ${near(transferArea, "at the suggested area")}`
-                    : `Get off ${near(ride.alighting, "at the suggested area")}`}
+                    ? `Transfer ${spotPhrase(transferArea, "at the suggested area")}`
+                    : `Get off ${spotPhrase(ride.alighting, "at the suggested area")}`}
                 </AppText>
                 <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+                  {spotContext(grouped ? transferArea : ride.alighting)}
                   {next && transfer
                     ? grouped
                       ? `Get off ${ride.route_code} and locate ${next.route_code} nearby. Same approximate area; check safe access.`
@@ -282,13 +305,14 @@ export function JourneyTimeline({
         <AppText className="mt-1 text-xs leading-5 text-text-secondary">
           {destinationName}
         </AppText>
+        {detail.arrival_landmark && (
+          <View className="mt-2">
+            <ArrivalLandmarkGuidance landmark={detail.arrival_landmark} />
+          </View>
+        )}
       </TimelineRow>
-      <LandmarkCredit
-        accesses={detail.ride_legs.flatMap((ride) => [
-          ride.boarding,
-          ride.alighting,
-        ])}
-      />
+      <LandmarkCredit accesses={accesses} />
+      <SpotNameCredit accesses={accesses} />
     </View>
   );
 }

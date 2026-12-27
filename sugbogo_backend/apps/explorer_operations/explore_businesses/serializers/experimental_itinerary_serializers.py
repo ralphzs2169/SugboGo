@@ -5,6 +5,7 @@ import math
 from rest_framework import serializers
 
 from apps.explorer_operations.explore_businesses.serializers.direct_journey_serializers import (
+    ArrivalLandmarkSerializer,
     DirectJourneyQuerySerializer,
     JourneyMapCoordinateSerializer,
 )
@@ -62,7 +63,14 @@ def _landmark(value):
     }
 
 
-def _access(location, landmark):
+def _spot_name(name):
+    """Expose the street corner and landmark that identify a suggested spot."""
+    if name is None:
+        return None
+    return {"corner": name.corner, "landmark": name.landmark}
+
+
+def _access(location, landmark, spot_names):
     """Keep provisional access and operational permission separate from centerline geometry."""
     return {
         "route_position": {"fraction": location.route_position.fraction, **_coordinate(location.route_position.point)},
@@ -71,6 +79,7 @@ def _access(location, landmark):
         "permission": location.permission,
         "passenger_location_verified": location.passenger_location_verified,
         "landmark": _landmark(landmark),
+        "spot_name": _spot_name(spot_names[location.route_position.point.coords]),
     }
 
 
@@ -226,6 +235,7 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
     egress_walk = serializers.SerializerMethodField()
     ride_legs = serializers.SerializerMethodField()
     transfers = serializers.SerializerMethodField()
+    arrival_landmark = ArrivalLandmarkSerializer(allow_null=True)
     totals = serializers.SerializerMethodField()
 
     def get_access_walk(self, value):
@@ -252,8 +262,8 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                     "from": variants[leg.variant_id].origin_name,
                     "toward": variants[leg.variant_id].destination_name,
                 },
-                "boarding": _access(access.boarding, access.boarding_landmark),
-                "alighting": _access(access.alighting, access.alighting_landmark),
+                "boarding": _access(access.boarding, access.boarding_landmark, value["spot_names"]),
+                "alighting": _access(access.alighting, access.alighting_landmark, value["spot_names"]),
                 "ride_distance_meters": leg.ride_distance_meters,
                 "geometry": DirectJourneyMapService._serialize_geometry(leg.ride_geometry),
             }

@@ -701,3 +701,47 @@ it("shows only the walk when every ride would need as much walking", async () =>
   expect(screen.queryByText("No journey suggestion yet")).toBeNull();
   expect(screen.queryByTestId("itinerary-search-coverage")).toBeNull();
 });
+
+it("names spots by corner and landmark and shows the merchant's directions", async () => {
+  const detail = detailFor(1);
+  const named = (corner: string | null, landmark: string | null) => ({
+    ...access,
+    landmark: null,
+    spot_name: corner || landmark ? { corner, landmark } : null,
+  });
+  detail.ride_legs[0].boarding = named("Colon St. corner Osmeña Blvd.", "Metro");
+  detail.ride_legs[0].alighting = named(null, null);
+  detail.ride_legs[1].boarding = named(null, "Carbon Market");
+  detail.ride_legs[1].alighting = named("Mabini St. corner Colon St.", null);
+  detail.transfers[0].walk = { ...walk, straight_line_distance_meters: 40 };
+  detail.arrival_landmark = {
+    id: 1,
+    name: "Blue gate",
+    ...destination,
+    access_directions: "Enter beside the bakery.",
+  };
+  expect(journeyLabels(detail).map((label) => label.text)).toEqual([
+    "Board at Colon St. corner Osmeña Blvd.",
+    "Suggested transfer area",
+    "Get off at Mabini St. corner Colon St.",
+  ]);
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: resultsFor(detail),
+    token: "named",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail();
+  expect(
+    await screen.findByText("Board at Colon St. corner Osmeña Blvd."),
+  ).toBeTruthy();
+  expect(screen.getByText(/^Near Metro · ~10 m straight-line/)).toBeTruthy();
+  expect(screen.getByText("Get off at the suggested area")).toBeTruthy();
+  expect(screen.getByText(/^Approximate spot · Transfer to J2/)).toBeTruthy();
+  expect(screen.getByText("Board near Carbon Market")).toBeTruthy();
+  expect(screen.getByText("Get off at Mabini St. corner Colon St.")).toBeTruthy();
+  expect(screen.getByText("Enter beside the bakery.")).toBeTruthy();
+  expect(screen.getByText(/OpenStreetMap contributors/)).toBeTruthy();
+  expect(screen.queryByText("Google Maps")).toBeNull();
+});

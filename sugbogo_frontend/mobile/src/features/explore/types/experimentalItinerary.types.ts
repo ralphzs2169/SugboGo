@@ -1,3 +1,5 @@
+import type { ArrivalLandmark } from "./directJourney.types";
+
 export type ItineraryCoordinate = { latitude: number; longitude: number };
 export type TransferLimit = 0 | 1 | 2;
 export type RouteAlignmentStatus = "unreviewed" | "reviewed" | "disputed";
@@ -118,6 +120,8 @@ export type ItineraryAccess = {
   permission: "unknown" | "permitted" | "prohibited";
   passenger_location_verified: boolean;
   landmark: ItineraryLandmark | null;
+  /** Street corner and landmark from OpenStreetMap or the merchant. Null when neither is close. */
+  spot_name?: { corner: string | null; landmark: string | null } | null;
 };
 
 export type ItineraryRide = {
@@ -151,5 +155,7 @@ export type ItineraryDetail = ItineraryContext & ItineraryStatus & {
   egress_walk: ItineraryWalk;
   ride_legs: ItineraryRide[];
   transfers: ItineraryTransfer[];
+  /** Approved arrival point with the merchant's directions to the entrance. */
+  arrival_landmark?: ArrivalLandmark | null;
   totals: ItineraryTotals;
 };
