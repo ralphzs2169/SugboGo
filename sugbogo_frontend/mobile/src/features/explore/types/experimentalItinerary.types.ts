@@ -43,11 +43,20 @@ type ItineraryStatus = {
 export type ItineraryOption = ItineraryStatus & ItineraryTotals & {
   selection: string;
   route_sequence: string[];
+  /** Other routes serving the same stops, listed for each ride. */
+  alternative_routes?: string[][];
   walking_statuses: WalkStatus[];
+};
+
+export type ItineraryWalkingSuggestion = {
+  straight_line_distance_meters: number;
+  estimated_minutes: number;
+  recommended: boolean;
 };
 
 export type ItinerarySearchResult = ItineraryContext & {
   options: ItineraryOption[];
+  walking?: ItineraryWalkingSuggestion | null;
   reason:
     | "no_geometric_journey"
     | "no_route_near_origin"
@@ -55,6 +64,7 @@ export type ItinerarySearchResult = ItineraryContext & {
     | "no_forward_journey"
     | "candidate_excluded_by_validation"
     | "search_incomplete"
+    | "walking_is_shorter"
     | null;
   validation_stage?: "spatial" | "minimum_ride_distance" | null;
   coverage: {
@@ -114,6 +124,7 @@ export type ItineraryRide = {
   variant_id: number;
   geometry_revision: string;
   route_code: string;
+  alternative_route_codes?: string[];
   route_alignment_status: RouteAlignmentStatus;
   route_provenance: string | null;
   direction: { from: string; toward: string };

@@ -23,6 +23,7 @@ from apps.transit.services.coordinate_journey_service import (
     CoordinateJourneyService,
     coordinate_journey_corridor,
     coordinate_journey_rank,
+    journey_ranking_cost_meters,
 )
 from apps.transit.services.coordinate_route_matching_service import validate_distance
 from apps.transit.services.pedestrian_access_service import (
@@ -197,10 +198,14 @@ class PedestrianJourneyEvaluation:
 
     @property
     def ranking_cost_meters(self) -> float:
-        """Combine evaluated access distances with the existing transfer penalty."""
+        """Combine evaluated access distances with the ride and transfer costs."""
         if not self.walking_evaluated:
             return self.journey.ranking_cost_meters
-        return sum(walk.ranking_distance_meters for walk in self.walks) + self.journey.transfer_penalty_meters
+        return journey_ranking_cost_meters(
+            walking_distance_meters=sum(walk.ranking_distance_meters for walk in self.walks),
+            ride_distance_meters=self.journey.total_ride_distance_meters,
+            transfer_penalty_meters=self.journey.transfer_penalty_meters,
+        )
 
 
 class _EvaluationRequests:

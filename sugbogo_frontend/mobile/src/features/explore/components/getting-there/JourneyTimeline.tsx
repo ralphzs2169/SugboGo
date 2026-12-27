@@ -3,7 +3,10 @@ import { Linking, Pressable, View } from "react-native";
 import AppText from "@/shared/components/AppText";
 import DottedTimelineConnector from "@/shared/components/DottedTimelineConnector";
 import { RouteBadge, RIDE_COLORS } from "./ItineraryPresentation";
-import { formatJourneyDistance } from "../../utils/directJourney.utils";
+import {
+  formatJourneyDistance,
+  formatRouteChoices,
+} from "../../utils/directJourney.utils";
 import type {
   ItineraryAccess,
   ItineraryDetail,
@@ -195,6 +198,12 @@ export function JourneyTimeline({
                   Board and ride
                 </AppText>
               </Pressable>
+              {Boolean(ride.alternative_route_codes?.length) && (
+                <AppText className="mt-1 text-xs text-text-secondary">
+                  Or take {formatRouteChoices(ride.alternative_route_codes!)},
+                  whichever comes first
+                </AppText>
+              )}
               {previous && !previousGrouped && (
                 <Pressable
                   accessibilityRole="button"

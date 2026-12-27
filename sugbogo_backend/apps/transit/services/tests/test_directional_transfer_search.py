@@ -365,6 +365,8 @@ class DirectionalTransferSearchTests(GraphIndexFixture, TestCase):
                   side_effect=lambda journey: journey.score),
             patch("apps.transit.services.coordinate_journey_service.coordinate_journey_corridor",
                   side_effect=lambda journey: journey.corridor),
+            patch("apps.transit.services.coordinate_journey_service.journey_route_sequence",
+                  side_effect=lambda journey: journey.corridor),
         ):
             for limit, diversify, separate in product((1, 2, 5), (False, True), (False, True)):
                 with self.subTest(limit=limit, diversify=diversify, separate=separate):

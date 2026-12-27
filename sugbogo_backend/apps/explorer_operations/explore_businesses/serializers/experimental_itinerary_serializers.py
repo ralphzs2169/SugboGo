@@ -109,6 +109,9 @@ class ItineraryOptionSerializer(serializers.Serializer):
     selection = serializers.CharField()
     rank = serializers.IntegerField()
     route_sequence = serializers.SerializerMethodField()
+    alternative_routes = serializers.ListField(
+        child=serializers.ListField(child=serializers.CharField()),
+    )
     transfer_count = serializers.IntegerField(source="result.journey.transfer_count")
     route_alignment_status = serializers.ChoiceField(choices=tuple(RouteAlignmentStatus))
     passenger_access_verified = serializers.BooleanField()
@@ -179,10 +182,19 @@ class ItineraryContextSerializer(serializers.Serializer):
         })
 
 
+class ItineraryWalkingSuggestionSerializer(serializers.Serializer):
+    """Describe walking the whole trip using a straight-line estimate."""
+
+    straight_line_distance_meters = serializers.FloatField()
+    estimated_minutes = serializers.IntegerField()
+    recommended = serializers.BooleanField()
+
+
 class ItinerarySearchResultSerializer(ItineraryContextSerializer):
     """Serialize the v1 ranked result and search coverage."""
 
     options = ItineraryOptionSerializer(many=True)
+    walking = ItineraryWalkingSuggestionSerializer(allow_null=True)
     reason = serializers.ChoiceField(
         choices=(
             "no_route_near_origin",
@@ -190,6 +202,7 @@ class ItinerarySearchResultSerializer(ItineraryContextSerializer):
             "no_forward_journey",
             "candidate_excluded_by_validation",
             "search_incomplete",
+            "walking_is_shorter",
         ),
         allow_null=True,
     )
@@ -232,6 +245,7 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "variant_id": leg.variant_id,
                 "geometry_revision": variants[leg.variant_id].revision,
                 "route_code": leg.jeepney_route_code,
+                "alternative_route_codes": [variants[variant_id].code for variant_id in alternatives],
                 "route_alignment_status": variants[leg.variant_id].alignment_status,
                 "route_provenance": variants[leg.variant_id].provenance,
                 "direction": {
@@ -243,7 +257,12 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "ride_distance_meters": leg.ride_distance_meters,
                 "geometry": DirectJourneyMapService._serialize_geometry(leg.ride_geometry),
             }
-            for leg, access in zip(result.journey.ride_legs, result.ride_access, strict=True)
+            for leg, access, alternatives in zip(
+                result.journey.ride_legs,
+                result.ride_access,
+                value["alternatives"],
+                strict=True,
+            )
         ]
 
     def get_transfers(self, value):

@@ -563,7 +563,7 @@ it("shows journey skeletons while search and signed map details are pending", as
   const options = await renderRoute();
   expect(await options.findByTestId("journey-cards-loading")).toBeTruthy();
   expect(options.queryByText("Finding journeys…")).toBeNull();
-  options.unmount();
+  await options.unmount();
   const detail = detailFor(1);
   useItinerarySelectionStore.getState().select({
     businessId: 12,
@@ -624,3 +624,80 @@ it.each([false, true])(
     );
   },
 );
+
+it("offers interchangeable routes on one card and in the journey steps", async () => {
+  const detail = detailFor(1);
+  detail.ride_legs[0].alternative_route_codes = ["04C", "04I"];
+  const result = resultsFor(detail);
+  result.options[0].alternative_routes = [["04C", "04I"], []];
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockResolvedValue({ success: true, message: "", data: result });
+  const options = await renderRoute();
+  await options.findByRole("button", {
+    name: "Open J1, 04C or 04I then J2 itinerary",
+  });
+  expect(options.getAllByText(/whichever comes first/)).toHaveLength(1);
+  expect(options.getByText(/^Take J1, 04C or 04I,/)).toBeTruthy();
+  await options.unmount();
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: result,
+    token: "choices",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail();
+  expect(await screen.findByText(/^Or take 04C or 04I,/)).toBeTruthy();
+});
+
+it.each([true, false])(
+  "places a walking suggestion beside jeepney options (recommended: %s)",
+  async (recommended) => {
+    const result = resultsFor(detailFor(0));
+    result.walking = {
+      straight_line_distance_meters: 320,
+      estimated_minutes: 6,
+      recommended,
+    };
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("failed");
+    jest
+      .mocked(searchExperimentalItineraries)
+      .mockResolvedValue({ success: true, message: "", data: result });
+    const screen = await renderRoute();
+    await screen.findByText("2 found");
+    const labels = screen
+      .getAllByRole("button", { name: /Walk there|itinerary/ })
+      .map((node) => node.props.accessibilityLabel.split(",")[0]);
+    expect(labels).toEqual(
+      recommended
+        ? ["Walk there", "Open J1 itinerary"]
+        : ["Open J1 itinerary", "Walk there"],
+    );
+    await fireEvent.press(screen.getByTestId("walking-suggestion"));
+    expect(openGoogleMapsWalkingDirections).toHaveBeenCalledWith(
+      origin,
+      destination,
+    );
+    expect(await screen.findByText(/Could not open Google Maps/)).toBeTruthy();
+  },
+);
+
+it("shows only the walk when every ride would need as much walking", async () => {
+  const result = resultsFor(detailFor(0));
+  result.options = [];
+  result.reason = "walking_is_shorter";
+  result.walking = {
+    straight_line_distance_meters: 104,
+    estimated_minutes: 2,
+    recommended: true,
+  };
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockResolvedValue({ success: true, message: "", data: result });
+  const screen = await renderRoute();
+  expect(await screen.findByTestId("walking-suggestion")).toBeTruthy();
+  expect(screen.getByText("1 found")).toBeTruthy();
+  expect(screen.queryByText("No journey suggestion yet")).toBeNull();
+  expect(screen.queryByTestId("itinerary-search-coverage")).toBeNull();
+});

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import pairwise
@@ -15,6 +16,7 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.shared.services.google_maps_service import GoogleMapsService, valid_latitude_longitude
 from apps.shared.services.google_routes_service import GoogleWalkingStatus
+from apps.transit.constants import STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
 from apps.transit.models import JeepneyRouteVariant
 from apps.transit.services.coordinate_journey_service import (
     CoordinateJeepneyJourney,
@@ -22,6 +24,9 @@ from apps.transit.services.coordinate_journey_service import (
     CoordinateJourneySearchProgress,
     CoordinateJourneyService,
     CoordinateRideLeg,
+    coordinate_journey_rank,
+    journey_ranking_cost_meters,
+    journey_route_sequence,
 )
 from apps.transit.services.coordinate_route_matching_service import (
     CoordinateRouteMatchingService,
@@ -29,7 +34,12 @@ from apps.transit.services.coordinate_route_matching_service import (
     valid_route_geometries,
 )
 from apps.transit.services.direct_journey_service import DirectJourneyService
-from apps.transit.services.pedestrian_access_service import AccessLocationEvidence, AccessPermission, AccessUse
+from apps.transit.services.pedestrian_access_service import (
+    AccessLocationEvidence,
+    AccessPermission,
+    AccessUse,
+    access_location_key,
+)
 from apps.transit.services.pedestrian_journey_service import (
     PedestrianEvaluationLimits,
     PedestrianJourneyService,
@@ -37,7 +47,6 @@ from apps.transit.services.pedestrian_journey_service import (
 )
 from apps.transit.services.published_transit_read import PublishedTransitRead
 from apps.transit.services.route_connection_service import (
-    CONNECTION_AREA_METERS,
     RouteConnection,
     TransferValidationStatus,
 )
@@ -54,6 +63,12 @@ logger = logging.getLogger(__name__)
 SELECTION_SALT = "explorer.experimental-itinerary.v1"
 SELECTION_MAX_AGE_SECONDS = 600
 EVALUATION_LIMITS = PedestrianEvaluationLimits(provider_request_window_seconds=12)
+# Routes are interchangeable when a passenger can wait at one spot for either.
+SHARED_STOP_METERS = 30.0
+SHARED_RIDE_TOLERANCE = 0.1
+MAXIMUM_WALKING_SUGGESTION_MINUTES = 20.0
+# Within this walk, hide rides that require at least as much walking as the whole trip.
+SHORT_WALK_MINUTES = 5.0
 WALKING_PROVIDER_FAILURES = (
     GoogleWalkingStatus.TIMEOUT,
     GoogleWalkingStatus.QUOTA_OR_BILLING,
@@ -207,28 +222,105 @@ def _readiness(result, variants):
     }
 
 
-def _geometry_representatives(journeys):
-    """Keep separate route sequences and spatially distinct transfer areas."""
-    representatives = []
+def _route_representatives(journeys):
+    """Keep the best-ranked candidate for each passenger-visible route sequence."""
+    representatives = {}
+    for journey in sorted(journeys, key=coordinate_journey_rank):
+        representatives.setdefault(journey_route_sequence(journey), journey)
+    return list(representatives.values())
+
+
+@dataclass(frozen=True)
+class _RouteChoice:
+    """A suggested journey and other routes serving the same stops on each ride."""
+
+    journey: CoordinateJeepneyJourney
+    # One mapping of route code to variant ID for each ride.
+    alternatives: tuple[dict[str, int], ...]
+
+
+def _leg_key(leg):
+    """Identify one exact ride for signing and lookup."""
+    return leg.variant_id, leg.boarding_position.fraction, leg.alighting_position.fraction
+
+
+def _same_ride(first, second, *, variants, evidence):
+    """Require shared stops, similar rides and equal review evidence."""
+    longest = max(first.ride_distance_meters, second.ride_distance_meters)
+    return (
+        _distance(first.boarding_position.point, second.boarding_position.point) <= SHARED_STOP_METERS
+        and _distance(first.alighting_position.point, second.alighting_position.point) <= SHARED_STOP_METERS
+        and abs(first.ride_distance_meters - second.ride_distance_meters) <= longest * SHARED_RIDE_TOLERANCE
+        and variants[first.variant_id].alignment_status is variants[second.variant_id].alignment_status
+        and all(
+            evidence.get(access_location_key(first.variant_id, before, use))
+            == evidence.get(access_location_key(second.variant_id, after, use))
+            for before, after, use in (
+                (first.boarding_position, second.boarding_position, AccessUse.BOARDING),
+                (first.alighting_position, second.alighting_position, AccessUse.ALIGHTING),
+            )
+        )
+    )
+
+
+def _merge_into(choice, journey, *, variants, evidence):
+    """Add an interchangeable route to a choice, or report that it needs its own option."""
+    kept = choice.journey.ride_legs
+    if len(kept) != len(journey.ride_legs) or not all(
+        _same_ride(first, second, variants=variants, evidence=evidence)
+        for first, second in zip(kept, journey.ride_legs, strict=True)
+    ):
+        return False
+    new = [
+        (index, leg)
+        for index, (first, leg) in enumerate(zip(kept, journey.ride_legs, strict=True))
+        if (
+            leg.jeepney_route_code != first.jeepney_route_code
+            and leg.jeepney_route_code not in choice.alternatives[index]
+        )
+    ]
+    if not new:
+        return True
+    # Two new routes at once would imply pairings that the search never checked.
+    if len(new) > 1:
+        return False
+    index, leg = new[0]
+    if any(
+        leg.jeepney_route_code == kept[other].jeepney_route_code
+        or leg.jeepney_route_code in choice.alternatives[other]
+        for other in range(len(kept))
+        if other != index
+    ):
+        return False
+    choice.alternatives[index][leg.jeepney_route_code] = leg.variant_id
+    return True
+
+
+def _route_choices(journeys, *, variants, evidence):
+    """Combine ranked routes that a passenger can use interchangeably."""
+    choices = []
     for journey in journeys:
-        sequence = tuple(leg.variant_id for leg in journey.ride_legs)
-        duplicate = False
-        for retained in representatives:
-            if sequence != tuple(leg.variant_id for leg in retained.ride_legs):
-                continue
-            if all(
-                _distance(first.point, second.point) <= CONNECTION_AREA_METERS
-                for link, other in zip(journey.transfers, retained.transfers, strict=True)
-                for first, second in (
-                    (link.alighting_position, other.alighting_position),
-                    (link.boarding_position, other.boarding_position),
-                )
-            ):
-                duplicate = True
-                break
-        if not duplicate:
-            representatives.append(journey)
-    return representatives
+        if not any(
+            _merge_into(choice, journey, variants=variants, evidence=evidence)
+            for choice in choices
+        ):
+            choices.append(_RouteChoice(journey, tuple({} for _ in journey.ride_legs)))
+    return choices
+
+
+def _walking_suggestion(distance_meters, options):
+    """Offer a short walk and recommend it when no suggested ride is estimated to be faster."""
+    minutes = distance_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
+    if minutes > MAXIMUM_WALKING_SUGGESTION_MINUTES:
+        return None
+    return {
+        "straight_line_distance_meters": distance_meters,
+        "estimated_minutes": max(1, math.ceil(minutes)),
+        "recommended": all(
+            minutes <= option["result"].journey.estimated_minutes
+            for option in options
+        ),
+    }
 
 
 def _access_evidence(variants):
@@ -385,6 +477,7 @@ def _restore_journey(
     transfer_distance = sum(link.straight_line_distance_meters for link in transfers)
     walking = access + transfer_distance + egress
     penalty = limits.transfer_penalty_meters * len(transfers)
+    ride_distance = sum(leg.ride_distance_meters for leg in legs)
     return CoordinateJeepneyJourney(
         ride_legs=tuple(legs),
         transfers=tuple(transfers),
@@ -392,9 +485,13 @@ def _restore_journey(
         transfer_distance_meters=transfer_distance,
         egress_distance_meters=egress,
         approximate_total_walking_distance_meters=walking,
-        total_ride_distance_meters=sum(leg.ride_distance_meters for leg in legs),
+        total_ride_distance_meters=ride_distance,
         transfer_penalty_meters=penalty,
-        ranking_cost_meters=walking + penalty,
+        ranking_cost_meters=journey_ranking_cost_meters(
+            walking_distance_meters=walking,
+            ride_distance_meters=ride_distance,
+            transfer_penalty_meters=penalty,
+        ),
     )
 
 
@@ -572,10 +669,25 @@ class ExperimentalItineraryService:
         )
         transfer_count = len(geometric) - direct_count
         geometric_truncated = max(direct_count, transfer_count) > limits.maximum_journeys
-        # Retain the best geometric representative of each route sequence/area.
-        geometric = _geometry_representatives(geometric)
-        direct = [journey for journey in geometric if not journey.transfers]
-        transfers = [journey for journey in geometric if journey.transfers]
+        found_journeys = bool(geometric)
+        walking_distance = _distance(origin, destination)
+        if walking_distance / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE <= SHORT_WALK_MINUTES:
+            geometric = [
+                journey
+                for journey in geometric
+                if journey.approximate_total_walking_distance_meters < walking_distance
+            ]
+        choices = _route_choices(
+            _route_representatives(geometric),
+            variants=variants,
+            evidence=evidence,
+        )
+        alternatives = {
+            tuple(_leg_key(leg) for leg in choice.journey.ride_legs): choice.alternatives
+            for choice in choices
+        }
+        direct = [choice.journey for choice in choices if not choice.journey.transfers]
+        transfers = [choice.journey for choice in choices if choice.journey.transfers]
         direct_pool = direct[:limits.maximum_journeys]
         transfer_pool = transfers[:limits.maximum_journeys]
         evaluated = PedestrianJourneyService.evaluate_candidates(
@@ -592,13 +704,14 @@ class ExperimentalItineraryService:
         )
         options = []
         for rank, result in enumerate(evaluated, start=1):
-            legs = [
-                [leg.variant_id, leg.boarding_position.fraction, leg.alighting_position.fraction]
-                for leg in result.journey.ride_legs
-            ]
+            legs = [list(_leg_key(leg)) for leg in result.journey.ride_legs]
+            leg_alternatives = alternatives[tuple(tuple(leg) for leg in legs)]
+            variant_ids = {leg.variant_id for leg in result.journey.ride_legs}.union(
+                *(routes.values() for routes in leg_alternatives),
+            )
             revisions = [
                 [variant_id, variants[variant_id].revision]
-                for variant_id in sorted(leg.variant_id for leg in result.journey.ride_legs)
+                for variant_id in sorted(variant_ids)
             ]
             payload = {
                 "user": user_id,
@@ -607,6 +720,7 @@ class ExperimentalItineraryService:
                 "destination": _digest([location_id, destination.coords]),
                 "max_transfers": max_transfers,
                 "legs": legs,
+                "alternatives": [list(routes.values()) for routes in leg_alternatives],
                 "variants": revisions,
                 "evidence": _evidence_revision(evidence, legs, variants),
                 "rank": rank,
@@ -614,11 +728,14 @@ class ExperimentalItineraryService:
             options.append({
                 "selection": signing.dumps(payload, salt=SELECTION_SALT, compress=True),
                 "rank": rank,
+                "alternative_routes": [list(routes) for routes in leg_alternatives],
                 "result": result,
                 **_readiness(result, variants),
             })
         reason = validation_stage = None
-        if not options:
+        if not options and found_journeys:
+            reason = "walking_is_shorter"
+        elif not options:
             reason, validation_stage = _empty_search_reason(
                 origin=origin,
                 destination=destination,
@@ -632,6 +749,7 @@ class ExperimentalItineraryService:
             "destination": destination,
             "max_transfers": max_transfers,
             "options": options,
+            "walking": _walking_suggestion(walking_distance, options),
             "reason": reason,
             "validation_stage": validation_stage,
             "coverage": {
@@ -646,7 +764,7 @@ class ExperimentalItineraryService:
                 "alternatives_unchecked": (
                     progress.incomplete_reason is not None
                     or geometric_truncated
-                    or len(geometric) > len(evaluated)
+                    or len(choices) > len(evaluated)
                 ),
                 "walking_checks_deferred": any(
                     walk.status is WalkingEvaluationStatus.BUDGET_EXHAUSTED
@@ -697,5 +815,7 @@ class ExperimentalItineraryService:
             "rank": payload["rank"],
             "result": result,
             "variants": variants,
+            # Selections signed before this field was added remain valid until they expire.
+            "alternatives": payload.get("alternatives") or [[] for _ in payload["legs"]],
             **_readiness(result, variants),
         }

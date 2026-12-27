@@ -7,6 +7,12 @@ from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
 from apps.transit.services import route_connection_service
+from apps.transit.constants import (
+    BOARDING_WAIT_MINUTES,
+    RIDE_COST_PER_METER,
+    RIDE_METERS_PER_MINUTE,
+    TRANSFER_PENALTY_METERS,
+)
 from apps.transit.services.coordinate_journey_service import (
     CoordinateJourneySearchLimits,
     CoordinateJourneySearchProgress,
@@ -488,7 +494,14 @@ class CoordinateJourneyServiceTests(TestCase):
         self.assertEqual(journey.ride_legs[0].jeepney_route_code, "1")
         self.assertAlmostEqual(journey.ride_legs[0].boarding_position.fraction, 0.1)
         self.assertAlmostEqual(journey.ride_legs[0].alighting_position.fraction, 0.8)
-        self.assertAlmostEqual(journey.ranking_cost_meters, 0)
+        self.assertAlmostEqual(
+            journey.ranking_cost_meters,
+            journey.total_ride_distance_meters * RIDE_COST_PER_METER,
+        )
+        self.assertAlmostEqual(
+            journey.estimated_minutes,
+            BOARDING_WAIT_MINUTES + journey.total_ride_distance_meters / RIDE_METERS_PER_MINUTE,
+        )
 
     def test_direct_result_is_identical_at_every_transfer_limit(self):
         expected = self._search(_point(0.008, 0), max_transfers=0)
@@ -612,7 +625,7 @@ class CoordinateJourneyServiceTests(TestCase):
             [TransferValidationStatus.PEDESTRIAN_VALIDATED] * 2,
         )
         self.assertAlmostEqual(two_transfers.approximate_total_walking_distance_meters, 0)
-        self.assertEqual(two_transfers.transfer_penalty_meters, 200)
+        self.assertEqual(two_transfers.transfer_penalty_meters, 2 * TRANSFER_PENALTY_METERS)
 
     def test_transfer_limit_blocks_otherwise_reachable_routes(self):
         approved = self._approved_connections()
@@ -863,8 +876,30 @@ class CoordinateJourneyServiceTests(TestCase):
                 self._assert_rides(best, expected)
                 self.assertAlmostEqual(
                     best.ranking_cost_meters,
-                    best.approximate_total_walking_distance_meters + penalty * best.transfer_count,
+                    best.approximate_total_walking_distance_meters
+                    + best.total_ride_distance_meters * RIDE_COST_PER_METER
+                    + penalty * best.transfer_count,
                 )
+
+    def test_shorter_ride_beats_a_detour_that_saves_little_walking(self):
+        routes = {
+            1: _line((0, 0.0005), (0.010, 0.0005)),
+            2: _line((0.001, 0), (0.001, 0.020), (0.010, 0.020), (0.010, 0)),
+        }
+        shorter, detour = self._search(
+            _point(0.010, 0),
+            routes=routes,
+            max_transfers=0,
+            maximum_access_distance_meters=100,
+            maximum_egress_distance_meters=100,
+        )
+
+        self._assert_rides(shorter, [1])
+        self._assert_rides(detour, [2])
+        self.assertGreater(
+            shorter.approximate_total_walking_distance_meters,
+            detour.approximate_total_walking_distance_meters,
+        )
 
     def test_stable_ranking_uses_variant_identity_when_distances_tie(self):
         line = self.routes[1]

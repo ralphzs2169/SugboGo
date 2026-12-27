@@ -3,7 +3,7 @@
 import math
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 from heapq import nsmallest
@@ -14,7 +14,13 @@ from django.contrib.gis.geos import LineString, Point
 from django.db import OperationalError, transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.transit.constants import DIRECT_ROUTE_SEARCH_RADIUS_METERS
+from apps.transit.constants import (
+    BOARDING_WAIT_MINUTES,
+    DIRECT_ROUTE_SEARCH_RADIUS_METERS,
+    RIDE_COST_PER_METER,
+    STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
+    TRANSFER_PENALTY_METERS,
+)
 from apps.transit.services.coordinate_ride_measurement_service import (
     RIDE_MEASUREMENT_BATCH_SIZE,
     measure_journey_rides,
@@ -77,7 +83,7 @@ class CoordinateJourneySearchLimits:
     maximum_egress_distance_meters: float = DIRECT_ROUTE_SEARCH_RADIUS_METERS
     maximum_provisional_transfer_distance_meters: float = MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS
     minimum_ride_distance_meters: float = MINIMUM_COORDINATE_RIDE_DISTANCE_METERS
-    transfer_penalty_meters: float = 100.0
+    transfer_penalty_meters: float = TRANSFER_PENALTY_METERS
     maximum_journeys: int = 20
     maximum_search_work: int = 20_000
 
@@ -151,6 +157,25 @@ class CoordinateJeepneyJourney:
             transfer.validation_status is TransferValidationStatus.PROVISIONAL
             for transfer in self.transfers
         )
+
+    @property
+    def estimated_minutes(self) -> float:
+        """Estimate door-to-door time, including the first wait, for comparison only."""
+        return self.ranking_cost_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE + BOARDING_WAIT_MINUTES
+
+
+def journey_ranking_cost_meters(
+    *,
+    walking_distance_meters: float,
+    ride_distance_meters: float,
+    transfer_penalty_meters: float,
+) -> float:
+    """Combine walking, riding and transfers as equivalent walking meters."""
+    return (
+        walking_distance_meters
+        + ride_distance_meters * RIDE_COST_PER_METER
+        + transfer_penalty_meters
+    )
 
 
 @dataclass(frozen=True)
@@ -495,6 +520,7 @@ def _measured_journeys(
             + request.egress_distance_meters
         )
         transfer_penalty = transfer_penalty_meters * len(request.transfers)
+        ride_distance = sum(leg.ride_distance_meters for leg in legs)
         yield CoordinateJeepneyJourney(
             ride_legs=legs,
             transfers=request.transfers,
@@ -502,9 +528,13 @@ def _measured_journeys(
             transfer_distance_meters=transfer_distance,
             egress_distance_meters=request.egress_distance_meters,
             approximate_total_walking_distance_meters=walking_distance,
-            total_ride_distance_meters=sum(leg.ride_distance_meters for leg in legs),
+            total_ride_distance_meters=ride_distance,
             transfer_penalty_meters=transfer_penalty,
-            ranking_cost_meters=walking_distance + transfer_penalty,
+            ranking_cost_meters=journey_ranking_cost_meters(
+                walking_distance_meters=walking_distance,
+                ride_distance_meters=ride_distance,
+                transfer_penalty_meters=transfer_penalty,
+            ),
         )
 
 
@@ -513,7 +543,7 @@ def coordinate_journey_rank(
     *,
     ranking_cost_meters: float | None = None,
 ):
-    """Order complete candidates by penalized access cost, ride meters, and positional identity."""
+    """Order complete candidates by travel cost, ride meters, and positional identity."""
     return (
         journey.ranking_cost_meters if ranking_cost_meters is None else ranking_cost_meters,
         journey.total_ride_distance_meters,
@@ -536,19 +566,25 @@ def coordinate_journey_corridor(journey: CoordinateJeepneyJourney):
     )
 
 
+def journey_route_sequence(journey: CoordinateJeepneyJourney) -> tuple[str, ...]:
+    """Identify an itinerary by the route codes that a passenger sees."""
+    return tuple(leg.jeepney_route_code for leg in journey.ride_legs)
+
+
 def _diverse_journeys(
     ranked: Iterable[CoordinateJeepneyJourney],
     limit: int,
+    group: Callable[[CoordinateJeepneyJourney], Hashable],
 ) -> list[CoordinateJeepneyJourney]:
-    """Keep a representative per corridor before filling remaining result slots."""
+    """Keep a representative per group before filling remaining result slots."""
     representatives = {}
     alternatives = []
     for journey in ranked:
-        corridor = coordinate_journey_corridor(journey)
-        if corridor in representatives:
+        key = group(journey)
+        if key in representatives:
             alternatives.append(journey)
         else:
-            representatives[corridor] = journey
+            representatives[key] = journey
             if len(representatives) == limit:
                 return list(representatives.values())
     return [*representatives.values(), *alternatives][:limit]
@@ -561,15 +597,27 @@ def _shortlist(
     diversify_corridors,
     separate_direct_journeys,
 ):
-    """Apply the existing ranking and per-pool corridor selection."""
+    """Rank journeys and keep distinct route sequences in the separate direct and transfer pools."""
     if separate_direct_journeys:
         ranked = sorted(journeys, key=coordinate_journey_rank)
         return [
-            *_diverse_journeys((journey for journey in ranked if not journey.transfers), limit),
-            *_diverse_journeys((journey for journey in ranked if journey.transfers), limit),
+            *_diverse_journeys(
+                (journey for journey in ranked if not journey.transfers),
+                limit,
+                journey_route_sequence,
+            ),
+            *_diverse_journeys(
+                (journey for journey in ranked if journey.transfers),
+                limit,
+                journey_route_sequence,
+            ),
         ]
     if diversify_corridors:
-        return _diverse_journeys(sorted(journeys, key=coordinate_journey_rank), limit)
+        return _diverse_journeys(
+            sorted(journeys, key=coordinate_journey_rank),
+            limit,
+            coordinate_journey_corridor,
+        )
     return nsmallest(limit, journeys, key=coordinate_journey_rank)
 
 
