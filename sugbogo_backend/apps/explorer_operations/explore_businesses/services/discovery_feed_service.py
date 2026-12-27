@@ -4,13 +4,14 @@ from decimal import Decimal
 from apps.admin_operations.system_configuration.models import (
     DiscoveryAlgorithmConfiguration,
 )
-from apps.business.services.discovery_score_refresh_service import DiscoveryScoreRefreshService
-
 from apps.business.models import (
     Business,
     BusinessPocket,
     BusinessSpecialtyTag,
     BusinessVouch,
+)
+from apps.business.services.discovery_score_refresh_service import (
+    DiscoveryScoreRefreshService,
 )
 from apps.business.services.display_cover_photo import display_cover_photo_expression
 from apps.explorer_operations.explore_businesses.services.taxonomy_filter_service import (

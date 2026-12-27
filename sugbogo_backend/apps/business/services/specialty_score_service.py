@@ -84,7 +84,7 @@ class SpecialtyScoreService:
     EXPECTED_ACTIVE_SPECIALTY_COUNT = 3
     MICROSECONDS_PER_DAY = 86_400_000_000
     DAYS_PER_MONTH = Decimal("30")
-    SCORE_QUANTUM = Decimal("0.00001")
+    SCORE_QUANTUM = Decimal("0.00001") # Determines the final rounding precision.
     ZERO = Decimal("0")
     ONE = Decimal("1")
 
@@ -92,6 +92,7 @@ class SpecialtyScoreService:
     def _clamp_score(
         score: Decimal,
     ) -> Decimal:
+        """Keep a normalized score within the inclusive 0-to-1 range."""
         return min(
             SpecialtyScoreService.ONE,
             max(
@@ -104,6 +105,7 @@ class SpecialtyScoreService:
     def _quantize_score(
         score: Decimal,
     ) -> Decimal:
+        """Clamp and round a score to the persisted five-decimal precision."""
         clamped_score = SpecialtyScoreService._clamp_score(
             score,
         )
@@ -121,6 +123,7 @@ class SpecialtyScoreService:
         vouch_created_at: datetime,
         reference_time: datetime,
     ) -> Decimal:
+        """Return vouch age as fractional 30-day months for time-decay scoring."""
         elapsed = reference_time - vouch_created_at
 
         if elapsed <= timedelta(0):
@@ -153,6 +156,7 @@ class SpecialtyScoreService:
         reference_time: datetime,
         decay_rate: Decimal,
     ) -> Decimal:
+        """Calculate the exponential age-decay multiplier for one vouch."""
         months_since_vouch = (
             SpecialtyScoreService.calculate_months_since_vouch(
                 vouch_created_at=vouch_created_at,
@@ -254,6 +258,8 @@ class SpecialtyScoreService:
     def calculate_specialty_score(
         tag_scores: Iterable[Decimal],
     ) -> Decimal:
+        """Combine active TagScores using the fixed three-specialty denominator."""
+
         with localcontext() as context:
             context.prec = SpecialtyScoreService.CALCULATION_PRECISION
 
@@ -298,6 +304,8 @@ class SpecialtyScoreService:
         decay_rate: Decimal,
         reference_time: datetime,
     ) -> PersistedTagScore:
+        """Calculate one TagScore and prepare its persisted rounded state."""
+
         evidence = SpecialtyScoreService._evidence_from_vouches(
             vouches,
         )
