@@ -1,6 +1,9 @@
 export const transitQueryKeys = {
   all: ["admin", "transit"],
+  publication: () => [...transitQueryKeys.all, "publication"],
+  publicationJob: (id) => [...transitQueryKeys.all, "publication-jobs", String(id)],
   routes: () => [...transitQueryKeys.all, "routes"],
+  routeReferences: () => [...transitQueryKeys.routes(), "references"],
   routeList: (params) => [...transitQueryKeys.routes(), "list", params],
   routeDetails: () => [...transitQueryKeys.routes(), "detail"],
   routeDetail: (routeId) => [

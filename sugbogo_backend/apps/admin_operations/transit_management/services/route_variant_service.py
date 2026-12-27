@@ -2,6 +2,8 @@ from django.db import transaction
 from django.db.models import Prefetch
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.admin_operations.transit_management.services.transit_publication_service import require_publication_context
+
 from apps.transit.models import (
     JeepneyRoute,
     JeepneyRouteVariant,
@@ -125,8 +127,13 @@ class RouteVariantService:
 
     @staticmethod
     @transaction.atomic
-    def delete_variant(variant_id):
+    def delete_variant(
+        variant_id,
+        *,
+        publication=None,
+    ):
         """Delete a direction and its memberships while preserving transit points."""
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         try:
             variant = (
@@ -144,7 +151,28 @@ class RouteVariantService:
             error.detail["deletion"] = deletion
             raise error
 
+        if publication is not None:
+            return publication.stage("directions", {"id": variant.pk, "delete": True})
         variant.delete()
+
+    @staticmethod
+    def _stage_variant(
+        publication,
+        variant_id,
+        route,
+        geometry,
+        transit_points,
+    ):
+        """Stage the resolved path and ordered stop IDs without modifying live rows."""
+        return publication.stage("directions", {
+            "id": variant_id,
+            "route_id": route.pk,
+            "geometry": geometry.hexewkb.decode(),
+            "point_ids": [
+                point.pk
+                for point in transit_points
+            ],
+        })
 
     @staticmethod
     def _build_geometry(
@@ -251,9 +279,12 @@ class RouteVariantService:
     @transaction.atomic
     def create_variant(
         validated_data,
-    ) -> JeepneyRouteVariant:
+        *,
+        publication=None,
+    ):
         """Create a directional variant and ordered points atomically."""
 
+        require_publication_context(publication)
         validated_data = validated_data.copy()
         TransitSpatialValidationService.lock_network()
         coordinates = validated_data.pop("geometry")
@@ -275,6 +306,10 @@ class RouteVariantService:
         geometry = RouteVariantService._build_geometry(coordinates)
         TransitSpatialValidationService.validate_variant(geometry, transit_points)
         RouteVariantService._validate_direction(validated_data["JRT_ID"], origin, destination)
+        if publication is not None:
+            return RouteVariantService._stage_variant(
+                publication, "new-direction", validated_data["JRT_ID"], geometry, transit_points,
+            )
         variant = JeepneyRouteVariant.objects.create(
             JRV_GEOMETRY=geometry,
             **validated_data,
@@ -294,9 +329,12 @@ class RouteVariantService:
     def update_variant(
         variant_id: int,
         validated_data,
-    ) -> JeepneyRouteVariant:
+        *,
+        publication=None,
+    ):
         """Update a directional variant and replace ordered points atomically."""
 
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         try:
             variant = (
@@ -360,9 +398,12 @@ class RouteVariantService:
             if coordinates is not None else variant.JRV_GEOMETRY
         )
         TransitSpatialValidationService.validate_variant(geometry, transit_points)
-        RouteVariantService._validate_direction(
-            validated_data.get("JRT_ID", variant.JRT_ID), origin, destination, variant.pk,
-        )
+        route = validated_data.get("JRT_ID", variant.JRT_ID)
+        RouteVariantService._validate_direction(route, origin, destination, variant.pk)
+        if publication is not None:
+            return RouteVariantService._stage_variant(
+                publication, variant.pk, route, geometry, transit_points,
+            )
         update_fields = []
 
         for field_name, value in validated_data.items():

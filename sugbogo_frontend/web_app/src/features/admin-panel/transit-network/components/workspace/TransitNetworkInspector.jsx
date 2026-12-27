@@ -54,6 +54,7 @@ function RouteContextInspector({
   routeReferencePointsQuery,
   variantEditor,
   pointEditor,
+  writesBlocked,
   routePointCreationRole,
   onDirtyChange,
   onRouteSaved,
@@ -99,6 +100,8 @@ function RouteContextInspector({
         values={pointEditor.values}
         errors={pointEditor.errors}
         isSubmitting={pointEditor.isSubmitting}
+        canLeavePending={pointEditor.canLeavePending}
+        saveDisabled={writesBlocked}
         submittingAction={pointEditor.submittingAction}
         onNameChange={pointEditor.handleNameChange}
         onSave={() => onSaveRouteTransitPoint()}
@@ -163,6 +166,7 @@ function RouteContextInspector({
     <RouteInspector
       route={selectedRoute}
       variant={selectedVariant}
+      writesBlocked={writesBlocked}
       isLoading={routeDetailQuery.isLoading}
       onEditRoute={onStartEditRoute}
       onAddVariant={onStartCreateVariant}

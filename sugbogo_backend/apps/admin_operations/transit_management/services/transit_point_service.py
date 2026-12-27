@@ -4,6 +4,8 @@ from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.admin_operations.transit_management.services.transit_publication_service import require_publication_context
+
 from apps.transit.models import (
     JeepneyRoute,
     JeepneyRouteVariant,
@@ -151,9 +153,12 @@ class TransitPointService:
     @transaction.atomic
     def delete_transit_point(
         transit_point_id: int,
+        *,
+        publication=None,
     ):
         """Permanently delete an unused point after locking and rechecking its references."""
 
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         try:
             transit_point = (
@@ -174,6 +179,9 @@ class TransitPointService:
         if not dependencies["can_delete"]:
             raise TransitPointService._deletion_error(dependencies)
 
+        if publication is not None:
+            return publication.stage("points", {"id": transit_point.pk, "delete": True})
+
         try:
             transit_point.delete()
         except ProtectedError as exc:
@@ -187,9 +195,12 @@ class TransitPointService:
     @transaction.atomic
     def create_transit_point(
         validated_data,
-    ) -> TransitPoint:
+        *,
+        publication=None,
+    ):
         """Create a transit point from frontend coordinate fields."""
 
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         location = Point(
             x=validated_data["longitude"],
@@ -197,6 +208,12 @@ class TransitPointService:
             srid=4326,
         )
         TransitSpatialValidationService.validate_point(location)
+        if publication is not None:
+            return publication.stage("points", {
+                "id": "new-point",
+                "name": validated_data["name"],
+                "geometry": location.hexewkb.decode(),
+            })
         return TransitPoint.objects.create(
             TRPT_NAME=validated_data["name"],
             TRPT_POINT=location,
@@ -207,9 +224,12 @@ class TransitPointService:
     def update_transit_point(
         transit_point_id: int,
         validated_data,
-    ) -> TransitPoint:
+        *,
+        publication=None,
+    ):
         """Update a transit point and any supplied coordinates."""
 
+        require_publication_context(publication)
         TransitSpatialValidationService.lock_network()
         try:
             transit_point = (
@@ -289,6 +309,13 @@ class TransitPointService:
                         }) from exc
             transit_point.TRPT_POINT = location
             update_fields.append("TRPT_POINT")
+
+        if publication is not None:
+            return publication.stage("points", {
+                "id": transit_point.pk,
+                "name": transit_point.TRPT_NAME,
+                "geometry": transit_point.TRPT_POINT.hexewkb.decode(),
+            })
 
         if update_fields:
             update_fields.append("TRPT_UPDATED_AT")

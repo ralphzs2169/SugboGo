@@ -1,7 +1,10 @@
 import { Save } from "lucide-react";
 
 import Button from "@/shared/components/Button";
+import SelectInput from "@/shared/components/forms/SelectInput";
 
+import { useTransitPublication } from "../../hooks/transitPublicationContext";
+import { useJeepneyRouteReferences } from "../../hooks/useTransitQueries";
 import { validateVariantEditor } from "../../utils/variantEditorUtils";
 import EditorConfirmationModal from "../route-variant-editor/EditorConfirmationModal";
 import GeometryEditorControls from "../route-variant-editor/GeometryEditorControls";
@@ -24,6 +27,12 @@ export default function RouteVariantEditorPanel({
   onSaved,
 }) {
   const [isClearConfirmationOpen, setIsClearConfirmationOpen] = useState(false);
+  const publication = useTransitPublication();
+  const enablesPublication = publication?.mode?.enabled === true;
+  const routes = useJeepneyRouteReferences(enablesPublication && Boolean(variant));
+  const routeChoices = routes.items.some((item) => String(item.id) === String(route.id))
+    ? routes.items
+    : [route, ...routes.items];
   const [saveRequirement] = Object.values(
     validateVariantEditor(editor.editorState),
   );
@@ -59,6 +68,28 @@ export default function RouteVariantEditorPanel({
           )}
         </div>
 
+        <fieldset disabled={editor.isSaving} className="min-w-0 space-y-4">
+        {enablesPublication && variant && (
+          <div className="rounded-xl border border-stroke bg-background p-4">
+            <SelectInput
+              id="transit-direction-route"
+              label="Parent route"
+              compact
+              placeholder={null}
+              value={editor.editorState.routeId}
+              onChange={(event) => editor.changeRoute(event.target.value)}
+              error={editor.errors.route_id}
+              disabled={routes.isLoading || Boolean(routes.error)}
+            >
+              {routeChoices.map((item) => <option key={item.id} value={item.id}>{item.code}</option>)}
+            </SelectInput>
+            {routes.error && (
+              <Button variant="secondary" size="sm" className="mt-2" onClick={routes.refetch}>
+                Retry route list
+              </Button>
+            )}
+          </div>
+        )}
         <OrderedTransitPointPanel
           transitPoints={transitPoints}
           originId={editor.editorState.originId}
@@ -87,7 +118,10 @@ export default function RouteVariantEditorPanel({
           onRequestClear={() => setIsClearConfirmationOpen(true)}
           onUpdateVertex={editor.updateGeometryVertex}
           onRemoveVertex={editor.removeGeometryVertex}
+          onReverse={enablesPublication ? editor.reverseDirection : undefined}
+          canReverse={Boolean(editor.editorState.originId && editor.editorState.destinationId)}
         />
+        </fieldset>
         {editor.errors.non_field_errors && (
           <p
             className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm font-medium text-danger"
@@ -108,14 +142,14 @@ export default function RouteVariantEditorPanel({
             <Button
               variant="secondary"
               onClick={onCancel}
-              disabled={editor.isSaving}
+              disabled={editor.isSaving && !editor.canLeavePending}
             >
-              Cancel
+              {editor.isSaving && editor.canLeavePending ? "Close editor" : "Cancel"}
             </Button>
             <Button
               icon={Save}
               loading={editor.isSaving}
-              disabled={!editor.isDirty}
+              disabled={!editor.isDirty || editor.writesBlocked}
               disabledTooltip={
                 saveRequirement || "Make a route change before saving."
               }

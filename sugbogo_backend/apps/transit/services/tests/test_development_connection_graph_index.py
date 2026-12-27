@@ -39,6 +39,8 @@ def write_fixture(
     routes,
     codes,
     rows,
+    *,
+    inventory_metadata=None,
 ):
     """Write a small completed artifact in the exact Phase 5 wire format."""
     pairs = [
@@ -47,6 +49,7 @@ def write_fixture(
         if codes[source] != codes[target] and not routes[source].equals_exact(routes[target])
     ]
     inventory = {
+        **(inventory_metadata or {}),
         "format": 1,
         "inventory": [
             [variant_id, codes[variant_id], str(variant_id), geometry.hexewkb.decode()]

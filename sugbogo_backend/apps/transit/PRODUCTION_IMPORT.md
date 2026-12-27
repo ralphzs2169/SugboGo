@@ -119,6 +119,18 @@ changed plans, SQL cancellation and validation failures roll back the insert
 transaction. Existing rows are never updated or deleted. PostgreSQL sequence gaps
 may remain after rollback. Retain backup, manifest, source, preview and receipt.
 
+When staged publication is enabled, use the same command and safeguards. The
+preview hash also binds the active revision and the complete published inventory.
+Apply accepts the whole create-only plan as one job. A receipt with
+`status: "accepted"` and `applied: false` records acceptance only. Use
+`publication_job.id` with the authorized Admin publication status endpoint to
+verify completion. A repeated apply with the original approval reference and
+checksums and a fresh receipt path returns the original job, even after completion.
+A fresh preview and apply for an entirely reused dataset yields
+`status: "unchanged"` with no job. A distinct outstanding batch must finish
+before another plan is accepted. An exact replay can also report `failed` or
+`superseded` from the original job.
+
 If a process dies around COMMIT, a `pending` receipt does not prove rollback. Run a
 fresh read-only preview to reconcile IDs before retrying with a new receipt path.
 If the command reports that commit succeeded but receipt writing failed, likewise
@@ -126,8 +138,8 @@ reconcile with preview; never restore or rerun blindly.
 
 ## 4. Verify
 
-Repeat the read-only preview on the same file/target: all 71 directions should now
-be reused, with zero planned creates. Verify unrelated counts, then perform approved
-application smoke tests. Actual live conflicts and import timing remain unknown
-until the operator runs preview. This workflow does not activate graph storage,
-regenerate artifacts, or change routing, budgets or production feature flags.
+After synchronous commit or confirmed staged publication, repeat the read-only
+preview on the same file and target. All 71 directions should be reused, with
+zero planned creates. Verify unrelated counts, then perform approved application
+smoke tests. See [transit graph publication](../../docs/transit-graph-publication.md)
+for the job API and staging configuration.

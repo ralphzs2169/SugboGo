@@ -8,7 +8,6 @@ import os
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from itertools import combinations
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -17,14 +16,15 @@ from django.contrib.gis.geos import GEOSException, GEOSGeometry
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
 from apps.transit.services.development_connection_graph_service import (
     ARTIFACT_BYTES,
-    PAIR_RETAINED_CONNECTIONS,
     digest,
     read_json,
 )
+from apps.transit.services.route_connection_pair_builder import PAIR_RETAINED_CONNECTIONS
 from apps.transit.services.route_connection_service import (
     MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
     RouteConnection,
     TransferValidationStatus,
+    iter_eligible_route_pairs,
 )
 
 INDEX_NAME = "graph.pair-index"
@@ -179,7 +179,8 @@ class _GraphSource:
         """Apply the graph builder's ordered geometry and route-code eligibility rules."""
         if not isinstance(inventory, list) or len(inventory) != expected_variants:
             raise ValueError("Invalid graph variant inventory.")
-        variants = []
+        route_geometries = {}
+        route_codes = {}
         for expected_id, row in enumerate(inventory, start=1):
             if not isinstance(row, list) or len(row) != 4:
                 raise ValueError("Invalid graph variant inventory entry.")
@@ -198,13 +199,9 @@ class _GraphSource:
                 raise ValueError("Invalid geometry in graph variant inventory.") from error
             if geometry.geom_type != "LineString" or geometry.srid != 4326 or geometry.empty:
                 raise ValueError("Invalid geometry in graph variant inventory.")
-            variants.append((variant_id, code, geometry))
-        return [
-            (source, target)
-            for (source, source_code, source_geometry), (target, target_code, target_geometry)
-            in combinations(variants, 2)
-            if source_code != target_code and not source_geometry.equals_exact(target_geometry)
-        ]
+            route_geometries[variant_id] = geometry
+            route_codes[variant_id] = code
+        return list(iter_eligible_route_pairs(route_geometries, route_codes))
 
     def check_current(self):
         """Reject an artifact set modified while the index was loaded or used."""

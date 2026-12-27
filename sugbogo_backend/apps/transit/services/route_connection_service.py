@@ -2,7 +2,7 @@
 
 import math
 from collections import OrderedDict, defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations, islice
@@ -286,6 +286,20 @@ class RouteConnection:
     validation_status: TransferValidationStatus
 
 
+def iter_eligible_route_pairs(
+    route_geometries: Mapping[int, LineString],
+    route_codes: Mapping[int, str] | None = None,
+) -> Iterator[tuple[int, int]]:
+    """Yield canonical pairs with distinct route codes and ordered geometries."""
+    for first, second in combinations(sorted(route_geometries), 2):
+        if route_codes is not None:
+            first_code = route_codes.get(first)
+            if first_code is not None and first_code == route_codes.get(second):
+                continue
+        if not route_geometries[first].equals_exact(route_geometries[second]):
+            yield first, second
+
+
 class RouteConnectionService:
     """Find separate geometric connection areas along both routes' ordered measures."""
 
@@ -334,18 +348,7 @@ class RouteConnectionService:
             progress = RouteConnectionDiscoveryProgress()
         if len(routes) < 2:
             return []
-        eligible_route_pairs = {
-            (first, second)
-            for first, second in combinations(sorted(routes), 2)
-            if (
-                not (
-                    route_codes is not None
-                    and route_codes.get(first) is not None
-                    and route_codes.get(first) == route_codes.get(second)
-                )
-                and not routes[first].equals_exact(routes[second])
-            )
-        }
+        eligible_route_pairs = set(iter_eligible_route_pairs(routes, route_codes))
         progress.route_pair_candidates = len(eligible_route_pairs)
         if not eligible_route_pairs:
             return []

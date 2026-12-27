@@ -8,6 +8,7 @@ from apps.transit.constants import (
     DIRECT_ROUTE_SEARCH_RADIUS_METERS,
     LANDMARK_CONTEXT_RADIUS_METERS,
 )
+from apps.transit.services.published_transit_read import consistent_transit_read
 
 
 class DirectJourneyService:
@@ -492,6 +493,7 @@ class DirectJourneyService:
         )[:DIRECT_ROUTE_RESULT_LIMIT]
 
     @staticmethod
+    @consistent_transit_read()
     def search_direct_journeys(
         business_id,
         latitude,

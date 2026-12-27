@@ -39,6 +39,16 @@ class ManagedDevelopmentConnectionIndex:
             self.identities.keys() - self.managed_to_graph.keys()
         ))
 
+    @property
+    def revision(self) -> str:
+        """Return the pinned graph revision exposed in search coverage."""
+        return self.index.revision
+
+    @property
+    def variant_count(self) -> int:
+        """Count the managed variants covered by the pinned graph."""
+        return len(self.graph_to_managed)
+
     def validate_network(
         self,
         *,

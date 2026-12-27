@@ -3,7 +3,8 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import React, { act } from "react";
-import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { environmentManager } from "@tanstack/query-core";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createServer } from "vite";
 import toast from "react-hot-toast";
@@ -29,6 +30,9 @@ let deleteOperation;
 let successes;
 let reads;
 let pointListing;
+let publicationMode;
+let publicationJobs;
+let notices;
 const unusedDeletion = () => ({
   can_delete: true,
   counts: {
@@ -58,10 +62,13 @@ const page = (items) => ({ items, pagination: {
 } });
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost", pretendToBeVisual: true });
+  // Query Core initialized before the fixture supplied a window.
+  environmentManager.setIsServer(() => false);
   Object.assign(globalThis, {
     window: dom.window, document: dom.window.document,
     HTMLElement: dom.window.HTMLElement, Element: dom.window.Element,
     localStorage: dom.window.localStorage,
+    sessionStorage: dom.window.sessionStorage,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
     cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -93,6 +100,8 @@ before(async () => {
   ({ default: DataErrorState } = await server.ssrLoadModule("/src/shared/components/errors/DataErrorState.jsx"));
 });
 beforeEach(async () => {
+  sessionStorage.clear();
+  document.documentElement.classList.remove("dark");
   point = { id: 1, name: "Original stop", latitude: 10.3, longitude: 123.9, deletion: unusedDeletion() };
   variants = [1, 2].map((id) => ({
     id, route_code: `R${id}`, route_id: id,
@@ -107,11 +116,21 @@ beforeEach(async () => {
   deletes = [];
   reads = [];
   successes = [];
+  notices = [];
   pointListing = null;
+  publicationMode = { enabled: false, active_revision_id: null, outstanding_job_id: null };
+  publicationJobs = new Map();
   deleteOperation = async () => {};
   globalThis.__selectionGet = async (url, options = {}) => {
     reads.push({ url, options });
     if (gates[url]) return gates[url];
+    if (url.endsWith("publication/")) {
+      return response({ ...publicationMode });
+    }
+    const job = url.match(/\/publication-jobs\/(\d+)\/$/);
+    if (job && publicationJobs.has(Number(job[1]))) {
+      return response(structuredClone(publicationJobs.get(Number(job[1]))));
+    }
     if (/\/transit-points\/\d+\/$/.test(url) && detailFailure) throw detailFailure;
     if (url.endsWith(`transit-points/${point.id}/`)) return response(structuredClone(point));
     if (url.endsWith("transit-points/1/")) return response(structuredClone(point));
@@ -152,7 +171,7 @@ beforeEach(async () => {
   document.body.append(container);
   const { createRoot } = await import("react-dom/client");
   root = createRoot(container, { onCaughtError() {} });
-  toast.error = () => {};
+  toast.error = (message) => notices.push(message);
   toast.success = (message) => successes.push(message);
 });
 const originalError = toast.error;
@@ -165,12 +184,13 @@ afterEach(async () => {
   toast.success = originalSuccess;
 });
 after(async () => {
+  environmentManager.setIsServer(() => true);
   await server.close();
   dom.window.close();
-  for (const key of ["window", "document", "HTMLElement", "Element", "localStorage", "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT", "__selectionGet", "__selectionPatch", "__selectionDelete", "__selectionPost", "__selectionMap"]) delete globalThis[key];
+  for (const key of ["window", "document", "HTMLElement", "Element", "localStorage", "sessionStorage", "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT", "__selectionGet", "__selectionPatch", "__selectionDelete", "__selectionPost", "__selectionMap"]) delete globalThis[key];
 });
-async function until(check) {
-  for (let i = 0; i < 100; i += 1) {
+async function until(check, attempts = 100) {
+  for (let i = 0; i < attempts; i += 1) {
     if (check()) return;
     await act(async () => new Promise((done) => setTimeout(done, 15)));
   }
@@ -190,9 +210,12 @@ async function input(node, value) {
     node.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
 }
-async function open(context = "transit-points", query = "") {
+async function mountWorkspace(context = "transit-points", query = "") {
   await act(async () => root.render(React.createElement(QueryClientProvider, { client },
     React.createElement(MemoryRouter, { initialEntries: [`/admin-panel/transit-network?tab=${context}${query}`] }, React.createElement(Workspace)))));
+}
+async function open(context = "transit-points", query = "") {
+  await mountWorkspace(context, query);
   await until(() => context === "transit-points" ? container.textContent.includes("Original stop") : container.textContent.includes("R1"));
   if (context === "transit-points") {
     await act(async () => globalThis.__selectionMap.onTransitPointSelect(point));
@@ -205,6 +228,347 @@ async function refresh(key) {
   await act(async () => client.invalidateQueries({ queryKey: key }));
   await act(async () => new Promise((done) => setTimeout(done, 25)));
 }
+
+function enablePublication(revision = 40) {
+  publicationMode = { enabled: true, active_revision_id: revision, outstanding_job_id: null };
+}
+
+function fixtureJob(id, overrides = {}) {
+  return {
+    id,
+    state: "pending",
+    source: "admin",
+    base_revision_id: 40,
+    target_revision_id: null,
+    changes: {
+      routes: { upserted_ids: [4], deleted_ids: [] },
+      points: { upserted_ids: [], deleted_ids: [] },
+      directions: { upserted_ids: [], deleted_ids: [] },
+    },
+    completed_pairs: 0,
+    total_pairs: 3,
+    reused_pairs: null,
+    calculated_pairs: null,
+    retryable: false,
+    failure: null,
+    ...overrides,
+  };
+}
+
+function setJob(job) {
+  publicationJobs.set(job.id, job);
+  publicationMode.outstanding_job_id = ["pending", "processing", "ready"].includes(job.state) ? job.id : null;
+  if (job.state === "published") publicationMode.active_revision_id = job.target_revision_id;
+}
+
+function apiError(status, code) {
+  return Object.assign(new Error(code), { response: { status, data: { code } } });
+}
+
+const publicationPanel = () => container.querySelector('[aria-label="Transit publication"]');
+const routeCodeInput = () => inspector().querySelector('input[name="code"]');
+
+async function enterRouteCode(code) {
+  await click(button("Add Route"));
+  await input(routeCodeInput(), code);
+}
+
+test("a staged route waits for publication before selecting and reading the new route", async () => {
+  enablePublication();
+  const writes = [];
+  globalThis.__selectionPost = async (url, data, config) => {
+    writes.push({ url, data, headers: config.headers });
+    const job = fixtureJob(11);
+    setJob(job);
+    return response({ job, duplicate: false });
+  };
+  await open("routes");
+  const routeGets = () => reads.filter(({ url }) => url.endsWith("/routes/")).length;
+  const before = routeGets();
+  await enterRouteCode("R4");
+  await click(button("Create Route"));
+  await until(() => publicationPanel().textContent.includes("Pending"));
+  assert.deepEqual(writes.map(({ url, data }) => ({ url, data })), [
+    { url: "/admin/transit/routes/", data: { code: "R4" } },
+  ]);
+  assert.equal(writes[0].headers["X-Transit-Base-Revision"], "40");
+  assert.match(writes[0].headers["Idempotency-Key"], /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(routeGets(), before);
+  assert.equal(routeCodeInput().value, "R4");
+  assert.equal(successes.length, 0);
+
+  const persistedRoute = { id: 4, code: "R4", variant_count: 0, variants: [] };
+  gates["/admin/transit/routes/4/"] = Promise.resolve(response(persistedRoute));
+  setJob(fixtureJob(11, { state: "published", target_revision_id: 41, completed_pairs: 3 }));
+  await until(() => button("Add First Direction") && successes.length === 1, 300);
+  assert.match(publicationPanel().textContent, /Published/);
+  assert.equal(inspector().querySelector("h2").textContent, "R4");
+  assert.ok(routeGets() > before);
+  assert.ok(reads.some(({ url }) => url.endsWith("/routes/4/")));
+});
+
+test("an uncertain submission replays its exact key and base after a workspace reload", async () => {
+  enablePublication();
+  const writes = [];
+  globalThis.__selectionPost = async (url, data, config) => {
+    writes.push({ url, data, headers: config.headers });
+    if (writes.length === 1) throw apiError(503, "NETWORK_ERROR");
+    const job = fixtureJob(12, { state: "published", target_revision_id: 41 });
+    setJob(job);
+    return response({ job, duplicate: true });
+  };
+  await open("routes");
+  await enterRouteCode("R4");
+  await click(button("Create Route"));
+  await until(() => button("Check submission") && !button("Check submission").disabled);
+  assert.equal(routeCodeInput().value, "R4");
+
+  await act(async () => root.render(null));
+  client.clear();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  publicationMode.active_revision_id = 41;
+  await mountWorkspace("routes");
+  await until(() => button("Check submission") && !button("Check submission").disabled);
+  assert.equal(writes.length, 1);
+  assert.equal(button("Add Route").disabled, true);
+  await click(button("Check submission"));
+  await until(() => publicationPanel().textContent.includes("Published"));
+  assert.deepEqual(writes[1], writes[0]);
+  assert.equal(writes.length, 2);
+});
+
+test("workspace entry recovers an approved seed job and ends terminal job polling", async () => {
+  enablePublication();
+  document.documentElement.classList.add("dark");
+  setJob(fixtureJob(13, {
+    source: "approved_seed", state: "processing", total_pairs: null, completed_pairs: null,
+  }));
+  await mountWorkspace("routes");
+  await until(() => publicationPanel()?.textContent.includes("Approved seed import"));
+  assert.match(publicationPanel().textContent, /Processing/);
+  assert.match(publicationPanel().className, /bg-surface/);
+  assert.equal(publicationPanel().querySelector("progress"), null);
+  assert.doesNotMatch(publicationPanel().textContent, /0 reused|0 calculated|NaN/);
+  assert.equal(button("Add Route").disabled, true);
+  await click(button("Transit Points"));
+  await until(() => container.textContent.includes("Original stop"));
+  const addPointButtons = [...container.querySelectorAll("button")]
+    .filter((item) => item.textContent.trim() === "Add Point");
+  assert.equal(addPointButtons.length, 2);
+  assert.ok(addPointButtons.every((item) => item.disabled));
+
+  setJob(fixtureJob(13, { source: "approved_seed", state: "ready", completed_pairs: 3 }));
+  await refresh(keys.publicationJob(13));
+  assert.match(publicationPanel().textContent, /Finalizing publication/);
+  setJob(fixtureJob(13, { source: "approved_seed", state: "published", target_revision_id: 41 }));
+  await until(() => publicationPanel().textContent.includes("Changes are live"), 300);
+  const jobGets = () => reads.filter(({ url }) => url.endsWith("/publication-jobs/13/")).length;
+  const terminalReads = jobGets();
+  await act(async () => new Promise((done) => setTimeout(done, 2150)));
+  assert.equal(jobGets(), terminalReads);
+  assert.equal(button("Add Point").disabled, false);
+});
+
+test("failed publication keeps the route draft and supports authorized retry without creating another job", async () => {
+  enablePublication();
+  const calls = [];
+  globalThis.__selectionPost = async (url) => {
+    calls.push(url);
+    const job = fixtureJob(14, { state: url.endsWith("retry/") ? "processing" : "pending" });
+    setJob(job);
+    return response({ job, duplicate: false });
+  };
+  await open("routes");
+  await enterRouteCode("R4");
+  await click(button("Create Route"));
+  await until(() => publicationPanel().textContent.includes("Pending"));
+  setJob(fixtureJob(14, { state: "failed", retryable: true, failure: "Publication could not finish." }));
+  await refresh(keys.publicationJob(14));
+  await until(() => button("Retry publication") && !button("Retry publication").disabled);
+  assert.equal(routeCodeInput().value, "R4");
+  assert.match(publicationPanel().textContent, /Publication could not finish/);
+  assert.equal(successes.length, 0);
+
+  await click(button("Retry publication"));
+  await until(() => publicationPanel().textContent.includes("Processing"));
+  gates["/admin/transit/routes/4/"] = Promise.resolve(response({ id: 4, code: "R4", variants: [] }));
+  setJob(fixtureJob(14, { state: "published", target_revision_id: 41 }));
+  await refresh(keys.publicationJob(14));
+  await until(() => button("Create Route") && !button("Create Route").disabled);
+  await click(button("Create Route"));
+  await until(() => button("Add First Direction"));
+  assert.deepEqual(calls, ["/admin/transit/routes/", "/admin/transit/publication-jobs/14/retry/"]);
+});
+
+test("an ineligible retry refreshes the status and removes the retry action", async () => {
+  enablePublication();
+  sessionStorage.setItem("sugbogo.transit.publication.session", JSON.stringify({ jobId: 15 }));
+  setJob(fixtureJob(15, { state: "failed", retryable: true }));
+  globalThis.__selectionPost = async (url) => {
+    assert.equal(url, "/admin/transit/publication-jobs/15/retry/");
+    setJob(fixtureJob(15, { state: "failed", retryable: false }));
+    throw apiError(409, "TRANSIT_RETRY_CONFLICT");
+  };
+  await open("routes");
+  await until(() => button("Retry publication"));
+  await click(button("Retry publication"));
+  await until(() => !button("Retry publication"));
+  assert.match(notices.at(-1), /no longer eligible/);
+});
+
+test("stale revisions and outstanding-job conflicts retain edits and require explicit resubmission", async () => {
+  enablePublication();
+  const writes = [];
+  globalThis.__selectionPost = async (url, data, config) => {
+    writes.push({ url, data, headers: config.headers });
+    setJob(fixtureJob(16, { source: "approved_seed" }));
+    throw apiError(409, "TRANSIT_PUBLICATION_OUTSTANDING");
+  };
+  await open("routes");
+  await enterRouteCode("R4");
+  publicationMode.active_revision_id = 41;
+  await click(button("Create Route"));
+  await until(() => notices.some((message) => message.includes("published network changed")));
+  assert.equal(writes.length, 0);
+  assert.equal(routeCodeInput().value, "R4");
+  await click(button("Create Route"));
+  await until(() => publicationPanel().textContent.includes("Approved seed import"));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].headers["X-Transit-Base-Revision"], "41");
+  assert.match(notices.at(-1), /Another transit publication/);
+  assert.equal(routeCodeInput().value, "R4");
+  assert.equal(button("Create Route").disabled, true);
+});
+
+test("the workspace keeps browsing available when publication mode cannot be confirmed", async () => {
+  const get = globalThis.__selectionGet;
+  globalThis.__selectionGet = (url, options) => {
+    if (url.endsWith("publication/")) throw apiError(503, "NETWORK_ERROR");
+    return get(url, options);
+  };
+  await mountWorkspace("routes");
+  await until(() => button("Refresh status"));
+  assert.equal(button("Add Route").disabled, true);
+  assert.match(publicationPanel().textContent, /Publication status is unavailable/);
+  await click(button("Transit Points"));
+  await until(() => container.textContent.includes("Original stop"));
+});
+
+test("staged point deletion keeps the selected record until the deletion publishes", async () => {
+  enablePublication();
+  const get = globalThis.__selectionGet;
+  globalThis.__selectionGet = (url, options) => {
+    if (excluded && url.endsWith("transit-points/1/")) throw apiError(404, "NOT_FOUND");
+    return get(url, options);
+  };
+  const deletion = fixtureJob(17, {
+    changes: { points: { upserted_ids: [], deleted_ids: [1] } },
+  });
+  globalThis.__selectionDelete = async (url, config) => {
+    deletes.push({ url, headers: config.headers });
+    setJob(deletion);
+    return response({ job: deletion, duplicate: false });
+  };
+
+  await open();
+  await openDelete();
+  await click(dialogButton("Delete Point"));
+  await until(() => dialogButton("Close and track publication"));
+  assert.equal(globalThis.__selectionMap.selectedPoint.id, 1);
+  assert.equal(successes.length, 0);
+  assert.equal(deletes.length, 1);
+  assert.equal(deletes[0].headers["X-Transit-Base-Revision"], "40");
+  await click(dialogButton("Delete Point"));
+  excluded = true;
+  setJob({ ...deletion, state: "published", target_revision_id: 41 });
+  await refresh(keys.publicationJob(17));
+  await until(() => !dialog() && successes.length === 1);
+  assert.equal(globalThis.__selectionMap.selectedPoint, null);
+  assert.equal(deletes.length, 1);
+});
+
+test("inline stop creation waits for a published record before attaching it to the ordered direction", async () => {
+  enablePublication();
+  const lastStop = { ...point, id: 2, name: "Last stop option" };
+  const posted = [];
+  const newStop = { id: 4, name: "Published inline stop", latitude: 10.3, longitude: 123.9 };
+  pointListing = () => page([point, lastStop]);
+  globalThis.__selectionPost = async (url, data, config) => {
+    posted.push({ url, data, headers: config.headers });
+    const job = url.endsWith("transit-points/")
+      ? fixtureJob(18, { changes: { points: { upserted_ids: [4], deleted_ids: [] } } })
+      : fixtureJob(19, { base_revision_id: 41, changes: { directions: { upserted_ids: [9], deleted_ids: [] } } });
+    setJob(job);
+    return response({ job, duplicate: false });
+  };
+
+  await open("routes");
+  await click(button("Add Direction"));
+  await act(async () => inspector().querySelector("#variant-origin").focus());
+  await click(button("Create new stop"));
+  await input(inspector().querySelector('input[name="name"]'), newStop.name);
+  await act(async () => globalThis.__selectionMap.onPointPositionChange({ lat: 10.3, lng: 123.9 }));
+  await click(button("Save Point"));
+  await until(() => publicationPanel().textContent.includes("Pending"));
+  assert.equal(globalThis.__selectionMap.variantEditor.editorState.originId, "");
+  assert.equal(globalThis.__selectionMap.transitPoints.some((item) => item.id === 4), false);
+  assert.equal(reads.some(({ url }) => url.endsWith("/transit-points/4/")), false);
+
+  pointListing = () => page([point, lastStop, newStop]);
+  gates["/admin/transit/transit-points/4/"] = Promise.resolve(response(newStop));
+  setJob({ ...publicationJobs.get(18), state: "published", target_revision_id: 41 });
+  await refresh(keys.publicationJob(18));
+  await until(() => button("Save Direction"));
+  assert.equal(globalThis.__selectionMap.variantEditor.editorState.originId, "4");
+  assert.ok(reads.some(({ url }) => url.endsWith("/transit-points/4/")));
+  await act(async () => inspector().querySelector("#variant-destination").focus());
+  await click(button(lastStop.name));
+  await act(async () => globalThis.__selectionMap.variantEditor.addGeometryVertex({ latitude: 10.3, longitude: 123.9 }));
+  await act(async () => globalThis.__selectionMap.variantEditor.addGeometryVertex({ latitude: 10.31, longitude: 123.91 }));
+  await click(button("Save Direction"));
+  await until(() => posted.length === 2);
+  assert.equal(posted[1].headers["X-Transit-Base-Revision"], "41");
+  assert.deepEqual(posted[1].data.transit_point_ids, [4, 2]);
+});
+
+test("direction reassignment and reversal submit one coherent staged direction", async () => {
+  enablePublication();
+  variants[0].geometry = [
+    { latitude: 10.3, longitude: 123.9 },
+    { latitude: 10.31, longitude: 123.91 },
+  ];
+  gates["/admin/transit/routes/"] = Promise.resolve(response(page([
+    { id: 1, code: "R1" }, { id: 2, code: "R2" },
+  ])));
+  const edits = [];
+  globalThis.__selectionPatch = async (url, data, config) => {
+    edits.push({ url, data, headers: config.headers });
+    const job = fixtureJob(20, { changes: { directions: { upserted_ids: [1], deleted_ids: [] } } });
+    setJob(job);
+    return response({ job, duplicate: false });
+  };
+  await open("routes");
+  await act(async () => globalThis.__selectionMap.onVariantSelect(variants[0]));
+  await click(button("Edit Direction"));
+  await click(button("Reverse Direction"));
+  assert.equal(globalThis.__selectionMap.variantEditor.editorState.originId, "2");
+  await click([...inspector().querySelectorAll("button")].find((node) => node.textContent.includes("Undo")));
+  assert.equal(globalThis.__selectionMap.variantEditor.editorState.originId, "1");
+  await click(button("Reverse Direction"));
+  const route = inspector().querySelector("#transit-direction-route");
+  await until(() => [...route.options].some((option) => option.value === "2"));
+  await act(async () => {
+    route.value = "2";
+    route.dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await click(button("Save Changes"));
+  await until(() => edits.length === 1 && publicationPanel().textContent.includes("Pending"));
+  assert.equal(edits[0].url, "/admin/transit/route-variants/1/");
+  assert.equal(edits[0].data.route_id, 2);
+  assert.deepEqual(edits[0].data.transit_point_ids, [2, 1]);
+  assert.deepEqual(edits[0].data.geometry, variants[0].geometry.toReversed());
+  assert.equal(globalThis.__selectionMap.routeVariants[0].route_id, 1);
+});
 
 test("adding or editing a route opens the collapsed inspector", async () => {
   await open("routes");

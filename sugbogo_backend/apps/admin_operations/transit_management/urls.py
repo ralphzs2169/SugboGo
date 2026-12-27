@@ -12,9 +12,17 @@ from apps.admin_operations.transit_management.views.transit_point_views import (
     TransitPointDetailView,
     TransitPointListView,
 )
+from apps.admin_operations.transit_management.views.transit_publication_views import (
+    TransitPublicationJobView,
+    TransitPublicationRetryView,
+    TransitPublicationView,
+)
 
 
 urlpatterns = [
+    path("publication/", TransitPublicationView.as_view()),
+    path("publication-jobs/<int:job_id>/", TransitPublicationJobView.as_view()),
+    path("publication-jobs/<int:job_id>/retry/", TransitPublicationRetryView.as_view()),
     path(
         "routes/",
         JeepneyRouteListView.as_view(),

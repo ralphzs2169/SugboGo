@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 
+import { useTransitPublication } from "./transitPublicationContext";
 import useTransitMutations from "./useTransitMutations";
 import { getApiFieldErrors } from "../utils/transitFormatters";
 import {
@@ -32,6 +33,8 @@ function hasTransitPoint(state, pointId) {
  * shared map while preserving the existing payload and validation rules.
  */
 export default function useRouteVariantWorkspaceEditor() {
+  const publication = useTransitPublication();
+  const reviewRef = useRef(null);
   const [editorState, setEditorState] = useState(EMPTY_EDITOR_STATE);
   const [savedSnapshot, setSavedSnapshot] = useState(
     createVariantSnapshot(EMPTY_EDITOR_STATE),
@@ -52,6 +55,7 @@ export default function useRouteVariantWorkspaceEditor() {
   function begin(route, variant = null) {
     const initialState = getInitialVariantEditorState(route.id, variant);
 
+    reviewRef.current = publication?.review();
     setEditorState(initialState);
     setSavedSnapshot(createVariantSnapshot(initialState));
     setGeometryHistory([]);
@@ -60,12 +64,14 @@ export default function useRouteVariantWorkspaceEditor() {
   }
 
   function reset() {
+    reviewRef.current = null;
     setGeometryHistory([]);
     setErrors({});
     setIsSelectingTransitPoint(false);
   }
 
   function updateEditorState(updater, clearedErrorFields = []) {
+    if (isSaving) return;
     setEditorState(updater);
 
     if (clearedErrorFields.length) {
@@ -82,9 +88,10 @@ export default function useRouteVariantWorkspaceEditor() {
   }
 
   function commitGeometry(nextGeometry) {
+    if (isSaving) return;
     setGeometryHistory((previous) => [
       ...previous,
-      editorState.geometry.map((coordinate) => ({ ...coordinate })),
+      { geometry: editorState.geometry },
     ]);
     updateEditorState(
       (previous) => ({ ...previous, geometry: nextGeometry }),
@@ -111,18 +118,36 @@ export default function useRouteVariantWorkspaceEditor() {
   }
 
   function undoGeometry() {
-    const previousGeometry = geometryHistory.at(-1);
+    if (isSaving) return;
+    const previousEdit = geometryHistory.at(-1);
 
-    if (!previousGeometry) {
+    if (!previousEdit) {
       return;
     }
 
     setEditorState((previous) => ({
       ...previous,
-      geometry: previousGeometry,
+      ...previousEdit,
     }));
     setGeometryHistory((previous) => previous.slice(0, -1));
     setErrors((previous) => ({ ...previous, geometry: undefined }));
+  }
+
+  function reverseDirection() {
+    if (isSaving) return;
+    const { geometry, originId, destinationId, intermediatePointIds } = editorState;
+    setGeometryHistory((previous) => [...previous, { geometry, originId, destinationId, intermediatePointIds }]);
+    updateEditorState((previous) => ({
+      ...previous,
+      geometry: geometry.toReversed(),
+      originId: destinationId,
+      destinationId: originId,
+      intermediatePointIds: intermediatePointIds.toReversed(),
+    }), ["geometry", "origin_transit_point_id", "destination_transit_point_id", "transit_point_ids"]);
+  }
+
+  function changeRoute(routeId) {
+    updateEditorState((previous) => ({ ...previous, routeId }), ["route_id"]);
   }
 
   function clearGeometry() {
@@ -258,7 +283,7 @@ export default function useRouteVariantWorkspaceEditor() {
   }
 
   async function save(variant) {
-    if (isSaving) {
+    if (isSaving || publication?.writesBlocked) {
       return null;
     }
 
@@ -270,13 +295,15 @@ export default function useRouteVariantWorkspaceEditor() {
       return null;
     }
 
+    const review = reviewRef.current;
     try {
       const payload = buildVariantPayload(editorState);
       const savedVariant = variant
-        ? await updateVariant({ variantId: variant.id, data: payload })
-        : await createVariant(payload);
+        ? await updateVariant({ variantId: variant.id, data: payload, review })
+        : await createVariant(payload, review);
+      if (review !== reviewRef.current) return null;
       const savedState = getInitialVariantEditorState(
-        editorState.routeId,
+        savedVariant.route_id,
         savedVariant,
       );
 
@@ -291,6 +318,7 @@ export default function useRouteVariantWorkspaceEditor() {
       );
       return savedVariant;
     } catch (error) {
+      if (review !== reviewRef.current) return null;
       setErrors(getApiFieldErrors(error));
       toast.error(
         error.response?.data?.message ||
@@ -300,19 +328,30 @@ export default function useRouteVariantWorkspaceEditor() {
     }
   }
 
+  function advanceAfterStopPublication(job) {
+    if (job && reviewRef.current?.revision === job.base_revision_id) {
+      reviewRef.current.revision = job.target_revision_id;
+    }
+  }
+
   return {
     editorState,
     errors,
     isDirty,
     isSaving,
+    canLeavePending: publication?.canDismissPending,
+    writesBlocked: publication?.writesBlocked,
     isSelectingTransitPoint,
     canUndo: geometryHistory.length > 0,
     begin,
     reset,
+    advanceAfterStopPublication,
     addGeometryVertex,
     updateGeometryVertex,
     removeGeometryVertex,
     undoGeometry,
+    reverseDirection,
+    changeRoute,
     clearGeometry,
     changeOrigin,
     changeDestination,

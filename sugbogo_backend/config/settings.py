@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 import cloudinary
 from celery.schedules import crontab
+from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
@@ -727,6 +728,21 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute=15),
     },
 }
+
+TRANSIT_GRAPH_PUBLICATION_ENABLED = _environment_bool(
+    "TRANSIT_GRAPH_PUBLICATION_ENABLED",
+    default=False,
+)
+if TRANSIT_GRAPH_PUBLICATION_ENABLED:
+    CELERY_BEAT_SCHEDULE["recover-transfer-graph-publications"] = {
+        "task": "apps.transit.tasks.recover_transfer_graph_publications",
+        "schedule": 30.0,
+    }
+    if (
+        not EXPERIMENTAL_ITINERARY_PRODUCTION_GRAPH_ENABLED
+        and not EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED
+    ):
+        CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "x-transit-base-revision")
 
 if MAYA_WEBHOOK_ENABLED:
     CELERY_BEAT_SCHEDULE["recover-maya-events"] = {

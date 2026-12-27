@@ -9,6 +9,7 @@ import Button from "@/shared/components/Button";
 export default function RouteInspector({
   route,
   variant,
+  writesBlocked,
   isLoading,
   onEditRoute,
   onAddVariant,
@@ -54,7 +55,7 @@ export default function RouteInspector({
         </dl>
 
         {/* Variant action */}
-        <Button className="mt-5 w-full" icon={Map} onClick={onEditVariant}>
+        <Button className="mt-5 w-full" icon={Map} onClick={onEditVariant} disabled={writesBlocked}>
           Edit Direction
         </Button>
 
@@ -93,7 +94,7 @@ export default function RouteInspector({
             The stop sequence is unavailable for this direction.
           </p>
         )}
-        <Button className="mt-4" variant="danger-outline" icon={Trash2} onClick={onDeleteVariant}>
+        <Button className="mt-4" variant="danger-outline" icon={Trash2} onClick={onDeleteVariant} disabled={writesBlocked}>
           Delete Direction
         </Button>
       </section>
@@ -123,13 +124,14 @@ export default function RouteInspector({
           size="sm"
           icon={Edit3}
           onClick={onEditRoute}
+          disabled={writesBlocked}
         >
           Edit
         </Button>
       </div>
 
       {/* Route actions */}
-      <Button className="mt-5 w-full" icon={Plus} onClick={onAddVariant}>
+      <Button className="mt-5 w-full" icon={Plus} onClick={onAddVariant} disabled={writesBlocked}>
         {route.variants?.length ? "Add Direction" : "Add First Direction"}
       </Button>
       {!route.variants?.length && (
@@ -138,7 +140,7 @@ export default function RouteInspector({
           first direction.
         </p>
       )}
-      <Button className="mt-4" variant="danger-outline" icon={Trash2} onClick={onDeleteRoute}>
+      <Button className="mt-4" variant="danger-outline" icon={Trash2} onClick={onDeleteRoute} disabled={writesBlocked}>
         Delete Route
       </Button>
     </section>

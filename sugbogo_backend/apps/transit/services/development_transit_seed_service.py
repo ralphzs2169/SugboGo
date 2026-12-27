@@ -134,6 +134,9 @@ class DevelopmentTransitSeedService:
     @transaction.atomic
     def _seed(name):
         """Serialize seed runs and create the full baseline atomically or roll back."""
+        from apps.transit.services.transfer_graph_publication_service import reject_immediate_transit_write
+
+        reject_immediate_transit_write()
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [620261024])
 

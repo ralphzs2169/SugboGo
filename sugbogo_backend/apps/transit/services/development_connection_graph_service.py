@@ -5,10 +5,8 @@ import json
 import math
 import os
 import time
-import tracemalloc
 from contextlib import contextmanager
 from dataclasses import asdict
-from itertools import combinations
 from pathlib import Path
 
 from django.contrib.gis.geos import GEOSGeometry
@@ -20,23 +18,20 @@ from apps.transit.management.commands.seed_cebu_city_transit import (
     unique_object,
 )
 from apps.transit.serializers.transit_seed_serializers import TransitSeedDatasetSerializer
-from apps.transit.services import coordinate_route_matching_service, route_connection_service
+from apps.transit.services import (
+    coordinate_route_matching_service,
+    route_connection_pair_builder,
+    route_connection_service,
+)
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
 from apps.transit.services.route_connection_service import (
     RouteConnection,
-    RouteConnectionDiscoveryProgress,
-    RouteConnectionService,
     TransferValidationStatus,
+    iter_eligible_route_pairs,
 )
 from apps.transit.services.transit_seed_service import TransitSeedService
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
 
-# Additional development build ceilings are independent of the existing discovery budgets.
-PAIR_EXACT_CHECKS = 100_000
-PAIR_GENERATED_POSITIONS = 250_000
-PAIR_RETAINED_CONNECTIONS = 50_000
-PAIR_PYTHON_BYTES = 128 * 1024 * 1024
-PAIR_SECONDS = 30
 ARTIFACT_BYTES = 32 * 1024 * 1024
 
 
@@ -128,14 +123,7 @@ class DevelopmentConnectionGraphService:
                 self.routes[index] = geometry
                 self.codes[index] = code
                 self.inventory.append([index, code, key, geometry.hexewkb.decode()])
-        self.pairs = [
-            pair
-            for pair in combinations(self.routes, 2)
-            if (
-                self.codes[pair[0]] != self.codes[pair[1]]
-                and not self.routes[pair[0]].equals_exact(self.routes[pair[1]])
-            )
-        ]
+        self.pairs = list(iter_eligible_route_pairs(self.routes, self.codes))
         self.parameters = {
             "format": 1,
             "inventory": self.inventory,
@@ -147,12 +135,15 @@ class DevelopmentConnectionGraphService:
                 Path(coordinate_route_matching_service.__file__).read_bytes()
             ).hexdigest(),
             "builder_source": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "pair_builder_source": hashlib.sha256(
+                Path(route_connection_pair_builder.__file__).read_bytes()
+            ).hexdigest(),
             "limits": [
-                PAIR_EXACT_CHECKS,
-                PAIR_GENERATED_POSITIONS,
-                PAIR_RETAINED_CONNECTIONS,
-                PAIR_PYTHON_BYTES,
-                PAIR_SECONDS,
+                route_connection_pair_builder.PAIR_EXACT_CHECKS,
+                route_connection_pair_builder.PAIR_GENERATED_POSITIONS,
+                route_connection_pair_builder.PAIR_RETAINED_CONNECTIONS,
+                route_connection_pair_builder.PAIR_PYTHON_BYTES,
+                route_connection_pair_builder.PAIR_SECONDS,
             ],
         }
         self.revision = digest(self.parameters)
@@ -192,9 +183,9 @@ class DevelopmentConnectionGraphService:
             or stats["retained_connections"] != len(rows)
             or stats["accepted_segment_pairs"] > route_connection_service.MAXIMUM_CONNECTION_SEGMENT_PAIRS
             or stats["broad_phase_work"] > route_connection_service.MAXIMUM_CONNECTION_BROAD_PHASE_WORK
-            or stats["exact_spatial_checks"] > PAIR_EXACT_CHECKS
-            or stats["generated_connection_positions"] > PAIR_GENERATED_POSITIONS
-            or len(rows) > PAIR_RETAINED_CONNECTIONS
+            or stats["exact_spatial_checks"] > route_connection_pair_builder.PAIR_EXACT_CHECKS
+            or stats["generated_connection_positions"] > route_connection_pair_builder.PAIR_GENERATED_POSITIONS
+            or len(rows) > route_connection_pair_builder.PAIR_RETAINED_CONNECTIONS
         ):
             raise ValueError("Checkpoint counts exceed its limits.")
         previous = None
@@ -237,61 +228,24 @@ class DevelopmentConnectionGraphService:
         self,
         pair,
     ):
-        """Generate one read-only pair under SQL, Python and discovery resource ceilings."""
-        progress = RouteConnectionDiscoveryProgress()
-        started = time.monotonic()
-        tracemalloc.start()
-
-        def enforce(
-            execute,
-            sql,
-            params,
-            many,
-            context,
-        ):
-            """Stop SQL submission once a pair reaches its time, memory or exact-check ceiling."""
-            if (
-                time.monotonic() - started > PAIR_SECONDS
-                or tracemalloc.get_traced_memory()[1] > PAIR_PYTHON_BYTES
-                or progress.exact_spatial_checks > PAIR_EXACT_CHECKS
-            ):
-                raise ValueError("Pair resource budget exhausted.")
-            return execute(sql, params, many, context)
-
-        try:
-            with transaction.atomic(), connection.execute_wrapper(enforce):
-                with connection.cursor() as cursor:
-                    cursor.execute("SET TRANSACTION READ ONLY")
-                    cursor.execute("SET LOCAL statement_timeout = '5s'")
-                    cursor.execute("SET LOCAL work_mem = '16MB'")
-                    cursor.execute("SET LOCAL temp_file_limit = '128MB'")
-                links = RouteConnectionService.discover(
-                    route_geometries=self.routes,
-                    route_codes=self.codes,
-                    variant_pair=pair,
-                    progress=progress,
-                )
-            elapsed = time.monotonic() - started
-            peak = tracemalloc.get_traced_memory()[1]
-            if (
-                elapsed > PAIR_SECONDS
-                or peak > PAIR_PYTHON_BYTES
-                or progress.exact_spatial_checks > PAIR_EXACT_CHECKS
-                or progress.generated_connection_positions > PAIR_GENERATED_POSITIONS
-                or len(links) > PAIR_RETAINED_CONNECTIONS
-            ):
-                raise ValueError("Pair resource budget exhausted.")
-            return {
-                "revision": self.revision,
-                "pair": list(pair),
-                "state": "complete" if links else "empty",
-                "connections": [connection_record(link) for link in links],
-                "progress": asdict(progress),
-                "seconds": elapsed,
-                "python_peak_bytes": peak,
-            }
-        finally:
-            tracemalloc.stop()
+        """Encode the shared pair result as a revision-bound file checkpoint."""
+        result = route_connection_pair_builder.build_route_connection_pair(
+            route_geometries=self.routes,
+            route_codes=self.codes,
+            variant_pair=pair,
+        )
+        return {
+            "revision": self.revision,
+            "pair": list(pair),
+            "state": "complete" if result.connections else "empty",
+            "connections": [
+                connection_record(link)
+                for link in result.connections
+            ],
+            "progress": asdict(result.progress),
+            "seconds": result.seconds,
+            "python_peak_bytes": result.python_peak_bytes,
+        }
 
     @contextmanager
     def build_lock(self):

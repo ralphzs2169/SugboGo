@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
 import Button from "@/shared/components/Button";
 import TextInput from "@/shared/components/forms/TextInput";
 
 import useTransitMutations from "../../hooks/useTransitMutations";
+import { useTransitPublication } from "../../hooks/transitPublicationContext";
 import { getApiFieldErrors } from "../../utils/transitFormatters";
 
 /**
@@ -18,6 +19,9 @@ export default function RouteForm({
 }) {
   const [code, setCode] = useState(route?.code ?? "");
   const [errors, setErrors] = useState({});
+  const publication = useTransitPublication();
+  const [review] = useState(() => publication?.review());
+  const mounted = useRef(false);
   const { createRoute, updateRoute, isCreatingRoute, isUpdatingRoute } =
     useTransitMutations();
   const isEditing = Boolean(route);
@@ -25,11 +29,17 @@ export default function RouteForm({
   const isDirty = code !== (route?.code ?? "");
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
     onDirtyChange(isDirty);
   }, [isDirty, onDirtyChange]);
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (isSubmitting || publication?.writesBlocked) return;
     const normalizedCode = code.trim().toUpperCase();
 
     if (!normalizedCode) {
@@ -39,9 +49,10 @@ export default function RouteForm({
 
     try {
       const savedRoute = isEditing
-        ? await updateRoute({ routeId: route.id, data: { code: normalizedCode } })
-        : await createRoute({ code: normalizedCode });
+        ? await updateRoute({ routeId: route.id, data: { code: normalizedCode }, review })
+        : await createRoute({ code: normalizedCode }, review);
 
+      if (!mounted.current) return;
       toast.success(
         isEditing
           ? "Jeepney route updated successfully."
@@ -50,6 +61,7 @@ export default function RouteForm({
       onDirtyChange(false);
       onSaved(savedRoute);
     } catch (error) {
+      if (!mounted.current) return;
       setErrors(getApiFieldErrors(error));
       toast.error(
         error.response?.data?.message ||
@@ -85,15 +97,16 @@ export default function RouteForm({
           }}
           error={errors.code}
           required
+          disabled={isSubmitting}
         />
       </div>
 
       {/* Form actions */}
       <div className="mt-5 flex justify-end gap-2 border-t border-stroke pt-4">
-        <Button variant="secondary" onClick={onCancel} disabled={isSubmitting}>
-          Cancel
+        <Button variant="secondary" onClick={onCancel} disabled={isSubmitting && !publication?.canDismissPending}>
+          {isSubmitting && publication?.canDismissPending ? "Close editor" : "Cancel"}
         </Button>
-        <Button type="submit" loading={isSubmitting} disabled={!isDirty}>
+        <Button type="submit" loading={isSubmitting} disabled={!isDirty || publication?.writesBlocked}>
           {isEditing ? "Save Changes" : "Create Route"}
         </Button>
       </div>

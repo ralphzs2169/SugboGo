@@ -167,6 +167,47 @@ class TransitSeedService:
         }
 
     @staticmethod
+    def approved_mutations(
+        data,
+        plan,
+    ):
+        """Convert the existing create-only reviewed plan to one staged publication batch."""
+        points = []
+        routes = []
+        directions = []
+        point_ids = {}
+        route_ids = {}
+        for item in data["points"]:
+            key = item["key"]
+            existing = plan["points"][key]
+            if existing is None:
+                point_ids[key] = key
+                point = Point(item["longitude"], item["latitude"], srid=4326)
+                points.append({"id": key, "name": item["name"], "geometry": point.hexewkb.decode()})
+            else:
+                point_ids[key] = existing.pk
+        for code, existing in plan["routes"].items():
+            if existing is None:
+                route_ids[code] = code
+                routes.append({"id": code, "code": code})
+            else:
+                route_ids[code] = existing.pk
+        for entry in plan["variants"]:
+            if entry["existing"] is not None:
+                continue
+            item = entry["data"]
+            directions.append({
+                "id": item["key"],
+                "route_id": route_ids[entry["code"]],
+                "geometry": entry["geometry"].hexewkb.decode(),
+                "point_ids": [
+                    point_ids[key]
+                    for key in item["point_keys"]
+                ],
+            })
+        return {"points": points, "routes": routes, "directions": directions}
+
+    @staticmethod
     def seed(payload, *, confirmation, apply=False):
         """Preview complete directions or atomically apply only human-reviewed local data."""
         database = TransitSeedService.validate_database(confirmation)
@@ -195,6 +236,9 @@ class TransitSeedService:
     @transaction.atomic
     def _apply(data, database):
         """Recheck the plan under the shared network lock and never update or delete existing rows."""
+        from apps.transit.services.transfer_graph_publication_service import reject_immediate_transit_write
+
+        reject_immediate_transit_write()
         TransitSpatialValidationService.lock_network()
         plan = TransitSeedService._plan(data)
         before = TransitSeedService._report(data, plan, database, True)

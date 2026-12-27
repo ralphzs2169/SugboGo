@@ -24,6 +24,7 @@ from apps.users.models import User
 
 @override_settings(
     DEBUG=True,
+    TRANSIT_GRAPH_PUBLICATION_ENABLED=False,
     EXPERIMENTAL_ITINERARIES_ENABLED=True,
     EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED=True,
     EXPERIMENTAL_ITINERARY_PRODUCTION_GRAPH_ENABLED=False,
@@ -155,6 +156,16 @@ class IndexedExperimentalItineraryViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         discover.assert_called_once()
         self.assertNotIn("graph_revision", response.data["data"]["coverage"])
+
+    @override_settings(
+        TRANSIT_GRAPH_PUBLICATION_ENABLED=True,
+        EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED=False,
+    )
+    def test_publication_mode_without_active_revision_returns_graph_unavailable(self):
+        response = self._search()
+
+        self.assertEqual(response.status_code, 503, response.data)
+        self.discovery.assert_not_called()
 
     def test_remote_database_configuration_is_rejected_before_graph_access(self):
         with patch.dict(connection.settings_dict, HOST="remote.example"):

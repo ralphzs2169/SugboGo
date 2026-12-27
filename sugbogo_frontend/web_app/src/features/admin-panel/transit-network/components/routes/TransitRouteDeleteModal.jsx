@@ -7,6 +7,7 @@ import Modal from "@/shared/components/modals/Modal";
 import useModalSubmission from "@/shared/hooks/useModalSubmission";
 
 import useTransitMutations from "../../hooks/useTransitMutations";
+import { useTransitPublication } from "../../hooks/transitPublicationContext";
 import { useJeepneyRoute, useRouteVariant } from "../../hooks/useTransitQueries";
 
 const detailOptions = { refetchOnMount: "always", retry: false };
@@ -19,6 +20,8 @@ export default function TransitRouteDeleteModal({ target, onClose, onDeleted }) 
   const detail = isRoute ? routeDetail : variantDetail;
   const record = isRoute ? routeDetail.route : variantDetail.variant;
   const { deleteRoute, deleteVariant } = useTransitMutations();
+  const publication = useTransitPublication();
+  const [review] = useState(() => publication?.review());
   const [deleteError, setDeleteError] = useState(null);
   const { isSubmitting, runSubmission, close } = useModalSubmission(
     true,
@@ -34,6 +37,7 @@ export default function TransitRouteDeleteModal({ target, onClose, onDeleted }) 
   );
   const canDelete = !loading && !verificationFailed && deletion?.can_delete === true;
   const label = isRoute ? "Route" : "Direction";
+  const canDismissPending = isSubmitting && publication?.canDismissPending;
 
   async function retryEligibility() {
     setDeleteError(null);
@@ -41,13 +45,13 @@ export default function TransitRouteDeleteModal({ target, onClose, onDeleted }) 
   }
 
   async function handleDelete() {
-    if (!canDelete) return;
+    if (!canDelete || publication?.writesBlocked) return;
 
     return runSubmission(async (isCurrent) => {
       setDeleteError(null);
       try {
         const remove = isRoute ? deleteRoute : deleteVariant;
-        await remove(target.id);
+        await remove(target.id, review);
         if (isCurrent()) {
           onDeleted(target.kind);
           toast.success(label + " deleted successfully.");
@@ -63,8 +67,8 @@ export default function TransitRouteDeleteModal({ target, onClose, onDeleted }) 
   return (
     <Modal
       isOpen
-      onClose={close}
-      dismissDisabled={isSubmitting}
+      onClose={canDismissPending ? onClose : close}
+      dismissDisabled={isSubmitting && !canDismissPending}
       title={"Delete " + label + "?"}
       description="Deletion is permanent and cannot be undone."
       scrollable
@@ -119,10 +123,10 @@ export default function TransitRouteDeleteModal({ target, onClose, onDeleted }) 
       )}
 
       <div className="mt-6 flex justify-end gap-3">
-        <Button variant="secondary" onClick={close} disabled={isSubmitting}>
-          Cancel
+        <Button variant="secondary" onClick={canDismissPending ? onClose : close} disabled={isSubmitting && !canDismissPending}>
+          {canDismissPending ? "Close and track publication" : "Cancel"}
         </Button>
-        <Button variant="danger" onClick={handleDelete} loading={isSubmitting} disabled={!canDelete}>
+        <Button variant="danger" onClick={handleDelete} loading={isSubmitting} disabled={!canDelete || publication?.writesBlocked}>
           Delete {label}
         </Button>
       </div>

@@ -18,8 +18,12 @@ from apps.transit.management.commands.seed_cebu_city_transit import (
     unique_object,
 )
 from apps.transit.serializers.transit_seed_serializers import TransitSeedDatasetSerializer
+from apps.transit.services import transfer_graph_publication_service as publications
+from apps.transit.services.development_connection_graph_service import digest as graph_digest
+from apps.transit.services.staged_transit_network import current_network
 from apps.transit.services.transit_seed_service import TransitSeedService
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
+from apps.transit.transfer_graph_models import TransferGraphActiveRevision, TransferGraphPublication
 
 
 def file_digest(path):
@@ -160,15 +164,91 @@ class Command(BaseCommand):
                 cursor.execute("SELECT current_database()")
                 if cursor.fetchone()[0] != target["database"]:
                     raise CommandError("Actual connected database differs from confirmation.")
-            plan = TransitSeedService._plan(data)
-            report = TransitSeedService._report(
-                data,
-                plan,
-                target["database"],
-                False,
-            )
-            report["plan_sha256"] = Command.plan_digest(plan, report)
+            _, report = Command.reviewed_plan(data, target)
             return report
+
+    @staticmethod
+    def reviewed_plan(
+        data,
+        target,
+    ):
+        """Bind the existing reviewed plan to the exact published base when staging is enabled."""
+        plan = TransitSeedService._plan(data)
+        report = TransitSeedService._report(data, plan, target["database"], False)
+        if publications.publication_enabled():
+            active = TransferGraphActiveRevision.objects.filter(pk=1).values_list(
+                "TGRV_ID_id",
+                flat=True,
+            ).first()
+            if active is None:
+                raise CommandError("A prepared published graph base is required.")
+            report.update({
+                "publication_mode": "staged",
+                "expected_base_revision_id": active,
+                "published_network_sha256": graph_digest(current_network()),
+            })
+        report["plan_sha256"] = Command.plan_digest(plan, report)
+        return plan, report
+
+    @staticmethod
+    def apply_plan(
+        data,
+        target,
+        options,
+    ):
+        """Revalidate the approved plan under locks, or reconcile an exact accepted retry."""
+        staged = publications.publication_enabled()
+        source = {
+            "kind": "approved_seed",
+            "reference": options["approval_reference"],
+            "dataset_sha256": options["dataset_sha256"].lower(),
+            "plan_sha256": options["confirm_plan_sha256"],
+        }
+        if staged:
+            previous = TransferGraphPublication.objects.filter(
+                TGPU_SOURCE__contains=source,
+            ).first()
+            if previous is not None:
+                return Command.staged_result(previous.TGPU_SOURCE["preview"], publications.status(previous.pk))
+            if TransferGraphPublication.objects.filter(TGPU_STATE__in=publications.OPEN_STATES).exists():
+                raise CommandError("A distinct transit publication is already outstanding.")
+
+        plan, report = Command.reviewed_plan(data, target)
+        if report["plan_sha256"] != options["confirm_plan_sha256"]:
+            raise CommandError("The plan changed; run preview again before authorizing apply.")
+        if not staged:
+            report = TransitSeedService._apply(data, target["database"])
+            report["status"] = "committed"
+            return report
+
+        mutations = TransitSeedService.approved_mutations(data, plan)
+        if not any(mutations.values()):
+            return Command.staged_result(report, None)
+        job = publications.submit(
+            expected_base_id=report["expected_base_revision_id"],
+            mutations=mutations,
+            source={**source, "preview": report},
+        )
+        return Command.staged_result(report, job)
+
+    @staticmethod
+    def staged_result(
+        preview,
+        job,
+    ):
+        """Keep an accepted graph job distinct from an actually published seed import."""
+        if job is None:
+            state = "unchanged"
+        elif job["state"] in publications.OPEN_STATES:
+            state = "accepted"
+        else:
+            state = job["state"]
+        return {
+            **preview,
+            "status": state,
+            "applied": state == publications.State.PUBLISHED,
+            "publication_job": job,
+        }
 
     @staticmethod
     def plan_digest(
@@ -237,21 +317,9 @@ class Command(BaseCommand):
                             '"JEEPNEY_ROUTE_VARIANT", "ROUTE_TRANSIT_POINT" '
                             'IN SHARE ROW EXCLUSIVE MODE',
                         )
-                    # A fresh read-only plan cannot be nested in a write transaction.
-                    plan = TransitSeedService._plan(data)
-                    report = TransitSeedService._report(
-                        data,
-                        plan,
-                        target["database"],
-                        False,
-                    )
-                    digest = self.plan_digest(plan, report)
-                    if digest != options["confirm_plan_sha256"]:
-                        raise CommandError("The plan changed; run preview again before authorizing apply.")
-                    report = TransitSeedService._apply(data, target["database"])
-                committed = True
+                    report = self.apply_plan(data, target, options)
+                committed = report.get("publication_mode", "legacy")
                 report.update({
-                    "status": "committed",
                     "target": target,
                     "approval_reference": options["approval_reference"],
                     "source_sha256": options["dataset_sha256"],
@@ -273,7 +341,9 @@ class Command(BaseCommand):
             DatabaseError,
             subprocess.SubprocessError,
         ) as error:
-            if committed:
+            if committed == "staged":
+                message = "Approval processed; receipt/output failed. Reconcile with a fresh receipt path."
+            elif committed:
                 message = "Import committed; receipt/output failed. Reconcile with a read-only preview."
             else:
                 message = "Import refused or rolled back; no import transaction committed."
