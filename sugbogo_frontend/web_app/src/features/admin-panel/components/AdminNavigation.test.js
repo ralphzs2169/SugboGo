@@ -75,8 +75,8 @@ async function render(children, path) {
   )));
 }
 for (const [name, path, group] of [
-  ["BusinessesPage", "/admin-panel/businesses", "Records"],
-  ["BusinessApplicationsPage", "/admin-panel/businesses/applications", "Review Work"],
+  ["BusinessesPage", "/admin-panel/businesses", "Management"],
+  ["BusinessApplicationsPage", "/admin-panel/businesses/applications", "Approvals & Moderation"],
 ]) {
   test(`${name}: breadcrumb links to dashboard and organizational labels remain text`, async () => {
     await render(React.createElement(Routes, null,

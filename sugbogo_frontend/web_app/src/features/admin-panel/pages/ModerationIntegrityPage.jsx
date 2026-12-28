@@ -81,7 +81,7 @@ export default function ModerationIntegrityPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Review Work" },
+          { label: "Approvals & Moderation" },
           { label: "Moderation & Integrity" },
         ]}
         title="Moderation & Integrity"

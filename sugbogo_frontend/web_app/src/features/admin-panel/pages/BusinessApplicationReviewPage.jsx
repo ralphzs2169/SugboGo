@@ -26,7 +26,7 @@ export default function BusinessApplicationReviewPage() {
 
   const breadcrumbs = [
     { label: "SugboGo Admin" },
-    { label: "Review Work" },
+    { label: "Approvals & Moderation" },
     { label: "Merchant Applications" },
     {
       label: application?.identity?.business_name || "Review",

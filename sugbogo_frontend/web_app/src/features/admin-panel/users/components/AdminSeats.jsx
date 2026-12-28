@@ -30,7 +30,7 @@ export default function AdminSeats({ seats }) {
   return (
     <section
       aria-label="Admin seats"
-      className="mb-3 text-sm text-text-secondary sm:text-right"
+      className="-mt-2 mb-3 text-xs leading-5 text-text-secondary"
     >
       <p>
         Admin seats: {adminLimit.used} of {adminLimit.limit}
@@ -43,7 +43,9 @@ export default function AdminSeats({ seats }) {
           Change limit
         </button>
       </p>
-      {fullMessage && <p className="mt-1 text-xs leading-5">{fullMessage}</p>}
+      <p>
+        {fullMessage ?? "Invited, active, and suspended Admins each use a seat."}
+      </p>
 
       {isChangeOpen && (
         <ChangeAdminLimitModal

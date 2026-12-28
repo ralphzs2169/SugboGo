@@ -179,7 +179,7 @@ export default function UpdateRequestsPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Review Work" },
+          { label: "Approvals & Moderation" },
           { label: "Update Requests" },
         ]}
         title="Update Requests"

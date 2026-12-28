@@ -7,15 +7,16 @@
 export default function MetricCardsSkeleton({
   count = 4,
   includeSparkline = false,
+  short = false,
 }) {
   const base = "motion-safe:animate-pulse rounded bg-skeleton";
 
   return (
-    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className={`mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 ${short ? "xl:grid-cols-4" : "lg:grid-cols-4"}`}>
       {Array.from({ length: count }).map((_, index) => (
         <div
           key={index}
-          className="flex min-h-[165px] flex-col justify-between rounded-lg border border-stroke bg-background p-6 shadow-sm"
+          className={`flex ${short ? "min-h-36" : "min-h-[165px]"} flex-col justify-between rounded-lg border border-stroke bg-background p-6 shadow-sm`}
         >
           {/* Card title */}
           <div className={`${base} h-3 w-28`} />

@@ -97,6 +97,10 @@ export default function PlatformOverviewKpis({
         </h2>
         {informationAction}
       </div>
+      <p className="-mt-2 mb-3 text-xs text-text-secondary">
+        Current accounts and businesses, plus reviews and vouches from the last
+        7 days
+      </p>
       {/* Initial failures are presented once for the complete KPI section. */}
       {initialFailures.length > 0 && (
         <DataErrorState

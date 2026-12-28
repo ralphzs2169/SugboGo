@@ -373,18 +373,18 @@ test("the sidebar groups and metadata expose every destination once to both Admi
   assert.deepEqual(
     navigation.map(({ section, items }) => [section, items.map(({ label, to }) => [label, to])]),
     [
-      ["Review Work", [
+      ["Approvals & Moderation", [
         ["Merchant Applications", "/admin-panel/businesses/applications"],
         ["Update Requests", "/admin-panel/businesses/update-requests"],
         ["Moderation & Integrity", "/admin-panel/moderation-integrity"],
       ]],
-      ["Records", [
-        ["Businesses", "/admin-panel/businesses"],
-        ["Users", "/admin-panel/users/all"],
+      ["Management", [
+        ["Business Management", "/admin-panel/businesses"],
+        ["All Users", "/admin-panel/users/all"],
         ["All Reviews", "/admin-panel/reviews"],
         ["Payments", "/admin-panel/payments"],
       ]],
-      ["Setup", [
+      ["Configuration", [
         ["Business Taxonomy", "/admin-panel/business-taxonomy"],
         ["Transit Network", "/admin-panel/transit-network"],
       ]],
@@ -403,5 +403,5 @@ test("the sidebar groups and metadata expose every destination once to both Admi
     assert.equal(items.some((item) => item.to === `/admin-panel/${path}`), false);
   }
   assert.equal(Object.hasOwn(metadata, "/admin-panel/explore-configuration"), false);
-  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy");
+  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy Management");
 });

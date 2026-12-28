@@ -1,12 +1,12 @@
 /** Mirror Dashboard card geometry while preserving theme-aware, reduced-motion loading feedback. */
 export default function DashboardSkeleton({ label, variant = "default" }) {
-  const metric = variant === "inventory" || variant === "activity";
+  const metric = ["inventory", "activity", "summary"].includes(variant);
 
   return (
     <div role="status" aria-label={`Loading ${label.toLowerCase()}`} className={metric || variant === "queues" ? "min-w-0" : "py-3"}>
       {/* Metric placeholders follow the loaded header, value, and secondary detail. */}
       {metric ? (
-        <div aria-hidden="true" className="flex min-h-[165px] min-w-0 flex-col overflow-hidden rounded-xl border border-stroke bg-background">
+        <div aria-hidden="true" className={`flex ${variant === "summary" ? "min-h-36" : "min-h-[165px]"} min-w-0 flex-col overflow-hidden rounded-xl border border-stroke bg-background`}>
           <div className="flex items-center justify-between gap-3 border-b border-stroke bg-metric-header px-4 py-3">
             <div className="h-3 w-2/5 rounded bg-skeleton motion-safe:animate-pulse" />
             <div className="h-5 w-5 shrink-0 rounded bg-skeleton motion-safe:animate-pulse" />

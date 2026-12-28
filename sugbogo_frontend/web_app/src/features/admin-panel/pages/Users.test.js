@@ -205,7 +205,7 @@ async function until(predicate) {
     if (predicate()) return;
     await act(async () => new Promise((done) => setTimeout(done, 10)));
   }
-  assert.fail("Users did not reach the expected state");
+  assert.fail("User Management did not reach the expected state");
 }
 
 function card(title) {
@@ -249,15 +249,16 @@ test("overview skeletons resolve independently of directory filters and preserve
   pendingReads = null;
   await act(async () => finish.forEach((done) => done()));
   await until(() => Boolean(card("Suspended Users")));
-  assert.equal(document.title, "Users | SugboGo Admin");
-  assert.equal(container.querySelector("h1").textContent, "Users");
-  assert.equal(container.querySelectorAll("h2").length, 0);
-  assert.ok(container.querySelector('section[aria-label="User overview"]'));
+  assert.equal(document.title, "User Management | SugboGo Admin");
+  assert.equal(container.querySelector("h1").textContent, "User Management");
+  assert.match(container.textContent, /User Overview/);
+  assert.match(container.textContent, /Current account status and assigned roles/);
+  assert.match(card("Merchants").textContent, /Merchant accounts · all statuses/);
   assert.ok(container.querySelector('table[aria-label="All users"]'));
   for (const [title, value] of [
     ["Total Users", "30"], ["Active Users", "20"], ["Merchants", "7"], ["Suspended Users", "0"],
   ]) {
-    assert.equal(card(title).querySelector(".tabular-nums").textContent, value);
+    assert.equal(card(title).querySelector(".text-3xl").textContent, value);
   }
   assert.deepEqual(
     [...container.querySelectorAll("thead th")].map((cell) => cell.textContent.trim()),
@@ -276,8 +277,8 @@ test("count and directory failures retain independent data and retry only their 
   tableFailure = true;
   await renderPage();
   await until(() => container.textContent.includes("Unable to load user counts"));
-  assert.equal(card("Total Users").querySelector(".tabular-nums").textContent, "30");
-  assert.equal(card("Suspended Users").querySelector(".tabular-nums").textContent, "0");
+  assert.equal(card("Total Users").querySelector(".text-3xl").textContent, "30");
+  assert.equal(card("Suspended Users").querySelector(".text-3xl").textContent, "0");
   assert.match(card("Active Users").textContent, /Unavailable/);
   assert.match(container.textContent, /Unable to load users/);
   assert.equal(notifications.length, 0);
@@ -305,14 +306,14 @@ test("failed count refresh keeps the last value and supports targeted recovery",
   failedCounts.add("merchants");
   await act(async () => client.invalidateQueries({ queryKey: userQueryKeys.lists() }));
   await until(() => container.textContent.includes("Showing previously loaded data"));
-  assert.equal(card("Merchants").querySelector(".tabular-nums").textContent, "7");
+  assert.equal(card("Merchants").querySelector(".text-3xl").textContent, "7");
   assert.match(container.textContent, /Showing previously loaded data/);
   assert.match(container.textContent, /Mara Merchant/);
   failedCounts.clear();
   counts.merchants = 8;
   reads.length = 0;
   await click(button("Retry user counts"));
-  await until(() => card("Merchants")?.querySelector(".tabular-nums").textContent === "8");
+  await until(() => card("Merchants")?.querySelector(".text-3xl").textContent === "8");
   assert.deepEqual(reads, [{ role: "merchant", page: 1, page_size: 1 }]);
 });
 
@@ -368,7 +369,7 @@ test("Admin creation and both status mutations refresh mounted overview counts",
     counts.total += 1;
     reads.length = 0;
     await act(async () => action());
-    await until(() => card("Total Users")?.querySelector(".tabular-nums").textContent === String(counts.total));
+    await until(() => card("Total Users")?.querySelector(".text-3xl").textContent === String(counts.total));
     assert.equal(reads.filter((params) => params.page_size === 1).length, 4);
   }
   assert.deepEqual(posts.map((post) => post.url), [
@@ -428,7 +429,7 @@ test("Super Admins see seat usage and change the limit within the system maximum
   assert.match(dialog.textContent, /The system maximum is 5/);
   assert.match(
     dialog.textContent,
-    /2 seats are in use\. Invited, active, and suspended Admins each use a seat\. Super Admins don't use a seat\./,
+    /2 seats are in use, so the limit cannot go below 2\. Invited, active, and suspended Admins each use a seat\. Super Admins don't use a seat\./,
   );
   const select = dialog.querySelector("select");
   assert.deepEqual([...select.options].map((option) => option.value), ["2", "3", "4", "5"]);

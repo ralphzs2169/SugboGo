@@ -3,7 +3,7 @@ import { Store, UserCheck, UsersRound, UserX } from "lucide-react";
 
 import { formatCount } from "../../analytics/utils/presentation";
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import DashboardSkeleton from "../../dashboard/components/DashboardSkeleton";
 import useUserOverview from "../hooks/useUserOverview";
 
@@ -12,39 +12,39 @@ const METRICS = [
     key: "total",
     title: "Total Users",
     icon: UsersRound,
+    description: "All registered accounts",
   },
   {
     key: "active",
     title: "Active Users",
     icon: UserCheck,
+    description: "Active accounts across all roles",
   },
   {
     key: "merchants",
     title: "Merchants",
     icon: Store,
+    description: "Merchant accounts · all statuses",
   },
   {
     key: "suspended",
     title: "Suspended Users",
     icon: UserX,
+    description: "Currently suspended accounts",
   },
 ];
 
 function UserOverviewCard({ metric, query }) {
   if (query.isLoading && query.data === undefined) {
-    return <DashboardSkeleton label={metric.title} variant="activity" />;
+    return <DashboardSkeleton label={metric.title} variant="summary" />;
   }
 
   return (
-    <MetricCard
-      wrapTitle
+    <SummaryMetricCard
       title={metric.title}
       icon={metric.icon}
-      value={query.data === undefined ? undefined : (
-        <span className="text-4xl tabular-nums">
-          {formatCount(query.data)}
-        </span>
-      )}
+      value={query.data === undefined ? undefined : formatCount(query.data)}
+      caption={metric.description}
     />
   );
 }

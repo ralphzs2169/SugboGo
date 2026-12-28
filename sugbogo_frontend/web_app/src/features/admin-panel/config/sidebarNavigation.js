@@ -21,7 +21,7 @@ import { MdStorefront } from "react-icons/md";
  */
 const navigation = [
   {
-    section: "Review Work",
+    section: "Approvals & Moderation",
     items: [
       {
         type: "link",
@@ -62,12 +62,12 @@ const navigation = [
   },
 
   {
-    section: "Records",
+    section: "Management",
     items: [
       {
         type: "link",
         to: "/admin-panel/businesses",
-        label: "Businesses",
+        label: "Business Management",
         Icon: MdStorefront,
         roles: ["admin", "super_admin"],
         activePaths: [
@@ -78,7 +78,7 @@ const navigation = [
       {
         type: "link",
         to: "/admin-panel/users/all",
-        label: "Users",
+        label: "All Users",
         Icon: FiUsers,
         roles: ["admin", "super_admin"],
         activePaths: [
@@ -104,7 +104,7 @@ const navigation = [
   },
 
   {
-    section: "Setup",
+    section: "Configuration",
     items: [
       {
         type: "link",

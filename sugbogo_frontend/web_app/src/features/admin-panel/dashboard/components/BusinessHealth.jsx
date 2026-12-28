@@ -31,10 +31,10 @@ export default function BusinessHealth({ canViewScores, informationAction, score
   return (
     <section
       aria-label="Discovery Score Health"
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-stroke bg-background p-4 sm:p-5"
+      className="min-w-0 self-start rounded-xl border border-stroke bg-background p-4 sm:p-5"
     >
       {/* Definitions use the existing Analytics information control rather than permanent technical paragraphs. */}
-      <header className="flex items-center gap-1">
+      <header className="mb-3 flex items-center gap-1">
         <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
           <Activity aria-hidden="true" className="h-4 w-4 shrink-0" />
           Discovery Score Health
@@ -119,12 +119,16 @@ export default function BusinessHealth({ canViewScores, informationAction, score
                         .join(" · ")}
                     </p>
                   )}
+                  <p className="mt-3 text-xs leading-relaxed text-text-secondary">
+                    One business can be in more than one count. Failed means a
+                    score update recorded an error.
+                  </p>
                 </div>
               )
             }
           </DashboardQuerySection>
           {/* One authorized drilldown and the server's coverage-read timestamp remain visible during recovery. */}
-          <footer className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-stroke pt-2">
+          <footer className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-stroke pt-2">
             <p className="text-xs text-text-secondary">
               Data as of{" "}
               {hasSnapshot ? (

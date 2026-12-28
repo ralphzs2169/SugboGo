@@ -8,17 +8,17 @@ import TaxonomyOverview from "../taxonomy/components/TaxonomyOverview";
 
 /** Manage the shared taxonomy without coupling inventory cards to table state. */
 export default function BusinessTaxonomyPage() {
-  useDocumentTitle("Business Taxonomy | SugboGo Admin");
+  useDocumentTitle("Business Taxonomy Management | SugboGo Admin");
 
   return (
     <>
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin" },
-          { label: "Setup" },
+          { label: "Configuration" },
           { label: "Business Taxonomy" },
         ]}
-        title="Business Taxonomy"
+        title="Business Taxonomy Management"
       />
       <p className="mb-6 text-sm text-text-secondary">
         Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers.
