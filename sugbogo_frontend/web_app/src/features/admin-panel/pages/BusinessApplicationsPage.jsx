@@ -1,3 +1,4 @@
+import { ClipboardList, List } from "lucide-react";
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import PageHeader from "../components/PageHeader";
 import BusinessApplicationManagementTable from "../business-applications/components/BusinessApplicationManagementTable";
@@ -46,6 +47,34 @@ export default function BusinessApplicationsPage() {
       />
 
       <PageLoadScope>
+        {/* Application overview */}
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
+              <ClipboardList aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Merchant Application Overview
+            </h2>
+            <p className="-mt-2 mb-3 text-xs text-text-secondary">
+              Applications waiting for review and how close they are to the
+              deadline
+            </p>
+          </div>
+
+          {!isStatisticsLoading && (
+            <p className="mb-3 text-xs text-text-secondary">
+              {statisticsUnavailable ? "—" : statistics.total_applications} total
+              {" · "}
+              <span className="text-emerald-500">
+                {statisticsUnavailable ? "—" : statistics.approved} approved
+              </span>
+              {" · "}
+              <span className="text-rose-500">
+                {statisticsUnavailable ? "—" : statistics.rejected} rejected
+              </span>
+            </p>
+          )}
+        </div>
+
         {/* Application metrics */}
         <div className="[&:not(:empty)]:mb-3">
           <LoadGroupFeedback
@@ -61,7 +90,7 @@ export default function BusinessApplicationsPage() {
           />
         </div>
         {isStatisticsLoading ? (
-          <MetricCardsSkeleton count={4} />
+          <MetricCardsSkeleton count={4} short />
         ) : (
           <BusinessApplicationMetrics
             pendingReview={statistics.pending_review}
@@ -85,6 +114,10 @@ export default function BusinessApplicationsPage() {
           />
         )}
 
+        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
+          <List aria-hidden="true" className="h-4 w-4 shrink-0" />
+          All Merchant Applications
+        </h2>
         {/* Application management */}
         <BusinessApplicationManagementTable tableState={tableState} />
       </PageLoadScope>

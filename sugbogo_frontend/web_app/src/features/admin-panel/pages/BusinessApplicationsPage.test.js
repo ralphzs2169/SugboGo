@@ -208,13 +208,20 @@ test("four operational cards show backend values without historical indicators",
     [...container.querySelectorAll("h3")].map((heading) => heading.textContent),
     ["Pending Review", "Approaching SLA", "Overdue", "Oldest Pending"],
   );
-  assert.match(pendingCard().textContent, /Pending Review9$/);
+  assert.match(pendingCard().textContent, /Pending Review9Applications awaiting a decision$/);
   assert.match(metricCard("Approaching SLA").textContent, /Approaching SLA33–4 business days$/);
   assert.match(metricCard("Overdue").textContent, /Overdue25\+ business days$/);
-  assert.match(metricCard("Oldest Pending").textContent, /8 business days$/);
+  assert.match(metricCard("Oldest Pending").textContent, /8 business daysLongest unresolved application$/);
   assert.doesNotMatch(container.textContent, /Approval Rate|Resubmission Rate|SLA Compliance|last week|this week/);
   assert.equal(container.querySelector(".recharts-wrapper"), null);
   assert.equal(container.querySelector("h1").textContent, "Merchant Application Management");
+  assert.match(container.textContent, /how close they are to the deadline/);
+  assert.match(container.textContent, /9 total · 0 approved · 0 rejected/);
+  assert.equal(
+    new Set([...container.querySelectorAll(".text-3xl")].map((number) => number.className)).size,
+    1,
+  );
+  assert.equal(container.querySelectorAll(".text-3xl").length, 4);
   const deadline = container.querySelector("button[aria-expanded]");
   const details = document.getElementById(deadline.getAttribute("aria-controls"));
   assert.equal(deadline.getAttribute("aria-expanded"), "false");
