@@ -32,10 +32,13 @@ function MetricCard({
   unavailableLabel = "Unavailable",
   compact = false,
   dense = false,
+  short = false,
   headerAction,
 }) {
   const compactSpacing = dense ? "min-h-28 px-4 py-2.5" : "min-h-32 p-4";
   const compactBodySpacing = dense ? "items-start pt-2" : "items-start pt-3";
+  // Short cards start the number right below the header, so it lines up across a row.
+  const height = short ? "min-h-36" : "min-h-[165px]";
   const trendColor = trend ? getMetricVariant(trend.variant).text : null;
 
   const TrendIcon = trend ? (TREND_ICONS[trend.direction] ?? Minus) : null;
@@ -46,7 +49,7 @@ function MetricCard({
     ).length >= 2;
 
   return (
-    <div className={`relative flex flex-col rounded-xl border border-stroke bg-background ${compact ? compactSpacing : "min-h-[165px] overflow-hidden transition-shadow hover:shadow-md"}`}>
+    <div className={`relative flex flex-col rounded-xl border border-stroke bg-background ${compact ? compactSpacing : `${height} overflow-hidden transition-shadow hover:shadow-md`}`}>
       {/* Metric header */}
       <div className={compact ? "flex items-start justify-between gap-2" : "flex items-center justify-between border-b border-stroke bg-metric-header px-4 py-3"}>
         <div className="flex min-w-0 items-center gap-1">
@@ -64,7 +67,7 @@ function MetricCard({
       </div>
 
       {/* KPI body */}
-      <div className={`flex flex-1 justify-between gap-3 ${compact ? compactBodySpacing : "items-end p-5"}`}>
+      <div className={`flex flex-1 justify-between gap-3 ${compact ? compactBodySpacing : `${short ? "items-start" : "items-end"} p-5`}`}>
         <div className="min-w-0">
           <div className="break-words text-3xl font-bold tracking-tight text-text-primary">
             {value ?? unavailableLabel}
