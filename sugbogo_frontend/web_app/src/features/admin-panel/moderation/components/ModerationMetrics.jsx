@@ -82,15 +82,16 @@ export default function ModerationMetrics({
       actionLabel: "Show aging cases",
       warning: data?.aging_cases > 0,
     },
-    {
+  ];
+  // Suspicious signals are advisory and have no resolution to count.
+  if (!advisory) {
+    metrics.push({
       title: "Resolved Today",
       icon: CheckCircle2,
-      value: data && advisory ? "Not tracked" : data?.resolved_today,
-      description: advisory
-        ? "Advisory signals have no resolution action"
-        : "Decisions since midnight · Philippine time",
-    },
-  ];
+      value: data?.resolved_today,
+      description: "Decisions since midnight · Philippine time",
+    });
+  }
 
   return (
     <section
@@ -103,7 +104,7 @@ export default function ModerationMetrics({
         Moderation Overview
       </h2>
       <p className="mb-3 text-xs text-text-secondary">
-        {tabLabel} workload and decisions today · PHT
+        {tabLabel} workload{advisory ? "" : " and decisions today"} · PHT
       </p>
       {query.error && (
         <DataErrorState
@@ -116,7 +117,7 @@ export default function ModerationMetrics({
           retrying={query.isFetching}
         />
       )}
-      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={`grid min-w-0 grid-cols-1 gap-4 ${advisory ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
         {metrics.map((metric) => {
           let value = metric.value;
           if (loading) {
