@@ -29,13 +29,9 @@ export default function UserDistribution({ distribution }) {
         label="Registered accounts by role"
         unit="accounts"
         denominator="registered accounts"
-        centerLabel="Registered accounts"
+        centerLabel="Accounts"
         emptyMessage="No registered accounts."
       />
-      <p className="mt-4 text-xs leading-relaxed text-text-secondary">
-        All account statuses included. Each account is counted once by its
-        current role.
-      </p>
     </div>
   );
 }

@@ -143,9 +143,6 @@ export default function ApplicationReviewAging({
           </div>
         ))}
       </dl>
-      <p className="mt-4 border-t border-stroke pt-3 text-xs leading-relaxed text-text-secondary">
-        Submission day and weekends excluded.
-      </p>
     </div>
   );
 }
