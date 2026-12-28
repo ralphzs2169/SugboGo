@@ -97,7 +97,8 @@ export default function ApplicationReviewSlaInfo({
               <span className="font-semibold text-text-primary">
                 {slaBusinessDays} business days
               </span>{" "}
-              of submission.
+              of submission. Business days are weekdays after the submission
+              day. Weekends are not counted, but holidays are.
             </p>
 
             {/* Status thresholds */}
