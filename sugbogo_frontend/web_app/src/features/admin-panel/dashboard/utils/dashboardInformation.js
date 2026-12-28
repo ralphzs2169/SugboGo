@@ -21,7 +21,7 @@ export const dashboardInformation = {
     {
       icon: Users,
       heading: "Current account status",
-      text: "Active Explorers and Merchants counts Explorer and Merchant accounts with active stored account status. It does not measure recent engagement and excludes administrative roles.",
+      text: "Active Accounts counts Explorer and Merchant accounts with active stored account status. It does not measure recent engagement and excludes administrative roles.",
     },
     {
       icon: Store,

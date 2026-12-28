@@ -414,7 +414,7 @@ for (const [resource, , failingUrl, label] of resources) {
     assert.equal(loadedContent(resource), false);
     if (resource === "platformOverview") {
       const accounts = container.querySelector(
-        'section[aria-label="Active Explorers and Merchants"]',
+        'section[aria-label="Active Accounts"]',
       );
       assert.equal(accounts, null);
       const overview = container.querySelector('section[aria-label="Platform Overview"]');
@@ -465,7 +465,7 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
     'section[aria-label="Platform Overview"]',
   );
   for (const [label, count, scope] of [
-    ["Active Explorers and Merchants", "12,345", "Current count"],
+    ["Active Accounts", "12,345", "Current count"],
     ["Active Businesses", "137", "Current count"],
     ["Reviews Published", "0", "Last 7 days"],
     ["Vouches Created", "47", "Last 7 days"],
@@ -487,7 +487,7 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
   assert.deepEqual(
     [...overview.querySelectorAll("h3")].map((heading) => heading.textContent),
     [
-      "Active Explorers and Merchants",
+      "Active Accounts",
       "Active Businesses",
       "Reviews Published",
       "Vouches Created",
@@ -498,11 +498,11 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
     null,
   );
   const help = overview.querySelector(
-    'button[aria-label="About Active Explorers and Merchants"]',
+    'button[aria-label="About Active Accounts"]',
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
-    /active status.*Explorer or Merchant/,
+    /active status.*Explorer or Merchant role\. Admins are not counted\./,
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
@@ -715,7 +715,7 @@ for (const [name, activeCount, explorer, merchant, expected] of [
     await render(React.createElement(Page));
     await until(() => loadedSectionCount() === 4);
     const card = container.querySelector(
-      'section[aria-label="Active Explorers and Merchants"]',
+      'section[aria-label="Active Accounts"]',
     );
     const figure = card.querySelector(
       'figure[aria-label="Explorer and Merchant account statuses"]',
@@ -933,7 +933,7 @@ test("real query values populate attention, activity, inventory, decisions and b
     'section[aria-label="Platform Overview"]',
   );
   for (const [label, value] of [
-    ["Active Explorers and Merchants", "83"],
+    ["Active Accounts", "83"],
     ["Active Businesses", "137"],
     ["Reviews Published", "43"],
     ["Vouches Created", "47"],
@@ -1377,7 +1377,7 @@ test("malformed daily data has targeted Retry while valid KPI counts remain visi
       trend()?.querySelector('[role="alert"]') && loadedSectionCount() === 4,
   );
   assert.match(
-    container.querySelector('section[aria-label="Active Explorers and Merchants"]')
+    container.querySelector('section[aria-label="Active Accounts"]')
       .textContent,
     /83/,
   );
@@ -2128,7 +2128,7 @@ test("empty queues and zero inventories remain valid without fabricated chart se
   assert.match(container.textContent, /No current priority items./);
   assert.match(container.textContent, /No registered accounts./);
   assert.equal(
-    container.querySelector('section[aria-label="Active Explorers and Merchants"] .text-3xl')
+    container.querySelector('section[aria-label="Active Accounts"] .text-3xl')
       .textContent,
     "0",
   );
@@ -2175,7 +2175,7 @@ test("missing metric fields display unavailable instead of zero", async () => {
   );
   assert.match(activity.textContent, /Daily activity is unavailable/);
   assert.match(
-    container.querySelector('section[aria-label="Active Explorers and Merchants"]')
+    container.querySelector('section[aria-label="Active Accounts"]')
       .textContent,
     /Unavailable/,
   );

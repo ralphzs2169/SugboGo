@@ -51,13 +51,13 @@ export default function PlatformOverviewKpis({
   const hasLoadedMetrics = [overview, summary].some((query) => query.data != null);
   const metrics = [
     {
-      label: "Active Explorers and Merchants",
+      label: "Active Accounts",
       key: "active_accounts",
       query: overview,
       icon: Users,
       scope: "Current count",
       value: (data) => data.active_accounts,
-      help: "Accounts with active status assigned the Explorer or Merchant role. This is not a measure of recent engagement.",
+      help: "Accounts with active status assigned the Explorer or Merchant role. Admins are not counted. This is not a measure of recent engagement.",
     },
     {
       label: "Active Businesses",
