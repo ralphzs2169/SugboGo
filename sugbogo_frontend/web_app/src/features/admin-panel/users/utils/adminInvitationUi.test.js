@@ -9,6 +9,7 @@ import {
   getAdminLimitOptions,
   getAdminSeatsFullMessage,
   getCreateAdminFeedback,
+  getReactivationFeedback,
   validateCreateAdmin,
 } from "./adminInvitationUi.js";
 import { invalidateAdminUserLists } from "../hooks/adminInvitationQueryEffects.js";
@@ -17,6 +18,21 @@ test("only a Super Admin can see Create Admin controls", () => {
   assert.equal(canCreateAdmin({ role: "super_admin" }), true);
   assert.equal(canCreateAdmin({ role: "admin" }), false);
   assert.equal(canCreateAdmin({ role: "explorer" }), false);
+});
+
+test("reactivation feedback mentions an invitation only for a restored Admin", () => {
+  assert.equal(
+    getReactivationFeedback({ data: { status: "active" } }).message,
+    "User reactivated successfully.",
+  );
+  assert.match(
+    getReactivationFeedback({ data: { invitation_email_sent: true } }).message,
+    /new invitation email was sent/,
+  );
+  assert.equal(
+    getReactivationFeedback({ data: { invitation_email_sent: false } }).kind,
+    "warning",
+  );
 });
 
 test("limit choices run from the seats in use to the maximum", () => {

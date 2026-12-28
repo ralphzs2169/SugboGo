@@ -25,6 +25,9 @@ export const ACTIVITY_MODULES = [
 const ADMIN_ACTIONS = [
   "admin_created",
   "admin_limit_changed",
+  "admin_access_removed",
+  "admin_invitation_cancelled",
+  "admin_restored",
   "user_suspended",
   "user_reactivated",
   "business_suspended",

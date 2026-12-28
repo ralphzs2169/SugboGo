@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Send, ShieldAlert, UserCheck, UserX } from "lucide-react";
+import { MailX, Send, ShieldAlert, UserCheck, UserMinus, UserX } from "lucide-react";
 import toast from "react-hot-toast";
 
 import Button from "@/shared/components/Button";
@@ -9,8 +9,16 @@ import { useAuthStore } from "@/features/auth/storage/auth.store";
 import { canManageUserStatus } from "../../constants/userManagement";
 import useUserStatusMutations from "../../hooks/useUserStatusMutations";
 import useResendAdminInvitation from "../../hooks/useResendAdminInvitation";
-import { canResendAdminInvitation } from "../../utils/adminInvitationUi";
+import {
+  canCancelAdminInvitation,
+  canRemoveAdminAccess,
+  canResendAdminInvitation,
+  getReactivationFeedback,
+  isDisabledAdmin,
+} from "../../utils/adminInvitationUi";
+import CancelInvitationModal from "../CancelInvitationModal";
 import ReactivateUserModal from "../ReactivateUserModal";
+import RemoveAdminAccessModal from "../RemoveAdminAccessModal";
 import SuspendUserModal from "../SuspendUserModal";
 import VerifyUserEmailModal from "../VerifyUserEmailModal";
 import UserDetailHeading from "./UserDetailHeading";
@@ -41,6 +49,12 @@ export default function UserAccountActions({ user }) {
     isReactivating,
     suspendError,
     reactivateError,
+    removeAccess,
+    cancelInvitation,
+    isRemovingAccess,
+    isCancellingInvitation,
+    removeAccessError,
+    cancelInvitationError,
     verifyEmail,
     isVerifyingEmail,
     verifyEmailError,
@@ -59,6 +73,14 @@ export default function UserAccountActions({ user }) {
     toastId: `admin-user-${user.id}-reactivate-error`,
     fallbackMessage: "Unable to reactivate the user. Please try again.",
   });
+  useApiErrorNotification(removeAccessError, {
+    toastId: `admin-user-${user.id}-remove-access-error`,
+    fallbackMessage: "Unable to remove Admin access. Please try again.",
+  });
+  useApiErrorNotification(cancelInvitationError, {
+    toastId: `admin-user-${user.id}-cancel-invitation-error`,
+    fallbackMessage: "Unable to cancel the invitation. Please try again.",
+  });
   useApiErrorNotification(resendError, {
     toastId: `admin-user-${user.id}-invitation-error`,
     fallbackMessage: "Unable to resend the Admin invitation. Please try again.",
@@ -69,6 +91,9 @@ export default function UserAccountActions({ user }) {
   });
 
   const canManage = canManageUserStatus(currentUser, user);
+  const canRemoveAccess = canRemoveAdminAccess(currentUser, user);
+  const canCancelInvitation = canCancelAdminInvitation(currentUser, user);
+  const restoresAdmin = isDisabledAdmin(user);
   const canVerifyEmail =
     currentUser?.role === "super_admin" &&
     user.status === "active" &&
@@ -77,7 +102,13 @@ export default function UserAccountActions({ user }) {
     Boolean(user.verification_snapshot);
 
   function closeAction(force = false) {
-    if (force || (!isSuspending && !isReactivating)) {
+    if (
+      force ||
+      (!isSuspending &&
+        !isReactivating &&
+        !isRemovingAccess &&
+        !isCancellingInvitation)
+    ) {
       setActiveAction(null);
     }
   }
@@ -89,8 +120,25 @@ export default function UserAccountActions({ user }) {
   }
 
   async function handleReactivate() {
-    await reactivate({ userId: user.id });
-    toast.success("User reactivated successfully.");
+    const result = await reactivate({ userId: user.id });
+    const feedback = getReactivationFeedback(result);
+    if (feedback.kind === "success") {
+      toast.success(feedback.message);
+    } else {
+      toast(feedback.message, { duration: 6000 });
+    }
+    closeAction(true);
+  }
+
+  async function handleRemoveAccess(removal) {
+    await removeAccess({ userId: user.id, removal });
+    toast.success("Admin access removed.");
+    closeAction(true);
+  }
+
+  async function handleCancelInvitation() {
+    await cancelInvitation({ userId: user.id });
+    toast.success("Admin invitation cancelled.");
     closeAction(true);
   }
 
@@ -159,7 +207,9 @@ export default function UserAccountActions({ user }) {
                 Suspend account
               </h3>
               <p className="mt-1 text-xs leading-5 text-text-secondary">
-                Restrict this user's access.
+                {user.role === "admin"
+                  ? "Pause access for a temporary case."
+                  : "Restrict this user's access."}
               </p>
             </div>
             <Button
@@ -179,7 +229,9 @@ export default function UserAccountActions({ user }) {
                 Restore account access
               </h3>
               <p className="mt-1 text-xs leading-5 text-text-secondary">
-                Allow this user to sign in again.
+                {restoresAdmin
+                  ? "Send a new invitation to set up access again."
+                  : "Allow this user to sign in again."}
               </p>
             </div>
             <Button
@@ -188,10 +240,10 @@ export default function UserAccountActions({ user }) {
               icon={UserCheck}
               onClick={() => setActiveAction("reactivate")}
             >
-              Reactivate User
+              {restoresAdmin ? "Restore Admin" : "Reactivate User"}
             </Button>
           </div>
-        ) : (
+        ) : canCancelInvitation ? null : (
           <div className="flex gap-3">
             <ShieldAlert
               className="mt-0.5 h-5 w-5 shrink-0 text-text-secondary"
@@ -208,6 +260,49 @@ export default function UserAccountActions({ user }) {
           </div>
         )}
       </div>
+
+      {canCancelInvitation && (
+        <div className={`${ACCOUNT_ACTION_ROW} mt-4 border-t border-stroke pt-4`}>
+          <div className={ACCOUNT_ACTION_COPY}>
+            <h3 className="text-sm font-semibold text-text-primary">
+              Cancel invitation
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-text-secondary">
+              Stop the setup link and free the seat.
+            </p>
+          </div>
+          <Button
+            variant="danger-outline"
+            size="sm"
+            icon={MailX}
+            className="ml-auto shrink-0"
+            onClick={() => setActiveAction("cancel-invitation")}
+          >
+            Cancel Invitation
+          </Button>
+        </div>
+      )}
+      {canRemoveAccess && (
+        <div className={`${ACCOUNT_ACTION_ROW} mt-4 border-t border-stroke pt-4`}>
+          <div className={ACCOUNT_ACTION_COPY}>
+            <h3 className="text-sm font-semibold text-text-primary">
+              Remove Admin access
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-text-secondary">
+              Use when this Admin leaves the team.
+            </p>
+          </div>
+          <Button
+            variant="danger-outline"
+            size="sm"
+            icon={UserMinus}
+            className="ml-auto shrink-0"
+            onClick={() => setActiveAction("remove-access")}
+          >
+            Remove Admin Access
+          </Button>
+        </div>
+      )}
       </section>
 
       <SuspendUserModal
@@ -224,6 +319,22 @@ export default function UserAccountActions({ user }) {
         onConfirm={handleReactivate}
         loading={isReactivating}
       />
+      {activeAction === "remove-access" && (
+        <RemoveAdminAccessModal
+          user={user}
+          onClose={closeAction}
+          onConfirm={handleRemoveAccess}
+          loading={isRemovingAccess}
+        />
+      )}
+      {activeAction === "cancel-invitation" && (
+        <CancelInvitationModal
+          user={user}
+          onClose={closeAction}
+          onConfirm={handleCancelInvitation}
+          loading={isCancellingInvitation}
+        />
+      )}
       {verificationTarget && currentUser?.role === "super_admin" && (
         <VerifyUserEmailModal
           user={verificationTarget}

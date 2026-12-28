@@ -34,6 +34,7 @@ let postFailure;
 let counts;
 let pendingReads;
 let targetStatus;
+let targetRole;
 let adminLimit;
 let adminLimitFailure;
 let patches;
@@ -93,6 +94,7 @@ beforeEach(async () => {
   postFailure = false;
   pendingReads = null;
   targetStatus = "disabled";
+  targetRole = "merchant";
   adminLimit = { used: 2, limit: 3, minimum: 2, maximum: 5 };
   adminLimitFailure = false;
   patches = [];
@@ -138,7 +140,7 @@ beforeEach(async () => {
         id: 2,
         name: "Mara Merchant",
         email: "mara@example.com",
-        role: "merchant",
+        role: targetRole,
         status: targetStatus,
         joined_at: "2026-11-04T16:30:00Z",
         invitation_resend_eligible: false,
@@ -463,4 +465,75 @@ test("Admins do not see seat controls and a failed seat request can be retried",
   adminLimitFailure = false;
   await click(button("Retry Admin seats"));
   await until(() => container.textContent.includes("Admin seats: 2 of 3 used"));
+});
+
+async function change(element, value) {
+  const prototype = element.tagName === "SELECT"
+    ? dom.window.HTMLSelectElement.prototype
+    : dom.window.HTMLTextAreaElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
+    element.dispatchEvent(new dom.window.Event(
+      element.tagName === "SELECT" ? "change" : "input",
+      { bubbles: true },
+    ));
+  });
+}
+
+async function openTargetAction(label) {
+  await renderPage();
+  await until(() => container.textContent.includes("Mara Merchant"));
+  await click(button("Actions for Mara Merchant"));
+  await click(button(label));
+  return container.querySelector('[role="dialog"]');
+}
+
+test("removing an Admin explains the effects and requires a note for Other", async () => {
+  targetRole = "admin";
+  targetStatus = "active";
+  const dialog = await openTargetAction("Remove Admin Access");
+  assert.match(dialog.textContent, /signed out and their password stops working/);
+  assert.match(dialog.textContent, /account and past actions stay on record/);
+  const submit = button("Remove Admin Access", dialog);
+  assert.equal(submit.disabled, true);
+  await change(dialog.querySelector("select"), "other");
+  assert.equal(submit.disabled, true);
+  await change(dialog.querySelector("textarea"), " Moved teams. ");
+  assert.equal(submit.disabled, false);
+  adminLimit = { ...adminLimit, used: 1 };
+  await act(async () => dialog.querySelector("form").dispatchEvent(
+    new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+  ));
+  await until(() => !container.querySelector('[role="dialog"]'));
+  assert.deepEqual(posts, [{
+    url: "/admin/users/2/remove-admin-access/",
+    payload: { reason: "other", note: "Moved teams." },
+  }]);
+  await until(() => container.textContent.includes("Admin seats: 1 of 3 used"));
+});
+
+test("cancelling an invitation asks for confirmation", async () => {
+  targetRole = "admin";
+  targetStatus = "pending";
+  const dialog = await openTargetAction("Cancel Invitation");
+  assert.match(dialog.textContent, /invitation email will stop working/);
+  assert.equal(posts.length, 0);
+  await click(button("Cancel Invitation", dialog));
+  await until(() => !container.querySelector('[role="dialog"]'));
+  assert.equal(posts[0].url, "/admin/users/2/cancel-invitation/");
+});
+
+test("restoring an Admin says that a new invitation will be sent", async () => {
+  targetRole = "admin";
+  const dialog = await openTargetAction("Restore Admin");
+  assert.match(dialog.textContent, /A new invitation will be sent/);
+  assert.match(dialog.textContent, /uses one Admin seat/);
+});
+
+test("suspending an Admin is described as temporary", async () => {
+  targetRole = "admin";
+  targetStatus = "active";
+  const dialog = await openTargetAction("Suspend User");
+  assert.match(dialog.textContent, /Suspension is for temporary cases/);
+  assert.match(dialog.textContent, /use Remove Admin Access instead/);
 });

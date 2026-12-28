@@ -1,4 +1,4 @@
-import { Flag, Gavel, History, MailCheck, MessageSquareText, Store, UserCheck, UserPlus, UserX } from "lucide-react";
+import { Flag, Gavel, History, MailCheck, MailX, MessageSquareText, Store, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 
@@ -43,6 +43,21 @@ const ACTION_CONFIG = {
   user_reactivated: {
     icon: UserCheck,
     label: "Account reactivated",
+    iconClassName: "text-success",
+  },
+  admin_access_removed: {
+    icon: UserMinus,
+    label: "Admin access removed",
+    iconClassName: "text-danger",
+  },
+  admin_invitation_cancelled: {
+    icon: MailX,
+    label: "Admin invitation cancelled",
+    iconClassName: "text-danger",
+  },
+  admin_restored: {
+    icon: UserCheck,
+    label: "Admin restored with a new invitation",
     iconClassName: "text-success",
   },
   user_email_manually_verified: {
