@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
 
-import Button from "@/shared/components/Button";
 import DataErrorState from "@/shared/components/errors/DataErrorState";
 
 import { getAdminSeatsFullMessage } from "../utils/adminInvitationUi";
@@ -32,30 +30,20 @@ export default function AdminSeats({ seats }) {
   return (
     <section
       aria-label="Admin seats"
-      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stroke bg-background p-4"
+      className="mb-3 text-sm text-text-secondary sm:text-right"
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <ShieldCheck
-          aria-hidden="true"
-          className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-          strokeWidth={1.75}
-        />
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-text-primary">
-            Admin seats: {adminLimit.used} of {adminLimit.limit} used
-          </p>
-          <p className="mt-1 text-xs leading-5 text-text-secondary">
-            {fullMessage ?? "Invited, active, and suspended Admins each use a seat."}
-          </p>
-        </div>
-      </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => setIsChangeOpen(true)}
-      >
-        Change limit
-      </Button>
+      <p>
+        Admin seats: {adminLimit.used} of {adminLimit.limit}
+        <span aria-hidden="true"> · </span>
+        <button
+          type="button"
+          onClick={() => setIsChangeOpen(true)}
+          className="cursor-pointer rounded font-medium text-text-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-info"
+        >
+          Change limit
+        </button>
+      </p>
+      {fullMessage && <p className="mt-1 text-xs leading-5">{fullMessage}</p>}
 
       {isChangeOpen && (
         <ChangeAdminLimitModal

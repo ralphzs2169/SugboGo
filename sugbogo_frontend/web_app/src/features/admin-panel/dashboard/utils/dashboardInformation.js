@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Store,
   ThumbsUp,
-  Timer,
   Users,
 } from "lucide-react";
 
@@ -78,18 +77,6 @@ export const dashboardInformation = {
       text: "Counts reflect retained, recorded events, not distinct users. Legend totals are the API's seven-day totals. Select a series to isolate it on the shared count axis; select it again or choose Show all series to restore the chart. The chart does not show a previous-period series.",
     },
   ],
-  "User Distribution": [
-    {
-      icon: Users,
-      heading: "Registered accounts by current role",
-      text: "Each account is counted once under its current assigned role. Merchants are not also counted as Explorers. Unknown role values remain visible when present.",
-    },
-    {
-      icon: Database,
-      heading: "All account statuses",
-      text: "Includes all registered account statuses, including non-active accounts. This is account composition, not active engagement or a seven-day activity measure.",
-    },
-  ],
   "Priority Worklist": [
     {
       icon: ListChecks,
@@ -105,18 +92,6 @@ export const dashboardInformation = {
       icon: Clock,
       heading: "Separate workflows and timestamps",
       text: "A review may appear separately in moderation and reported-review workflows. Report counts are pending reports for that case. Row timestamps retain each workflow's recorded meaning and are displayed in PHT.",
-    },
-  ],
-  "Application Review Aging": [
-    {
-      icon: Timer,
-      heading: "Elapsed weekdays",
-      text: "On time: 0–2 weekdays. Approaching deadline: 3–4 weekdays. Overdue: 5 or more weekdays. The backend excludes the submission day and weekends; no holiday adjustment is applied.",
-    },
-    {
-      icon: ClipboardList,
-      heading: "Submitted applications only",
-      text: "The distribution includes submitted applications awaiting review. Unknown ages stay separate and remain included in the total; missing or future timestamps are not assigned fabricated ages.",
     },
   ],
   "Recent Administrative Decisions": [

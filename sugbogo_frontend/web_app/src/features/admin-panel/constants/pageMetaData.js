@@ -1,6 +1,6 @@
 export const PAGE_METADATA = {
   "/admin-panel/business-taxonomy": {
-    title: "Business Taxonomy Management",
+    title: "Business Taxonomy",
     subtitle:
       "Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers.",
   },
@@ -15,13 +15,13 @@ export const PAGE_METADATA = {
   },
 
   "/admin-panel/users": {
-    title: "User Management",
+    title: "Users",
     subtitle: "Oversee and manage your platform community.",
   },
 
 
   "/admin-panel/transit-network": {
-    title: "Transit Network Management",
+    title: "Transit Network",
     subtitle:
       "Manage jeepney routes, transit points, and directed transfer connections.",
   },

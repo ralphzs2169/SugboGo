@@ -165,7 +165,7 @@ export default function UpdateRequestReviewPage() {
       href: "/admin-panel/dashboard",
     },
     {
-      label: "Management",
+      label: "Review Work",
     },
     {
       label: "Update Requests",

@@ -15,21 +15,20 @@ export default function BusinessApplicationMetrics({
       title: "Pending Review",
       icon: ClipboardList,
       value: pendingReview ?? "—",
-      subtitle: "Applications awaiting a decision",
       queueStatus: "",
     },
     {
       title: "Approaching SLA",
       icon: Clock,
       value: <span className="text-warning">{approachingSla ?? "—"}</span>,
-      subtitle: "3–4 business days (weekdays only)",
+      subtitle: "3–4 business days",
       queueStatus: "approaching",
     },
     {
       title: "Overdue",
       icon: TriangleAlert,
       value: <span className="text-danger">{overdue ?? "—"}</span>,
-      subtitle: "5+ business days (weekdays only)",
+      subtitle: "5+ business days",
       queueStatus: "overdue",
     },
     {
@@ -41,7 +40,6 @@ export default function BusinessApplicationMetrics({
           <span className="text-sm font-medium tracking-normal"> business days</span>
         </>
       ),
-      subtitle: "Longest unresolved application",
     },
   ];
 

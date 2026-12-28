@@ -77,7 +77,7 @@ export default function PlatformActivity({ query, onAbout, onData }) {
         detectOffline
         title="Platform Activity Trend"
         titleIcon={ChartNoAxesCombined}
-        description="Last 7 calendar dates · PHT · recorded events"
+        description="Last 7 days"
         onAbout={onAbout}
         {...sectionQueryState(query)}
         errorMessage="Unable to load platform activity. Please try again."

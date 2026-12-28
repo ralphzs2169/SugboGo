@@ -525,10 +525,6 @@ test("top sections queue semantics, links and focus targets stay accurate", asyn
   const queues = container.querySelector(
     'section[aria-label="Administrative Queues"]',
   );
-  assert.match(
-    queues.textContent,
-    /Open review workflows and pending cases. Categories may overlap./,
-  );
   const cards = [...queues.querySelectorAll("article")];
   const destinations = [
     "/admin-panel/businesses/applications?status=submitted",
@@ -561,6 +557,16 @@ test("top sections queue semantics, links and focus targets stay accurate", asyn
     overdue.getAttribute("href"),
     `${destinations[0]}&queue_status=overdue`,
   );
+  assert.equal(
+    cards[0]
+      .querySelector('a[aria-label="4 applications approaching deadline"]')
+      .getAttribute("href"),
+    `${destinations[0]}&queue_status=approaching`,
+  );
+  assert.match(
+    cards[0].textContent,
+    /5 overdue · 4 approaching · 2 age unavailable/,
+  );
   for (const type of ["business_name", "classification", "location"]) {
     assert.ok(
       cards[1].querySelector(
@@ -570,10 +576,7 @@ test("top sections queue semantics, links and focus targets stay accurate", asyn
   }
   assert.match(cards[2].textContent, /Includes automated processing/);
   assert.match(cards[2].textContent, /Under review/);
-  assert.match(
-    cards[3].textContent,
-    /Pending casesDistinct reviews with pending reports/,
-  );
+  assert.match(cards[3].textContent, /Pending cases$/);
   assert.match(cards[4].textContent, /Pending disputesAwaiting resolution/);
   assert.doesNotMatch(cards[3].textContent, /Counted by distinct case/);
   assert.equal(cards[4].querySelector('[class*="bg-success"]'), null);
@@ -659,7 +662,7 @@ for (const [name, breakdown, expected] of [
   });
 }
 
-test("compact queues show approaching counts neutrally only when no application is overdue", async () => {
+test("compact queues show approaching counts neutrally when no application is overdue", async () => {
   transport = async (url) => {
     const data = dashboardFixture(url);
     if (data.applications)
@@ -846,19 +849,18 @@ test("top sections freshness identifies independent source updates, not decision
   const freshness = container.querySelector(
     'time[datetime="2026-11-01T05:00:00Z"]',
   ).parentElement;
-  assert.match(freshness.textContent, /Latest source update/);
+  assert.match(freshness.textContent, /Updated/);
   assert.match(freshness.textContent, /PHT/);
-  assert.match(freshness.textContent, /Sections refresh independently./);
   assert.equal(
     presentation.latestDashboardTimestamp(undefined, "invalid", null),
     undefined,
   );
 });
 
-for (const [resource, label] of [
-  ["summary", "Administrative Queues"],
-  ["platformOverview", "User Distribution"],
-  ["priorityWorklist", "Priority Worklist"],
+for (const [resource, label, feedback] of [
+  ["summary", "Administrative Queues", "Refreshing administrative queues"],
+  ["platformOverview", "Platform Activity Trend", "Refreshing"],
+  ["priorityWorklist", "Priority Worklist", "Refreshing priority worklist"],
 ]) {
   test(`${resource} background refresh and failure preserve loaded section content`, async () => {
     await render(React.createElement(Page));
@@ -876,7 +878,9 @@ for (const [resource, label] of [
       });
     });
     await until(() =>
-      container.textContent.includes(`Refreshing ${label.toLowerCase()}`),
+      container
+        .querySelector(`section[aria-label="${label}"]`)
+        .textContent.includes(feedback),
     );
     assert.equal(loadedContent(resource), true);
     await act(async () => {
@@ -951,41 +955,6 @@ test("real query values populate attention, activity, inventory, decisions and b
       'button[aria-label="About Platform Activity Trend"]',
     ),
   );
-  const agingSection = container.querySelector(
-    'section[aria-label="Application Review Aging"]',
-  );
-  assert.deepEqual(
-    [...agingSection.querySelectorAll("[data-aging-category]")].map((row) => ({
-      key: row.dataset.agingCategory,
-      count: Number(row.querySelector("dd").textContent),
-    })),
-    [
-      { key: "on_time", count: 6 },
-      { key: "approaching", count: 4 },
-      { key: "overdue", count: 5 },
-      { key: "unknown_age", count: 2 },
-    ],
-  );
-  assert.match(
-    container.querySelector('section[aria-label="Application Review Aging"]')
-      .textContent,
-    /Unknown ageAging unavailable2/,
-  );
-  const roles = JSON.parse(
-    container.querySelector(
-      'section[aria-label="User Distribution"] [data-chart-kind="pie"]',
-    ).dataset.chart,
-  );
-  assert.deepEqual(
-    roles.map(({ count }) => count),
-    [53, 59, 2, 1, 3],
-  );
-  const distribution = container.querySelector(
-    'section[aria-label="User Distribution"]',
-  );
-  assert.match(distribution.textContent, /Registered accounts118/);
-  assert.match(distribution.textContent, /Unknown role3/);
-  assert.match(distribution.textContent, /All account statuses included/);
   assert.ok(
     container.querySelector('a[href="/admin-panel/business/application/12"]'),
   );
@@ -1111,47 +1080,6 @@ test("chart enhancements activity tooltip exposes the full Manila date and exact
   assert.match(tooltip.textContent, /Vouches created12,345/);
 });
 
-test("chart enhancements role legends use the shared native tooltip without custom sector outlines", async () => {
-  await render(React.createElement(Page));
-  await until(() => loadedSectionCount() === 4);
-  const section = container.querySelector(
-    'section[aria-label="User Distribution"]',
-  );
-  const button = section.querySelector('button[aria-label^="Explorers:"]');
-  assert.match(
-    button.getAttribute("aria-label"),
-    /53 accounts, 44.9% of registered accounts/,
-  );
-  assert.ok(
-    section.querySelector(
-      'button[aria-label^="Unknown role: 3 accounts, 2.5%"]',
-    ),
-  );
-  await act(async () => button.focus());
-  assert.equal(document.activeElement, button);
-  const sector = section.querySelector('path[aria-label^="Explorers:"]');
-  assert.equal(sector.getAttribute("stroke"), "none");
-  assert.equal(sector.getAttribute("opacity"), null);
-  const tooltip = globalThis.__dashboardTooltips.findLast(
-    (item) => item.active === true,
-  );
-  assert.equal(tooltip.defaultIndex, 0);
-  assert.equal(tooltip.contentStyle.fontSize, "11px");
-  assert.equal(tooltip.contentStyle.borderRadius, "8px");
-  assert.deepEqual(tooltip.formatter(53, "Explorers"), [
-    "53 accounts · 44.9% of registered accounts",
-    "Explorers",
-  ]);
-  await act(async () => {
-    button.blur();
-    sector.focus();
-  });
-  assert.equal(document.activeElement, sector);
-  assert.equal(sector.getAttribute("tabindex"), "0");
-  assert.equal(sector.getAttribute("data-tooltip-id"), null);
-  assert.match(sector.getAttribute("class"), /focus-visible/);
-});
-
 for (const [name, status] of [
   ["mixed", { active: 15, suspended: 5, unknown_status: 0, total: 20 }],
   ["all active", { active: 20, suspended: 0, unknown_status: 0, total: 20 }],
@@ -1250,10 +1178,10 @@ test("chart enhancements animate first data only and stop on interaction and ref
   await act(async () => animations.forEach((item) => item.onAnimationEnd()));
   globalThis.__dashboardAnimations = [];
   await act(async () => {
-    const button = container.querySelector(
-      'section[aria-label="User Distribution"] button',
+    const sector = container.querySelector(
+      'section[aria-label="Active Accounts"] path[tabindex="0"]',
     );
-    button.focus();
+    sector.focus();
     client.setQueryData(keys.summary, (data) => ({
       ...data,
       business_status: { ...data.business_status, active: 138, total: 151 },
@@ -1330,7 +1258,7 @@ test("trend title information and View data use the shared Analytics methodology
   assert.match(dialog.textContent, /Today is partial/);
 });
 
-test("Dashboard follows the agreed eight-section hierarchy and removes the mixed-worklist CTA", async () => {
+test("Dashboard follows the agreed six-section hierarchy and removes the mixed-worklist CTA", async () => {
   await render(React.createElement(Page));
   await until(() => loadedSectionCount() === 4);
   assert.deepEqual(
@@ -1339,11 +1267,9 @@ test("Dashboard follows the agreed eight-section hierarchy and removes the mixed
       "Platform Overview",
       "Administrative Queues",
       "Platform Activity Trend",
-      "User Distribution",
-      "Priority Worklist",
-      "Application Review Aging",
-      "Recent Administrative Decisions",
       "Discovery Score Health",
+      "Priority Worklist",
+      "Recent Administrative Decisions",
     ],
   );
   const worklist = container.querySelector(
@@ -1354,11 +1280,6 @@ test("Dashboard follows the agreed eight-section hierarchy and removes the mixed
     /View applications|View all queues/,
   );
   assert.equal(worklist.querySelectorAll("li > a").length, 2);
-  assert.match(
-    container.querySelector('section[aria-label="Discovery Score Health"]')
-      .textContent,
-    /Counts may overlap. Failed indicates recorded error markers./,
-  );
 });
 
 test("malformed daily data has targeted Retry while valid KPI counts remain visible", async () => {
@@ -1718,7 +1639,7 @@ test("worklist final scope and empty state do not imply the entire backlog is em
   );
   assert.match(
     section.textContent,
-    /Up to 5 priority items · Overdue applications first · PHT/,
+    /Overdue first/,
   );
   assert.doesNotMatch(
     section.textContent,
@@ -1930,7 +1851,6 @@ test("worklist polish preserves five backend-ordered rows, metadata and internal
     labels.slice(0, 5),
   );
   assert.equal(section.textContent.includes(labels[5]), false);
-  assert.equal(section.textContent.match(/PHT/g).length, 1);
   assert.equal(section.querySelector(".lucide-arrow-up-right"), null);
   assert.equal(section.querySelectorAll(".lucide-chevron-right").length, 4);
   assert.match(rows[2].textContent, /3 pending reports/);
@@ -1960,122 +1880,6 @@ test("worklist polish preserves five backend-ordered rows, metadata and internal
     );
   }
 });
-
-for (const [name, aging] of [
-  ["mixed", { on_time: 6, approaching: 4, overdue: 5, unknown_age: 2 }],
-  ["on time only", { on_time: 1, approaching: 0, overdue: 0, unknown_age: 0 }],
-  [
-    "approaching only",
-    { on_time: 0, approaching: 1, overdue: 0, unknown_age: 0 },
-  ],
-  ["overdue only", { on_time: 0, approaching: 0, overdue: 1, unknown_age: 0 }],
-  ["unknown only", { on_time: 0, approaching: 0, overdue: 0, unknown_age: 1 }],
-  ["empty", { on_time: 0, approaching: 0, overdue: 0, unknown_age: 0 }],
-]) {
-  test(`aging distribution preserves exact ${name} counts and proportions`, async () => {
-    const total = Object.values(aging).reduce((sum, count) => sum + count, 0);
-    transport = async (url) => {
-      const data = dashboardFixture(url);
-      if (data.applications)
-        data.applications = { pending_review: total, aging };
-      return { data: { data } };
-    };
-    await render(React.createElement(Page));
-    await until(() => loadedSectionCount() === 4);
-    const section = container.querySelector(
-      'section[aria-label="Application Review Aging"]',
-    );
-    assert.equal(section.querySelector(".text-2xl").textContent, String(total));
-    for (const [key, count] of Object.entries(aging)) {
-      const row = section.querySelector(`[data-aging-category="${key}"]`);
-      if (key === "unknown_age" && count === 0) assert.equal(row, null);
-      else assert.equal(row.querySelector("dd").textContent, String(count));
-    }
-    assert.match(section.textContent, /0–2 weekdays/);
-    assert.match(section.textContent, /3–4 weekdays/);
-    assert.match(section.textContent, /5\+ weekdays/);
-    assert.match(section.textContent, /Submission day and weekends excluded/);
-    assert.equal(section.querySelector('[data-chart-kind="bar"]'), null);
-    const segments = [...section.querySelectorAll("[data-aging-segment]")];
-    assert.equal(
-      segments.length,
-      Object.values(aging).filter((count) => count > 0).length,
-    );
-    if (total === 0) {
-      assert.equal(section.querySelector('[role="img"]'), null);
-      assert.match(section.textContent, /No applications awaiting review/);
-    } else {
-      for (const segment of segments) {
-        assert.equal(
-          parseFloat(segment.style.width),
-          (aging[segment.dataset.agingSegment] / total) * 100,
-        );
-        assert.equal(segment.style.minWidth, "");
-      }
-      assert.ok(
-        Math.abs(
-          segments.reduce(
-            (sum, segment) => sum + parseFloat(segment.style.width),
-            0,
-          ) - 100,
-        ) < 0.00001,
-      );
-      assert.match(
-        section.querySelector('[role="img"]').getAttribute("aria-label"),
-        new RegExp(`of ${total} applications`),
-      );
-      if (name !== "mixed") assert.equal(segments[0].style.width, "100%");
-      if (name === "overdue only")
-        assert.match(section.textContent, /1 of 1 application overdue/);
-    }
-    assert.doesNotMatch(section.textContent, /NaN|Infinity/);
-  });
-}
-
-for (const condition of [
-  "missing age",
-  "missing total",
-  "missing unknown",
-  "negative",
-  "mismatched total",
-]) {
-  test(`aging distribution isolates ${condition} data and Retry refetches only summary`, async () => {
-    let invalid = true;
-    transport = async (url) => {
-      const data = dashboardFixture(url);
-      if (data.applications && invalid) {
-        if (condition === "missing age") data.applications.aging = undefined;
-        if (condition === "missing total")
-          data.applications.pending_review = undefined;
-        if (condition === "missing unknown")
-          delete data.applications.aging.unknown_age;
-        if (condition === "negative") data.applications.aging.on_time = -1;
-        if (condition === "mismatched total")
-          data.applications.pending_review = 18;
-      }
-      return { data: { data } };
-    };
-    await render(React.createElement(Page));
-    await until(() => loadedSectionCount() === 4);
-    const section = container.querySelector(
-      'section[aria-label="Application Review Aging"]',
-    );
-    assert.ok(section.querySelector('[role="alert"]'));
-    assert.equal(section.querySelector('[role="img"]'), null);
-    assert.equal(section.querySelector(".text-2xl"), null);
-    assert.ok(
-      container.querySelector('section[aria-label="Priority Worklist"] ul'),
-    );
-    invalid = false;
-    const previousReads = reads.length;
-    await act(async () =>
-      section.querySelector('[role="alert"] button').click(),
-    );
-    await until(() => section.querySelector('[role="img"]'));
-    assert.equal(reads.length, previousReads + 1);
-    assert.equal(reads.at(-1).url, "/admin/dashboard/");
-  });
-}
 
 test("empty queues and zero inventories remain valid without fabricated chart segments", async () => {
   transport = async (url) => {
@@ -2126,13 +1930,12 @@ test("empty queues and zero inventories remain valid without fabricated chart se
     container.textContent.includes("No recorded administrative decisions yet."),
   );
   assert.match(container.textContent, /No current priority items./);
-  assert.match(container.textContent, /No registered accounts./);
   assert.equal(
     container.querySelector('section[aria-label="Active Accounts"] .text-3xl')
       .textContent,
     "0",
   );
-  assert.match(container.textContent, /No applications awaiting review./);
+  assert.match(container.textContent, /No pending applications/);
   assert.doesNotMatch(
     container.textContent,
     /submissions have unavailable aging data/,
@@ -2240,7 +2043,7 @@ test("Discovery health failure leaves other Dashboard data visible and retries o
   const previousReads = reads.length;
   failing = false;
   await act(async () => section().querySelector("button").click());
-  await until(() => section().textContent.includes("Counts may overlap"));
+  await until(() => section().textContent.includes("fresh scores"));
   assert.equal(reads.length, previousReads + 1);
   assert.equal(reads.at(-1).url, "/admin/analytics/discovery-scores/");
 });
@@ -2273,11 +2076,6 @@ test("recent decisions polish preserves five recorded actors, timestamps and saf
   const section = container.querySelector(
     'section[aria-label="Recent Administrative Decisions"]',
   );
-  assert.match(
-    section.textContent,
-    /Latest 5 administrative decisions · PHT/,
-  );
-  assert.equal(section.textContent.match(/PHT/g).length, 1);
   const rows = [...section.querySelectorAll("li")];
   assert.equal(rows.length, 5);
   assert.deepEqual(
@@ -2360,10 +2158,6 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
   assert.match(section.textContent, /5 \/ 15fresh scores/);
   assert.match(section.textContent, /Stale4Pending7Failed3/);
   assert.match(section.textContent, /Missing 2 · Provisional 3/);
-  assert.match(
-    section.textContent,
-    /Counts may overlap. Failed indicates recorded error markers./,
-  );
   assert.doesNotMatch(
     section.textContent,
     /99|Healthy|All systems operational/,
@@ -2401,7 +2195,7 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
     null,
   );
   assert.equal(section.querySelectorAll("a").length, 1);
-  assert.match(section.className, /self-start/);
+  assert.doesNotMatch(section.className, /self-start/);
   assert.match(section.textContent, /Data as of/);
   assert.doesNotMatch(
     section.textContent,
@@ -2777,9 +2571,7 @@ test("dashboard contextual help reuses one Analytics drawer for every section wi
       /distinct reviews with at least one pending report/,
     ],
     ["Platform Activity Trend", /not distinct users/],
-    ["User Distribution", /all registered account statuses/],
     ["Priority Worklist", /limited selection, not the complete backlog/],
-    ["Application Review Aging", /excludes the submission day and weekends/],
     [
       "Recent Administrative Decisions",
       /current records rather than historical snapshots/,

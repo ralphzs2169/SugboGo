@@ -12,25 +12,21 @@ const METRICS = [
     key: "total",
     title: "Total Users",
     icon: UsersRound,
-    description: "All retained accounts",
   },
   {
     key: "active",
     title: "Active Users",
     icon: UserCheck,
-    description: "Active accounts across all roles",
   },
   {
     key: "merchants",
     title: "Merchants",
     icon: Store,
-    description: "Assigned merchant role · all statuses",
   },
   {
     key: "suspended",
     title: "Suspended Users",
     icon: UserX,
-    description: "Currently suspended accounts",
   },
 ];
 
@@ -49,7 +45,6 @@ function UserOverviewCard({ metric, query }) {
           {formatCount(query.data)}
         </span>
       )}
-      footerValue={metric.description}
     />
   );
 }

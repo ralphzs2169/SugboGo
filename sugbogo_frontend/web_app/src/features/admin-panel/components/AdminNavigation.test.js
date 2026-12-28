@@ -74,9 +74,9 @@ async function render(children, path) {
     children,
   )));
 }
-for (const [name, path] of [
-  ["BusinessesPage", "/admin-panel/businesses"],
-  ["BusinessApplicationsPage", "/admin-panel/businesses/applications"],
+for (const [name, path, group] of [
+  ["BusinessesPage", "/admin-panel/businesses", "Records"],
+  ["BusinessApplicationsPage", "/admin-panel/businesses/applications", "Review Work"],
 ]) {
   test(`${name}: breadcrumb links to dashboard and organizational labels remain text`, async () => {
     await render(React.createElement(Routes, null,
@@ -91,7 +91,7 @@ for (const [name, path] of [
     assert.equal(links.length, 1);
     assert.equal(links[0].textContent, "SugboGo Admin");
     assert.equal(links[0].getAttribute("href"), "/admin-panel/dashboard");
-    assert.equal([...breadcrumb.querySelectorAll("span")].some((node) => node.textContent === "Management"), true);
+    assert.equal([...breadcrumb.querySelectorAll("span")].some((node) => node.textContent === group), true);
     await act(async () => links[0].dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
     assert.equal(container.querySelector("h1").textContent, "Dashboard destination");
   });

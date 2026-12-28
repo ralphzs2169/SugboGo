@@ -369,20 +369,39 @@ test("actual legacy routes resolve to the correct destination and tab without lo
   assert.match(app, /path="business-taxonomy" element={<BusinessTaxonomyPage/);
 });
 
-test("the Management and Discovery sidebar sections and metadata expose their intended destinations", async () => {
-  const management = navigation.find((section) => section.section === "Management").items;
-  for (const [label, to] of [
-    ["Business Management", "/admin-panel/businesses"],
-    ["Merchant Applications", "/admin-panel/businesses/applications"],
-    ["Business Taxonomy", "/admin-panel/business-taxonomy"],
-  ]) {
-    assert.equal(management.filter((item) => item.to === to && item.label === label).length, 1);
+test("the sidebar groups and metadata expose every destination once to both Admin roles", async () => {
+  assert.deepEqual(
+    navigation.map(({ section, items }) => [section, items.map(({ label, to }) => [label, to])]),
+    [
+      ["Review Work", [
+        ["Merchant Applications", "/admin-panel/businesses/applications"],
+        ["Update Requests", "/admin-panel/businesses/update-requests"],
+        ["Moderation & Integrity", "/admin-panel/moderation-integrity"],
+      ]],
+      ["Records", [
+        ["Businesses", "/admin-panel/businesses"],
+        ["Users", "/admin-panel/users/all"],
+        ["All Reviews", "/admin-panel/reviews"],
+        ["Payments", "/admin-panel/payments"],
+      ]],
+      ["Setup", [
+        ["Business Taxonomy", "/admin-panel/business-taxonomy"],
+        ["Transit Network", "/admin-panel/transit-network"],
+      ]],
+      ["Insights", [
+        ["Analytics", "/admin-panel/analytics"],
+        ["Discovery Scores", "/admin-panel/analytics/discovery-scores"],
+        ["Activity Logs", "/admin-panel/activity-logs"],
+      ]],
+    ],
+  );
+  const items = navigation.flatMap((section) => section.items);
+  for (const item of items) {
+    assert.deepEqual(item.roles, ["admin", "super_admin"]);
   }
-  const discovery = navigation.find((section) => section.section === "Discovery").items;
-  assert.equal(discovery.some((item) => item.to === "/admin-panel/explore-configuration"), false);
   for (const path of ["cluster-category", "specialty-tags", "discovery-shortcuts", "explore-configuration"]) {
-    assert.equal(management.some((item) => item.to === `/admin-panel/${path}`), false);
+    assert.equal(items.some((item) => item.to === `/admin-panel/${path}`), false);
   }
   assert.equal(Object.hasOwn(metadata, "/admin-panel/explore-configuration"), false);
-  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy Management");
+  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy");
 });

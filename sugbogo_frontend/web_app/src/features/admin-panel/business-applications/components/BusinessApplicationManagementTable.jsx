@@ -150,6 +150,7 @@ export default function BusinessApplicationManagementTable({ tableState }) {
       config={{
         defaultSortLabel: "Pending first, oldest submitted first",
         managementControls: true,
+        tableLabel: "Merchant applications",
         searchPlaceholder: "Search merchant applications...",
 
         emptyState: {

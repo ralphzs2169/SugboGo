@@ -49,7 +49,7 @@ export default function NeedsAttention({ summary }) {
       ariaDetail: hasOverdue ? `, ${formatCount(aging.overdue)} overdue` : "",
       footer: (
         <>
-          {hasOverdue ? (
+          {hasOverdue && (
             <Link
               to={`${dashboardQueues.applications}&queue_status=overdue`}
               aria-label={`${formatCount(aging.overdue)} overdue applications`}
@@ -61,7 +61,9 @@ export default function NeedsAttention({ summary }) {
               />
               {formatCount(aging.overdue)} overdue
             </Link>
-          ) : aging?.approaching > 0 ? (
+          )}
+          {hasOverdue && aging.approaching > 0 && " · "}
+          {aging?.approaching > 0 ? (
             <Link
               to={`${dashboardQueues.applications}&queue_status=approaching`}
               aria-label={`${formatCount(aging.approaching)} applications approaching deadline`}
@@ -69,7 +71,7 @@ export default function NeedsAttention({ summary }) {
             >
               {formatCount(aging.approaching)} approaching
             </Link>
-          ) : aging?.unknown_age > 0 ? null : (
+          ) : hasOverdue || aging?.unknown_age > 0 ? null : (
             <span>
               {aging?.overdue === 0
                 ? summary.applications?.pending_review === 0
@@ -127,7 +129,6 @@ export default function NeedsAttention({ summary }) {
       value: summary.reported_review_cases,
       to: dashboardQueues.reports,
       icon: Flag,
-      footer: <span>Distinct reviews with pending reports</span>,
     },
     {
       key: "disputes",
