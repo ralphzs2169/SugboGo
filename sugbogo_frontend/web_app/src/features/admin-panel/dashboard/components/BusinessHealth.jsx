@@ -33,7 +33,7 @@ export default function BusinessHealth({ canViewScores, informationAction, score
       aria-label="Discovery Score Health"
       className="min-w-0 self-start rounded-xl border border-stroke bg-background p-4 sm:p-5"
     >
-      {/* Definitions use the existing Analytics information control rather than permanent technical paragraphs. */}
+      {/* The shared info icon explains each count. */}
       <header className="mb-3 flex items-center gap-1">
         <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
           <Activity aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -119,10 +119,6 @@ export default function BusinessHealth({ canViewScores, informationAction, score
                         .join(" · ")}
                     </p>
                   )}
-                  <p className="mt-3 text-xs leading-relaxed text-text-secondary">
-                    One business can be in more than one count. Failed means a
-                    score update recorded an error.
-                  </p>
                 </div>
               )
             }

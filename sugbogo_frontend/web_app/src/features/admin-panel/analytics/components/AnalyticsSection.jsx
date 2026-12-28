@@ -17,6 +17,7 @@ export default function AnalyticsSection({
   action,
   children,
   footer,
+  information,
   onAbout,
   aboutDisabled = false,
   aboutTooltip,
@@ -108,6 +109,7 @@ export default function AnalyticsSection({
         <div className="min-w-0 flex-1 basis-36">
           <div className="flex items-center gap-1">
             <h2 id={headingId} className="text-base font-semibold text-text-primary">{TitleIcon ? <span className="flex items-center gap-2"><TitleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />{title}</span> : title}</h2>
+            {information}
             {aboutTooltip && aboutButton ? (
               <Tooltip
                 content={aboutTooltip}

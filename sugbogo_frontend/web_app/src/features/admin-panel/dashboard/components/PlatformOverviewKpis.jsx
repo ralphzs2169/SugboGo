@@ -1,7 +1,6 @@
 import DataErrorState from "@/shared/components/errors/DataErrorState";
 import {
   Heart,
-  Info,
   LayoutDashboard,
   MessageSquareText,
   Minus,
@@ -10,7 +9,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import Tooltip from "@/shared/components/actions/Tooltip";
+import InfoTooltip from "../../components/InfoTooltip";
 import MetricCard from "../../components/MetricCard";
 import { formatCount } from "../../analytics/utils/presentation";
 import DashboardQuerySection from "./DashboardQuerySection";
@@ -97,10 +96,6 @@ export default function PlatformOverviewKpis({
         </h2>
         {informationAction}
       </div>
-      <p className="-mt-2 mb-3 text-xs text-text-secondary">
-        Current accounts and businesses, plus reviews and vouches from the last
-        7 days
-      </p>
       {/* Initial failures are presented once for the complete KPI section. */}
       {initialFailures.length > 0 && (
         <DataErrorState
@@ -159,28 +154,7 @@ export default function PlatformOverviewKpis({
                 }
                 headerAction={
                   metric.help && (
-                    <Tooltip
-                      content={metric.help}
-                      asChild
-                      place="top"
-                      openOnClick
-                      closeEvents={{ blur: true }}
-                      globalCloseEvents={{
-                        escape: true,
-                        clickOutsideAnchor: true,
-                        scroll: true,
-                        resize: true,
-                      }}
-                      className="!z-50 max-w-[min(20rem,calc(100vw-2rem))] whitespace-normal !px-3 !py-2 leading-relaxed"
-                    >
-                      <button
-                        type="button"
-                        aria-label={`About ${metric.label}`}
-                        className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
-                      >
-                        <Info aria-hidden="true" className="h-3.5 w-3.5" />
-                      </button>
-                    </Tooltip>
+                    <InfoTooltip title={metric.label} text={metric.help} size="sm" />
                   )
                 }
               />

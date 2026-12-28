@@ -21,21 +21,13 @@ const ICON_TONES = {
   disputes: "bg-neutral/15 text-text-secondary",
 };
 
-const CHANGE_TYPES = [
-  ["business_name", "Name"],
-  ["classification", "Classification"],
-  ["location", "Location"],
-];
+const BADGE_CLASS =
+  "relative z-10 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5";
 
 /** Present compact queue inventories with verified navigation and data-driven overdue emphasis. */
 export default function NeedsAttention({ summary }) {
   const aging = summary.applications?.aging;
-  const changes = summary.change_requests?.by_type;
   const hasOverdue = aging?.overdue > 0;
-  const changeBreakdownAvailable = CHANGE_TYPES.every(
-    ([type]) => Number.isInteger(changes?.[type]) && changes[type] >= 0,
-  );
-  const nonzeroChanges = CHANGE_TYPES.filter(([type]) => changes?.[type] > 0);
 
   const cards = [
     {
@@ -47,43 +39,37 @@ export default function NeedsAttention({ summary }) {
       icon: ClipboardList,
       urgent: hasOverdue,
       ariaDetail: hasOverdue ? `, ${formatCount(aging.overdue)} overdue` : "",
-      footer: (
+      badges: (
         <>
           {hasOverdue && (
             <Link
               to={`${dashboardQueues.applications}&queue_status=overdue`}
               aria-label={`${formatCount(aging.overdue)} overdue applications`}
-              className={`${dashboardLinkClass} relative z-10 inline-flex items-center gap-1 rounded bg-danger/15 px-1.5 py-0.5 text-xs text-text-primary`}
+              className={`${dashboardLinkClass} ${BADGE_CLASS} bg-danger/15`}
             >
               <span
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-danger"
               />
-              {formatCount(aging.overdue)} overdue
+              <span className="text-xs">
+                {formatCount(aging.overdue)} overdue
+              </span>
             </Link>
           )}
-          {hasOverdue && aging.approaching > 0 && " · "}
-          {aging?.approaching > 0 ? (
+          {aging?.approaching > 0 && (
             <Link
               to={`${dashboardQueues.applications}&queue_status=approaching`}
               aria-label={`${formatCount(aging.approaching)} applications approaching deadline`}
-              className={`${dashboardLinkClass} relative z-10 text-xs`}
+              className={`${dashboardLinkClass} ${BADGE_CLASS} bg-neutral/15`}
             >
-              {formatCount(aging.approaching)} approaching
+              <span className="text-xs">
+                {formatCount(aging.approaching)} approaching
+              </span>
             </Link>
-          ) : hasOverdue || aging?.unknown_age > 0 ? null : (
-            <span>
-              {aging?.overdue === 0
-                ? summary.applications?.pending_review === 0
-                  ? "No pending applications"
-                  : "No overdue applications"
-                : "Aging unavailable"}
-            </span>
           )}
-          {aging?.unknown_age > 0 && (
-            <span>
-              {hasOverdue || aging.approaching > 0 ? " · " : ""}
-              {formatCount(aging.unknown_age)} age unavailable
+          {!aging && (
+            <span className="text-xs text-text-secondary">
+              Aging unavailable
             </span>
           )}
         </>
@@ -96,22 +82,6 @@ export default function NeedsAttention({ summary }) {
       value: summary.change_requests?.pending_total,
       to: dashboardQueues.changes,
       icon: FilePenLine,
-      footer: !changeBreakdownAvailable
-        ? "Breakdown unavailable"
-        : nonzeroChanges.length === 0
-          ? "No pending changes"
-          : nonzeroChanges.map(([type, name], index) => (
-              <span key={type}>
-                {index > 0 && <span aria-hidden="true"> · </span>}
-                <Link
-                  to={`/admin-panel/businesses/update-requests?type=${type}&status=pending`}
-                  aria-label={`${name} change requests: ${formatCount(changes[type])}`}
-                  className={`${dashboardLinkClass} relative z-10 whitespace-nowrap text-xs`}
-                >
-                  {formatCount(changes[type])} {name.toLowerCase()}
-                </Link>
-              </span>
-            )),
     },
     {
       key: "moderation",
@@ -120,7 +90,6 @@ export default function NeedsAttention({ summary }) {
       value: summary.reviews_under_review,
       to: dashboardQueues.underReview,
       icon: ShieldCheck,
-      footer: <span>Includes automated processing</span>,
     },
     {
       key: "reports",
@@ -129,7 +98,6 @@ export default function NeedsAttention({ summary }) {
       value: summary.reported_review_cases,
       to: dashboardQueues.reports,
       icon: Flag,
-      footer: <span>Reviews with at least one pending report</span>,
     },
     {
       key: "disputes",
@@ -138,7 +106,6 @@ export default function NeedsAttention({ summary }) {
       value: summary.pending_disputes,
       to: dashboardQueues.disputes,
       icon: Gavel,
-      footer: <span>Awaiting resolution</span>,
     },
   ];
 
@@ -155,7 +122,7 @@ export default function NeedsAttention({ summary }) {
           icon: Icon,
           urgent,
           ariaDetail = "",
-          footer,
+          badges,
         }) => (
           <article
             key={key}
@@ -182,15 +149,16 @@ export default function NeedsAttention({ summary }) {
               />
             </div>
 
-            <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-text-primary">
-              {formatCount(value)}
-            </p>
-            <p className="mt-0.5 text-xs text-text-secondary">{description}</p>
-
-            {/* Queue details stay separate links rather than nested card actions */}
-            <div className="mt-2 break-words text-xs leading-relaxed text-text-secondary">
-              {footer}
+            {/* Bottom alignment keeps the numbers level when a title wraps. */}
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-2">
+              <p className="text-2xl font-semibold tabular-nums tracking-tight text-text-primary">
+                {formatCount(value)}
+              </p>
+              {badges && (
+                <div className="flex flex-wrap items-center gap-1">{badges}</div>
+              )}
             </div>
+            <p className="mt-0.5 text-xs text-text-secondary">{description}</p>
           </article>
         ),
       )}

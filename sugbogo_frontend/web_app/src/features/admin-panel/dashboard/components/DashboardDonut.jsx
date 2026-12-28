@@ -53,7 +53,8 @@ export default function DashboardDonut({
         endAngle={props.endAngle}
         fill={row.color}
         stroke="none"
-        tabIndex={0}
+        // Recharts remounts an active slice, so keyboard users use the legend instead.
+        tabIndex={-1}
         role="img"
         aria-label={description(row)}
         className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
