@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from .admin_limit_definitions import MAXIMUM_ADMIN_LIMIT, STARTING_ADMIN_LIMIT
 from .analytics_policy_models import AnalyticsPolicyConfiguration  # noqa: F401
 
 ZERO = Decimal("0.00")
@@ -354,3 +355,41 @@ class RecommendationAlgorithmConfiguration(models.Model):
 
     def __str__(self):
         return "Recommendation Algorithm Configuration"
+
+
+class AdminLimitConfiguration(models.Model):
+    """The authoritative singleton limit on Admin accounts that hold a seat."""
+
+    ALC_ID = models.PositiveSmallIntegerField(
+        primary_key=True,
+        default=1,
+        editable=False,
+    )
+    ALC_LIMIT = models.PositiveSmallIntegerField(
+        default=STARTING_ADMIN_LIMIT,
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(MAXIMUM_ADMIN_LIMIT),
+        ],
+    )
+    ALC_CREATED_AT = models.DateTimeField(auto_now_add=True)
+    ALC_UPDATED_AT = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ADMIN_LIMIT_CONFIGURATION"
+        constraints = [  # noqa: RUF012
+            models.CheckConstraint(
+                condition=models.Q(ALC_ID=1),
+                name="admin_limit_configuration_singleton",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    ALC_LIMIT__gte=1,
+                    ALC_LIMIT__lte=MAXIMUM_ADMIN_LIMIT,
+                ),
+                name="admin_limit_configuration_range",
+            ),
+        ]
+
+    def __str__(self):
+        return "Admin Limit Configuration"
