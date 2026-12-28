@@ -211,6 +211,7 @@ export default function BusinessDetailHero({
             <div className="mt-4 grid min-w-0 grid-cols-1 items-stretch gap-5 border-t border-stroke pt-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-3 xl:gap-4 xl:[&>*+*]:border-l xl:[&>*+*]:border-stroke xl:[&>*+*]:pl-4">
               <BusinessLocationPreview
                 location={business.location}
+                landmarks={business.landmarks}
                 onClick={onOpenLocation}
               />
               <BusinessHoursPreview
