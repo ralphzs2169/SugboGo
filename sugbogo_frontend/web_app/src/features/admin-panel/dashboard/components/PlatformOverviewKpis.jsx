@@ -10,7 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import InfoTooltip from "../../components/InfoTooltip";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import { formatCount } from "../../analytics/utils/presentation";
 import DashboardQuerySection from "./DashboardQuerySection";
 import BusinessStatusDonut from "./BusinessStatusDonut";
@@ -26,8 +26,8 @@ function ActivityValue({ current, previous }) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
       {/* Analytics-style value and inline comparison */}
-      <span className="text-4xl font-semibold tabular-nums">{formatCount(current)}</span>
-      <span className={`inline-flex items-center gap-1 text-sm font-medium ${difference < 0 ? "text-danger" : "text-text-secondary"}`}>
+      <span>{formatCount(current)}</span>
+      <span className={`inline-flex items-center gap-1 text-sm font-medium tracking-normal ${difference < 0 ? "text-danger" : "text-text-secondary"}`}>
         {available && <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />}
         <span>{label}</span>
       </span>
@@ -130,16 +130,15 @@ export default function PlatformOverviewKpis({
             framed={false}
           >
             {(data) => (
-              <MetricCard
-                wrapTitle
+              <SummaryMetricCard
                 title={metric.label}
                 icon={metric.icon}
                 value={metric.scope === "Last 7 days" ? (
                   <ActivityValue current={metric.value(data)} previous={data.activity?.previous?.[metric.key]} />
                 ) : (
-                  <span className="text-4xl">{formatCount(metric.value(data))}</span>
+                  formatCount(metric.value(data))
                 )}
-                measurementLabel={metric.scope === "Last 7 days" ? (
+                caption={metric.scope === "Last 7 days" ? (
                   <span>Last 7 days · Prev. period: {formatCount(data.activity?.previous?.[metric.key])}</span>
                 ) : metric.scope}
                 visualization={

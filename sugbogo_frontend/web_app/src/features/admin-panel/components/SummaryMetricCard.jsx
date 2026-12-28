@@ -3,7 +3,7 @@ import MetricCard from "./MetricCard";
 /**
  * Shows one count with a short caption below it. Pages that use this card share
  * the same number size and position, so callers pass plain values and never
- * restyle the number.
+ * restyle the number. A small chart can sit beside the number.
  */
 export default function SummaryMetricCard({
   title,
@@ -12,10 +12,13 @@ export default function SummaryMetricCard({
   unit,
   tone,
   caption,
+  visualization,
+  headerAction,
 }) {
   return (
     <MetricCard
       short
+      wrapTitle
       title={title}
       icon={icon}
       value={
@@ -29,6 +32,8 @@ export default function SummaryMetricCard({
         )
       }
       footerValue={caption}
+      visualization={visualization}
+      headerAction={headerAction}
     />
   );
 }
