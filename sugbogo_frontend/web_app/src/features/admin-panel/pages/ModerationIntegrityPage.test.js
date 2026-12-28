@@ -258,9 +258,9 @@ function renderPage(url, {
   );
 }
 
-test("sidebar has one Moderation & Integrity destination under Review Work", () => {
+test("sidebar has one Moderation & Integrity destination under Approvals & Moderation", () => {
   const section = navigation.find(
-    (item) => item.section === "Review Work",
+    (item) => item.section === "Approvals & Moderation",
   );
   const entries = section.items.filter(
     (item) => item.label === "Moderation & Integrity",

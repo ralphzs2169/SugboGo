@@ -54,7 +54,7 @@ function UserDetailContent({ userId }) {
   const user = userQuery.user;
   const breadcrumbs = [
     { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-    { label: "Records" },
+    { label: "Management" },
     { label: "Users", href: "/admin-panel/users/all" },
     { label: user?.name || "User Details" },
   ];

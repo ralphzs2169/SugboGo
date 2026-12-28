@@ -21,7 +21,7 @@ import { MdStorefront } from "react-icons/md";
  */
 const navigation = [
   {
-    section: "Review Work",
+    section: "Approvals & Moderation",
     items: [
       {
         type: "link",
@@ -62,7 +62,7 @@ const navigation = [
   },
 
   {
-    section: "Records",
+    section: "Management",
     items: [
       {
         type: "link",
@@ -104,7 +104,7 @@ const navigation = [
   },
 
   {
-    section: "Setup",
+    section: "Configuration",
     items: [
       {
         type: "link",

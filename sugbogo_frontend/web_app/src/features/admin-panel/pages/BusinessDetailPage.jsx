@@ -99,7 +99,7 @@ function BusinessDetailContent({ businessId }) {
       <DetailPageLayout
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Records", href: "/admin-panel/businesses" },
+          { label: "Management", href: "/admin-panel/businesses" },
           { label: "Businesses", href: "/admin-panel/businesses" },
           { label: business?.business_name || "Business" },
         ]}

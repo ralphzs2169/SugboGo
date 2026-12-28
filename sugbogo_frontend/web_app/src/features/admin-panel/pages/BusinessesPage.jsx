@@ -19,7 +19,7 @@ export default function BusinessesPage() {
             href: "/admin-panel/dashboard",
           },
           {
-            label: "Records",
+            label: "Management",
           },
           {
             label: "Businesses",

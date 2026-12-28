@@ -15,7 +15,7 @@ export default function BusinessTaxonomyPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin" },
-          { label: "Setup" },
+          { label: "Configuration" },
           { label: "Business Taxonomy" },
         ]}
         title="Business Taxonomy Management"

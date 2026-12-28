@@ -18,7 +18,7 @@ export default function Users() {
             href: "/admin-panel/dashboard",
           },
           {
-            label: "Records",
+            label: "Management",
           },
           {
             label: "Users",
