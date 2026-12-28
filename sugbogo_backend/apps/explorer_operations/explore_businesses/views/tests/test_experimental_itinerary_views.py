@@ -1,4 +1,5 @@
 import json
+import math
 import requests
 from dataclasses import replace
 from types import SimpleNamespace
@@ -387,6 +388,15 @@ class ExperimentalItineraryViewTests(TestCase):
                 self.assertEqual(
                     detail["totals"]["ride_distance_meters"],
                     option["ride_distance_meters"],
+                )
+                # The estimate is the ranking cost at walking speed, plus the first wait.
+                self.assertEqual(
+                    option["estimated_minutes"],
+                    math.ceil(option["ranking_cost_meters"] / (75 / 1.3) + 5),
+                )
+                self.assertEqual(
+                    detail["totals"]["estimated_minutes"],
+                    option["estimated_minutes"],
                 )
                 self.assertAlmostEqual(
                     detail["totals"]["transfer_penalty_meters"],

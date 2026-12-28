@@ -66,7 +66,7 @@ export default function WalkingSuggestionCard({
       {failed && (
         <AppText
           accessibilityLiveRegion="polite"
-          className="mt-2 text-xs text-error"
+          className="mt-2 text-xs text-text-error"
         >
           Could not open Google Maps. Try again.
         </AppText>

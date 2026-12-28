@@ -14,6 +14,12 @@ export function formatJourneyDistance(distanceInMeters: number): string {
   return `${Math.round(distanceInKilometers)} km`;
 }
 
+/** Describe the number of rides without repeating the route codes. */
+export function formatTransferCount(count: number): string {
+  if (count === 0) return "Direct";
+  return `${count} ${count === 1 ? "transfer" : "transfers"}`;
+}
+
 /** Join interchangeable route codes, such as "04C, 04I or 04L". */
 export function formatRouteChoices(codes: string[]): string {
   if (codes.length < 2) return codes.join("");

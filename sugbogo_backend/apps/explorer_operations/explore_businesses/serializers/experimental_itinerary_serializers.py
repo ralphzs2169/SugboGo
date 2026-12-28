@@ -83,6 +83,11 @@ def _access(location, landmark, spot_names):
     }
 
 
+def _estimated_minutes(journey):
+    """Round the planning estimate up to a whole minute, as the walking suggestion does."""
+    return max(1, math.ceil(journey.estimated_minutes))
+
+
 def _walk(walk):
     """Expose accepted mapped walks and distinguish their estimates and failures."""
     route = walk.route
@@ -134,7 +139,12 @@ class ItineraryOptionSerializer(serializers.Serializer):
     ride_distance_meters = serializers.FloatField(source="result.journey.total_ride_distance_meters")
     transfer_penalty_meters = serializers.FloatField(source="result.journey.transfer_penalty_meters")
     ranking_cost_meters = serializers.FloatField(source="result.ranking_cost_meters")
+    estimated_minutes = serializers.SerializerMethodField()
     walking_statuses = serializers.SerializerMethodField()
+
+    def get_estimated_minutes(self, option):
+        """Estimate the whole trip, including walking and waiting."""
+        return _estimated_minutes(option["result"].journey)
 
     def get_route_sequence(self, option):
         """Return route codes in travel order."""
@@ -306,4 +316,5 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
             "ride_distance_meters": result.journey.total_ride_distance_meters,
             "transfer_penalty_meters": result.journey.transfer_penalty_meters,
             "ranking_cost_meters": result.ranking_cost_meters,
+            "estimated_minutes": _estimated_minutes(result.journey),
         }

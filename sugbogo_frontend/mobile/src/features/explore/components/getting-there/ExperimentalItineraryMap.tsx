@@ -20,6 +20,12 @@ export type JourneyMapStep = {
   kind: "ride" | "transfer" | "access" | "egress";
   index: number;
 };
+// Space for a three-line label with its dot, plus a small gap.
+const LABEL_WIDTH = 150;
+const LABEL_HEIGHT = 86;
+// Keep readable text above the plain dots.
+const MARKER_LAYER = { dot: 5, routeCode: 6, label: 7, selected: 20 };
+
 function validCoordinate(point: ItineraryCoordinate) {
   return (
     Number.isFinite(point.latitude) &&
@@ -108,7 +114,13 @@ function LabeledPoint({
       anchor={{ x: 0.5, y: (height - 8) / height }}
       snapshotKey={`${text}:${selected}:${height}`}
       onPress={onPress}
-      zIndex={selected ? 20 : 5}
+      zIndex={
+        selected
+          ? MARKER_LAYER.selected
+          : text
+            ? MARKER_LAYER.label
+            : MARKER_LAYER.dot
+      }
     >
       <View
         onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
@@ -149,6 +161,7 @@ export default function ExperimentalItineraryMap({
   selectedStep = null,
   onSelectStep,
   overviewVersion = 0,
+  showLabels = true,
 }: {
   itinerary: ItineraryDetail;
   destinationName?: string;
@@ -158,6 +171,8 @@ export default function ExperimentalItineraryMap({
   selectedStep?: JourneyMapStep | null;
   onSelectStep?: (step: JourneyMapStep) => void;
   overviewVersion?: number;
+  /** Turn off when little of the map is visible. The selected label always shows. */
+  showLabels?: boolean;
 }) {
   const avatarUrl = useAuthStore((state) => state.user?.avatar_url ?? null);
   const avatarKey = useAuthStore((state) => state.user?.avatar_key ?? null);
@@ -273,8 +288,8 @@ export default function ExperimentalItineraryMap({
         if (
           kept.some(
             (other) =>
-              Math.abs(other.p.x - label.p.x) < 120 &&
-              Math.abs(other.p.y - label.p.y) < 65,
+              Math.abs(other.p.x - label.p.x) < LABEL_WIDTH &&
+              Math.abs(other.p.y - label.p.y) < LABEL_HEIGHT,
           )
         )
           next.push(label.id);
@@ -393,6 +408,7 @@ export default function ExperimentalItineraryMap({
               key={`chip:${index}`}
               coordinate={ride.geometry[Math.floor(ride.geometry.length / 2)]}
               anchor={{ x: 0.5, y: 0.5 }}
+              zIndex={MARKER_LAYER.routeCode}
               onPress={() => onSelectStep?.({ kind: "ride", index })}
             >
               <View
@@ -433,7 +449,7 @@ export default function ExperimentalItineraryMap({
           coordinate={accessPoint(label.access)}
           color={label.color}
           text={
-            hidden.includes(label.id) &&
+            (!showLabels || hidden.includes(label.id)) &&
             !(
               selectedStep?.kind === label.step.kind &&
               selectedStep.index === label.step.index

@@ -31,6 +31,8 @@ type ItineraryTotals = {
   ride_distance_meters: number;
   transfer_penalty_meters: number;
   ranking_cost_meters: number;
+  /** Planning estimate for the whole trip. Older servers do not send it. */
+  estimated_minutes?: number;
 };
 
 type ItineraryStatus = {

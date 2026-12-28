@@ -20,7 +20,10 @@ import {
   RouteBadge,
   ItineraryCoverageNotice,
 } from "../components/getting-there/ItineraryPresentation";
-import { formatJourneyDistance } from "../utils/directJourney.utils";
+import {
+  formatJourneyDistance,
+  formatTransferCount,
+} from "../utils/directJourney.utils";
 import type { ItineraryDetail } from "../types/experimentalItinerary.types";
 
 /** Load signed detail once and retain it when moving between details and the existing map. */
@@ -113,9 +116,7 @@ export default function ItineraryJourneyScreen({
                 <AppText className="text-base">ride</AppText>
               </AppText>
               <AppText className="mt-2 text-sm text-text-secondary">
-                {detail.transfer_count === 0
-                  ? "Direct"
-                  : `${detail.transfer_count} ${detail.transfer_count === 1 ? "transfer" : "transfers"}`}{" "}
+                {formatTransferCount(detail.transfer_count)}{" "}
                 · to {selected.destinationName}
               </AppText>
               <AppText className="mt-1 text-xs text-text-secondary">

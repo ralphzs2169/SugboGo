@@ -23,6 +23,7 @@ import WalkingSuggestionCard from "../components/getting-there/WalkingSuggestion
 import {
   formatJourneyDistance,
   formatRouteChoices,
+  formatTransferCount,
 } from "../utils/directJourney.utils";
 import type {
   ItineraryOption,
@@ -202,12 +203,14 @@ export default function ExperimentalItineraryScreen({
             }}
             className="mb-3 cursor-pointer rounded-3xl border border-border-primary bg-white p-4 active:bg-surface-secondary"
           >
-            <View className="mb-3 flex-row items-center justify-between">
-              <View />
+            <View className="mb-3 flex-row items-center justify-between gap-3">
+              <AppText weight="bold" className="text-base">
+                {option.estimated_minutes
+                  ? `About ${option.estimated_minutes} min`
+                  : `${formatJourneyDistance(option.ride_distance_meters)} ride`}
+              </AppText>
               <AppText className="text-xs text-text-secondary">
-                {option.transfer_count === 0
-                  ? "Direct"
-                  : `${option.transfer_count} ${option.transfer_count === 1 ? "transfer" : "transfers"}`}
+                {formatTransferCount(option.transfer_count)}
               </AppText>
             </View>
             <View className="flex-row flex-wrap items-center gap-2">
@@ -222,9 +225,6 @@ export default function ExperimentalItineraryScreen({
                   <RouteBadge code={code} index={leg} />
                 </View>
               ))}
-              <AppText weight="bold" className="ml-auto text-base">
-                {formatJourneyDistance(option.ride_distance_meters)} ride
-              </AppText>
             </View>
             {rideChoices(option).map((codes, leg) =>
               codes.length > 1 ? (
@@ -238,14 +238,17 @@ export default function ExperimentalItineraryScreen({
               ) : null,
             )}
             <AppText className="mt-3 text-xs text-text-secondary">
+              {option.estimated_minutes
+                ? `${formatJourneyDistance(option.ride_distance_meters)} ride · `
+                : ""}
               ~
               {formatJourneyDistance(
                 option.straight_line_walking_distance_meters,
               )}{" "}
-              walking estimate
+              walk
             </AppText>
             {option.has_blocking_evidence && (
-              <AppText className="mt-2 text-xs text-error">
+              <AppText className="mt-2 text-xs text-text-error">
                 Suggested access needs review
               </AppText>
             )}

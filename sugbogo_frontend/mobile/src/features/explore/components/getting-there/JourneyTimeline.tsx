@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import { Linking, Pressable, View } from "react-native";
+import {
+  Linking,
+  Pressable,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import AppText from "@/shared/components/AppText";
 import DottedTimelineConnector from "@/shared/components/DottedTimelineConnector";
 import { RouteBadge, RIDE_COLORS } from "./ItineraryPresentation";
@@ -10,10 +15,20 @@ import {
 import type {
   ItineraryAccess,
   ItineraryDetail,
+  ItineraryRide,
 } from "../../types/experimentalItinerary.types";
-import { spotContext, spotPhrase } from "../../utils/itinerarySpot.utils";
+import {
+  spotContext,
+  spotDestination,
+  spotPhrase,
+} from "../../utils/itinerarySpot.utils";
 import ArrivalLandmarkGuidance from "./ArrivalLandmarkGuidance";
 import type { JourneyMapStep } from "./ExperimentalItineraryMap";
+
+/** Beyond this, tell the passenger to walk even when both spots share a corner. */
+const SAME_CORNER_GAP_METERS = 30;
+/** Shorter gaps are within the accuracy of a suggested spot. */
+const SAME_SPOT_GAP_METERS = 5;
 
 const OPENSTREETMAP_COPYRIGHT = "https://www.openstreetmap.org/copyright";
 
@@ -35,6 +50,37 @@ export function sharesTransferArea(
       !boarding.landmark ||
       alighting.landmark.place_id === boarding.landmark.place_id)
   );
+}
+
+/** Decide whether a transfer reads as one place or as a walk between two places. */
+function isSameTransferSpot(
+  alighting: ItineraryAccess,
+  boarding: ItineraryAccess,
+  gapMeters: number,
+) {
+  if (sharesTransferArea(alighting, boarding, gapMeters)) return true;
+  if (
+    alighting.coordinate_status === "invalid" ||
+    boarding.coordinate_status === "invalid"
+  )
+    return false;
+  const corner = alighting.spot_name?.corner;
+  return (
+    gapMeters < SAME_SPOT_GAP_METERS ||
+    (Boolean(corner) &&
+      corner === boarding.spot_name?.corner &&
+      gapMeters < SAME_CORNER_GAP_METERS)
+  );
+}
+
+/** Separate the parts that apply to a step. */
+function joinFacts(...facts: string[]) {
+  return facts.filter(Boolean).join(" · ");
+}
+
+/** List every route a passenger can take for a ride, starting with the suggested one. */
+function rideCodes(ride: ItineraryRide) {
+  return [ride.route_code, ...(ride.alternative_route_codes ?? [])];
 }
 
 /** Keep required source credits with their location instead of repeating a landmark list. */
@@ -130,11 +176,11 @@ function TimelineRow({
   );
 }
 
-/** Compact ordered access, ride and transfer rows for every supported journey depth. */
+/** Ordered walk, ride and transfer steps for every supported journey depth. */
 export function JourneyTimeline({
   detail,
   destinationName,
-  compact = false,
+  onFirstStepLayout,
   onSelectRide,
   onSelectAccess,
   selectedStep,
@@ -142,7 +188,7 @@ export function JourneyTimeline({
 }: {
   detail: ItineraryDetail;
   destinationName: string;
-  compact?: boolean;
+  onFirstStepLayout?: (event: LayoutChangeEvent) => void;
   onSelectRide?: (index: number) => void;
   onSelectAccess?: (step: JourneyMapStep) => void;
   selectedStep?: JourneyMapStep | null;
@@ -158,50 +204,39 @@ export function JourneyTimeline({
       <TimelineRow color="#9CA3AF">
         <Pressable
           accessibilityRole="button"
+          onLayout={onFirstStepLayout}
           onPress={() => onSelectAccess?.({ kind: "access", index: 0 })}
         >
           <AppText weight="bold" className="text-sm">
-            {first.boarding.spot_name
-              ? `Board ${spotPhrase(first.boarding, "")}`
-              : "Head to boarding area"}
+            Walk to {spotDestination(first.boarding, "the boarding spot")}
           </AppText>
           <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-            {first.boarding.landmark
-              ? `Near ${first.boarding.landmark.name} · `
-              : ""}
-            {spotContext(first.boarding)}~
-            {formatJourneyDistance(
-              detail.access_walk.straight_line_distance_meters,
-            )}{" "}
-            straight-line
+            {joinFacts(
+              `~${formatJourneyDistance(detail.access_walk.straight_line_distance_meters)}`,
+              spotContext(first.boarding),
+            )}
           </AppText>
         </Pressable>
-
         {selectedStep?.kind === "access" && renderAccessDetails?.()}
       </TimelineRow>
       {detail.ride_legs.map((ride, index) => {
         const next = detail.ride_legs[index + 1];
-        const transfer = detail.transfers[index];
-        const previous = detail.ride_legs[index - 1];
-        const grouped = Boolean(
-          next &&
-          sharesTransferArea(
-            ride.alighting,
-            next.boarding,
-            transfer.walk.straight_line_distance_meters,
-          ),
+        const gap =
+          detail.transfers[index]?.walk.straight_line_distance_meters ?? 0;
+        const sameSpot = Boolean(
+          next && isSameTransferSpot(ride.alighting, next.boarding, gap),
         );
-        const previousGrouped = Boolean(
-          previous &&
-          sharesTransferArea(
-            previous.alighting,
-            ride.boarding,
-            detail.transfers[index - 1].walk.straight_line_distance_meters,
-          ),
-        );
-        const transferArea = ride.alighting.landmark || ride.alighting.spot_name
-          ? ride.alighting
-          : (next?.boarding ?? ride.alighting);
+        const transferArea =
+          !sameSpot || ride.alighting.landmark || ride.alighting.spot_name
+            ? ride.alighting
+            : next.boarding;
+        const codes = rideCodes(ride);
+        const nextCodes = next ? formatRouteChoices(rideCodes(next)) : "";
+        let afterRide = `Walk ~${formatJourneyDistance(detail.egress_walk.straight_line_distance_meters)}`;
+        if (next)
+          afterRide = sameSpot
+            ? `Get off and catch ${nextCodes} nearby`
+            : `Walk ~${formatJourneyDistance(gap)} to ${spotDestination(next.boarding, "the next boarding spot")} for ${nextCodes}`;
         return (
           <View key={ride.variant_id}>
             <TimelineRow
@@ -211,54 +246,46 @@ export function JourneyTimeline({
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Focus ride ${ride.route_code}`}
+                accessibilityLabel={`Ride ${formatRouteChoices(codes)}. Show this ride on the map`}
                 onPress={() => onSelectRide?.(index)}
-                className="flex-row items-center gap-2"
               >
-                <RouteBadge code={ride.route_code} index={index} compact />
-                <AppText weight="bold" className="text-sm">
-                  Board and ride
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <AppText weight="bold" className="text-sm">
+                    Ride
+                  </AppText>
+                  {codes.map((code, choice) => (
+                    <View key={code} className="flex-row items-center gap-2">
+                      {choice > 0 && (
+                        <AppText className="text-xs text-text-secondary">
+                          or
+                        </AppText>
+                      )}
+                      <RouteBadge code={code} index={index} compact />
+                    </View>
+                  ))}
+                </View>
+                {ride.route_alignment_status === "reviewed" &&
+                  ride.direction.toward.trim() &&
+                  !/source path endpoint|endpoint-/i.test(
+                    ride.direction.toward,
+                  ) && (
+                    <AppText className="mt-1 text-xs text-text-secondary">
+                      Toward {ride.direction.toward}
+                    </AppText>
+                  )}
+                <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+                  {formatJourneyDistance(ride.ride_distance_meters)}
+                  {codes.length > 1 && " · Take whichever comes first"}
                 </AppText>
               </Pressable>
-              {Boolean(ride.alternative_route_codes?.length) && (
-                <AppText className="mt-1 text-xs text-text-secondary">
-                  Or take {formatRouteChoices(ride.alternative_route_codes!)},
-                  whichever comes first
-                </AppText>
-              )}
-              {previous && !previousGrouped && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() =>
-                    onSelectAccess?.({ kind: "transfer", index: index - 1 })
-                  }
-                >
-                  <AppText className="mt-1 text-xs text-text-secondary">
-                    Board {spotPhrase(ride.boarding, "at the suggested area")}
-                  </AppText>
-                </Pressable>
-              )}
-              {!compact &&
-                ride.route_alignment_status === "reviewed" &&
-                ride.direction.toward.trim() &&
-                !/source path endpoint|endpoint-/i.test(
-                  ride.direction.toward,
-                ) && (
-                  <AppText className="mt-1 text-xs text-text-secondary">
-                    Toward {ride.direction.toward}
-                  </AppText>
-                )}
-              <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-                {formatJourneyDistance(ride.ride_distance_meters)} ride
-              </AppText>
               {(ride.boarding.permission === "prohibited" ||
                 ride.alighting.permission === "prohibited") && (
-                <AppText className="mt-1 text-xs text-error">
+                <AppText className="mt-1 text-xs text-text-error">
                   Passenger access is prohibited here.
                 </AppText>
               )}
               {ride.route_alignment_status === "disputed" && (
-                <AppText className="mt-1 text-xs text-error">
+                <AppText className="mt-1 text-xs text-text-error">
                   This route direction is disputed.
                 </AppText>
               )}
@@ -277,17 +304,11 @@ export function JourneyTimeline({
                 }
               >
                 <AppText weight="bold" className="text-sm">
-                  {grouped
-                    ? `Transfer ${spotPhrase(transferArea, "at the suggested area")}`
-                    : `Get off ${spotPhrase(ride.alighting, "at the suggested area")}`}
+                  {sameSpot ? "Transfer" : "Get off"}{" "}
+                  {spotPhrase(transferArea, "at the suggested spot")}
                 </AppText>
                 <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-                  {spotContext(grouped ? transferArea : ride.alighting)}
-                  {next && transfer
-                    ? grouped
-                      ? `Get off ${ride.route_code} and locate ${next.route_code} nearby. Same approximate area; check safe access.`
-                      : `Transfer to ${next.route_code} · ~${formatJourneyDistance(transfer.walk.straight_line_distance_meters)} straight-line`
-                    : `~${formatJourneyDistance(detail.egress_walk.straight_line_distance_meters)} straight-line to destination`}
+                  {joinFacts(spotContext(transferArea), afterRide)}
                 </AppText>
               </Pressable>
               {((selectedStep?.kind === "transfer" &&
@@ -300,10 +321,7 @@ export function JourneyTimeline({
       })}
       <TimelineRow color="#15803D" solid connector={false}>
         <AppText weight="bold" className="text-sm">
-          Arrive at destination
-        </AppText>
-        <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-          {destinationName}
+          Arrive at {destinationName}
         </AppText>
         {detail.arrival_landmark && (
           <View className="mt-2">
