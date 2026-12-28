@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.contrib.gis.geos import Point
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -20,6 +21,7 @@ from apps.admin_operations.business_management.services.manage_business_service 
 from apps.admin_operations.system_configuration.models import AnalyticsPolicyConfiguration
 from apps.business.models import (
     Business,
+    BusinessLandmark,
     BusinessPhoto,
     BusinessSpecialtyTag,
     BusinessVouch,
@@ -119,6 +121,28 @@ class AdminBusinessDetailContractTests(SummaryFixtureMixin, APITestCase):
         self.assertEqual(data["cover_photo_url"], "https://example.com/cover.jpg")
         self.assertEqual(len(data["photos"]), 4)
         self.assertEqual(data["photos"][2]["photo_url"], first.BPHO_PHOTO_URL)
+
+    def test_landmarks_include_the_merchant_directions_read_only(self):
+        """Show the arrival landmark's directions while other landmarks stay without any."""
+        directions = "Enter the green gate beside the bakery."
+        for name, is_arrival, text in (
+            ("City Bakery", True, directions),
+            ("Town Plaza", False, ""),
+        ):
+            BusinessLandmark.objects.create(
+                LOCT_ID=self.business.LOCT_ID,
+                BLMK_NAME=name,
+                BLMK_ADDRESS="Cebu City",
+                BLMK_POINT=Point(123.9, 10.3, srid=4326),
+                BLMK_SOURCE=BusinessLandmark.LandmarkSource.CUSTOM,
+                BLMK_IS_ARRIVAL_POINT=is_arrival,
+                BLMK_ACCESS_DIRECTIONS=text,
+            )
+        landmarks = {item["name"]: item for item in self.detail()["landmarks"]}
+        self.assertTrue(landmarks["City Bakery"]["is_arrival_point"])
+        self.assertEqual(landmarks["City Bakery"]["access_directions"], directions)
+        self.assertFalse(landmarks["Town Plaza"]["is_arrival_point"])
+        self.assertEqual(landmarks["Town Plaza"]["access_directions"], "")
 
     def test_current_vouches_reconcile_and_preserve_raw_history(self):
         """Exclude retired, withdrawn and invalid evidence while retaining advisory findings."""
