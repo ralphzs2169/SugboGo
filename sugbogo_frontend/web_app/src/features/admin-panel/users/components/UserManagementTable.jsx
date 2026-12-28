@@ -14,14 +14,17 @@ import {
   USER_ROLE_OPTIONS,
   USER_STATUS_OPTIONS,
 } from "../constants/userManagement";
+import useAdminLimit from "../hooks/useAdminLimit";
 import useUsers from "../hooks/useUsers";
 import useResendAdminInvitation from "../hooks/useResendAdminInvitation";
 import useUserStatusMutations from "../hooks/useUserStatusMutations";
 import useUserTableState from "../hooks/useUserTableState";
 import {
   canCreateAdmin,
+  getAdminSeatsFullMessage,
   getCreateAdminFeedback,
 } from "../utils/adminInvitationUi";
+import AdminSeats from "./AdminSeats";
 import CreateAdminModal from "./CreateAdminModal";
 import ReactivateUserModal from "./ReactivateUserModal";
 import SuspendUserModal from "./SuspendUserModal";
@@ -35,6 +38,9 @@ export default function UserManagementTable() {
 
   const tableState = useUserTableState();
   const usersQuery = useUsers(tableState.params);
+  const canManageAdmins = canCreateAdmin(currentUser);
+  const adminSeats = useAdminLimit({ enabled: canManageAdmins });
+  const adminSeatsFullMessage = getAdminSeatsFullMessage(adminSeats.adminLimit);
   const {
     suspend,
     reactivate,
@@ -149,12 +155,17 @@ export default function UserManagementTable() {
   }
 
   function renderHeaderActions() {
-    if (!canCreateAdmin(currentUser)) {
+    if (!canManageAdmins) {
       return null;
     }
 
     return (
-      <Button icon={Plus} onClick={() => setIsCreateAdminOpen(true)}>
+      <Button
+        icon={Plus}
+        disabled={Boolean(adminSeatsFullMessage)}
+        disabledTooltip={adminSeatsFullMessage}
+        onClick={() => setIsCreateAdminOpen(true)}
+      >
         Add Admin
       </Button>
     );
@@ -162,6 +173,8 @@ export default function UserManagementTable() {
 
   return (
     <>
+      {canManageAdmins && <AdminSeats seats={adminSeats} />}
+
       <DataTable
         data={usersQuery.users}
         columns={columns}

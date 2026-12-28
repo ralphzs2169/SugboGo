@@ -22,6 +22,7 @@ class AdminActivityService:
         "category_id",
         "cluster_id",
         "specialty_tag_ids",
+        "admin_limit",
     })
     CONTEXT_FIELDS = frozenset({
         "application_id",

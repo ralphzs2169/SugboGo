@@ -10,11 +10,15 @@ from apps.admin_operations.activity_management.serializers import (
 from apps.admin_operations.activity_management.services import (
     AdminActivityService,
 )
+from apps.admin_operations.system_configuration.services.admin_limit_service import (
+    AdminLimitService,
+)
 from apps.admin_operations.user_management.activity_service import (
     UserActivityService,
 )
 from apps.admin_operations.user_management.serializers import (
     AdminCreateSerializer,
+    AdminLimitUpdateSerializer,
     AdminUserActivityQuerySerializer,
     AdminUserActivitySerializer,
     AdminUserDetailSerializer,
@@ -94,6 +98,38 @@ class AdminCreateView(APIView):
             },
             message=message,
             status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AdminLimitView(APIView):
+    """Handles Super Admin viewing and changing of the Admin limit."""
+
+    permission_classes = SUPER_ADMIN_USER_PERMISSIONS
+
+    def get(self, request):
+        """Returns seats in use, the current limit, and the allowed range."""
+        return success_response(
+            data=AdminLimitService.get_summary(
+                actor=request.user,
+            ),
+            message="Admin limit retrieved successfully.",
+        )
+
+    def patch(self, request):
+        """Changes the current limit within the allowed range."""
+        serializer = AdminLimitUpdateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(
+            raise_exception=True,
+        )
+
+        return success_response(
+            data=AdminLimitService.set_limit(
+                actor=request.user,
+                limit=serializer.validated_data["limit"],
+            ),
+            message="Admin limit updated successfully.",
         )
 
 

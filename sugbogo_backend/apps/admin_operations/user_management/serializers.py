@@ -36,6 +36,12 @@ class AdminCreateSerializer(serializers.Serializer):
         return email
 
 
+class AdminLimitUpdateSerializer(serializers.Serializer):
+    """Validates the requested number of Admin seats."""
+
+    limit = serializers.IntegerField()
+
+
 class AdminUserListQuerySerializer(serializers.Serializer):
     """Validates administrator user-list query parameters."""
 

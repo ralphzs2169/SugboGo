@@ -96,7 +96,7 @@ def safe_state(
             ):
                 result[key] = item
             elif (
-                key in ("category_id", "cluster_id")
+                key in ("category_id", "cluster_id", "admin_limit")
                 and type(item) is int
                 and item > 0
             ):

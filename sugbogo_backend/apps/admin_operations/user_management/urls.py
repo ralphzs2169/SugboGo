@@ -14,6 +14,11 @@ urlpatterns = [
         name="admin-create",
     ),
     path(
+        "admin-limit/",
+        views.AdminLimitView.as_view(),
+        name="admin-limit",
+    ),
+    path(
         "<int:user_id>/",
         views.AdminUserDetailView.as_view(),
         name="admin-user-detail",

@@ -28,6 +28,7 @@ class AdminActivity(models.Model):
             "Analytics policy revision",
         )
         ADMIN_CREATED = "admin_created", "Admin created"
+        ADMIN_LIMIT_CHANGED = "admin_limit_changed", "Admin limit changed"
         USER_SUSPENDED = "user_suspended", "User suspended"
         USER_REACTIVATED = "user_reactivated", "User reactivated"
         USER_EMAIL_MANUALLY_VERIFIED = (
@@ -277,6 +278,7 @@ class AdminActivity(models.Model):
         """Map explicitly administrative action constants without reclassifying author activity."""
         return {
             cls.Action.ADMIN_CREATED: cls.Module.USER,
+            cls.Action.ADMIN_LIMIT_CHANGED: cls.Module.SYSTEM_CONFIGURATION,
             cls.Action.USER_SUSPENDED: cls.Module.USER,
             cls.Action.USER_REACTIVATED: cls.Module.USER,
             cls.Action.USER_EMAIL_MANUALLY_VERIFIED: cls.Module.USER,

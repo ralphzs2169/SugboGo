@@ -10,6 +10,9 @@ from apps.admin_operations.activity_management.models import AdminActivity
 from apps.admin_operations.activity_management.services import (
     AdminActivityService,
 )
+from apps.admin_operations.system_configuration.services.admin_limit_service import (
+    AdminLimitService,
+)
 from apps.authentication.services.session_service import SessionService
 from apps.authentication.services.verification_service import EmailVerificationService
 from apps.merchant_application.models import MerchantApplication
@@ -36,7 +39,7 @@ class UserManagementService:
         first_name: str,
         last_name: str,
     ) -> User:
-        """Creates and audits one pending Admin account without a password."""
+        """Creates and audits one pending Admin account when a seat is free."""
         UserManagementService._validate_super_admin_actor(actor)
         # Canonicalizing the complete address lets the database's existing
         # unique constraint close same-email races without a new CI index.
@@ -50,6 +53,8 @@ class UserManagementService:
                     "email": "An account with this email already exists.",
                 },
             )
+
+        AdminLimitService.reserve_seat()
 
         try:
             invited_admin = User.objects.create_user(

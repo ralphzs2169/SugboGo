@@ -106,6 +106,11 @@ class RecentDecisionsService:
             "user",
             None,
         ),
+        AdminActivity.Action.ADMIN_LIMIT_CHANGED: (
+            "Admin limit changed",
+            "admin_limit",
+            None,
+        ),
     }
 
     @classmethod
@@ -338,6 +343,8 @@ class RecentDecisionsService:
             ):
                 return user.full_name
             return "User unavailable"
+        if entity_type == "admin_limit":
+            return "Admin seats"
 
         business_name = businesses.get(event["_business_id"])
         if entity_type == "review":

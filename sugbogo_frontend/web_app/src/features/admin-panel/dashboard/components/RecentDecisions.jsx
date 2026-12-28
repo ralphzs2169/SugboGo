@@ -1,4 +1,4 @@
-import { Check, ChevronRight, CircleX, Gavel, History, UserRoundCheck, UserRoundX } from "lucide-react";
+import { Check, ChevronRight, CircleX, Gavel, History, UserRoundCheck, UserRoundX, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatTimestamp } from "../../analytics/utils/presentation";
 import {
@@ -25,6 +25,7 @@ const DECISION_ICONS = {
   reported_review_rejected: REJECTED_ICON,
   user_suspended: { icon: UserRoundX, tone: "bg-warning/10 text-warning" },
   user_reactivated: { icon: UserRoundCheck, tone: "bg-success/10 text-success" },
+  admin_limit_changed: { icon: UsersRound, tone: "bg-info/10 text-info" },
   review_dispute_upheld: { icon: Gavel, tone: "bg-success/10 text-success" },
   review_dispute_dismissed: { icon: Gavel, tone: "bg-info/10 text-info" },
 };
