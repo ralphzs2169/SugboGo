@@ -7,6 +7,7 @@ from django.db import connection
 from rest_framework.exceptions import ValidationError
 
 from apps.transit.models import TransitPoint
+from apps.transit.services.stored_route_position_service import line_coordinates
 
 
 POINT_PATH_TOLERANCE_METERS = 25
@@ -75,10 +76,12 @@ class TransitSpatialValidationService:
             not isinstance(geometry, LineString) or geometry.empty
             or geometry.srid != 4326
             or any(
-                len(pair) != 2 or any(not math.isfinite(value) for value in pair)
-                for pair in geometry.coords
+                len(pair) != 2
+                or not all(math.isfinite(value) for value in pair)
+                or not -180 <= pair[0] <= 180
+                or not -90 <= pair[1] <= 90
+                for pair in line_coordinates(geometry)
             )
-            or any(not -180 <= lon <= 180 or not -90 <= lat <= 90 for lon, lat in geometry.coords)
             or geometry.length <= 0 or not geometry.valid or not geometry.simple
         ):
             raise ValidationError({

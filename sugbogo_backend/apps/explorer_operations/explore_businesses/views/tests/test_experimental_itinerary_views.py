@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.gis.geos import LineString, MultiPolygon, Point, Polygon
 from django.core import signing
+from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -47,6 +48,8 @@ def use_places(test, *, corners=(), landmarks=()):
 )
 class ExperimentalItineraryViewTests(TestCase):
     def setUp(self):
+        # Request counts are kept between tests and would reach the general rate limit.
+        cache.clear()
         self.enterContext(patch.object(ScopedRateThrottle, "THROTTLE_RATES", {
             "experimental_itinerary_search": "100/min",
             "experimental_itinerary_detail": "100/min",

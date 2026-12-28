@@ -26,11 +26,13 @@ from apps.transit.services.route_connection_service import (
     TransferValidationStatus,
     iter_eligible_route_pairs,
 )
+from apps.transit.services.stored_route_position_service import StoredRoutePosition
 
 INDEX_NAME = "graph.pair-index"
 INDEX_FORMAT = 1
 GRAPH_FORMAT = 1
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+POINT_PATTERN = re.compile(r"SRID=4326;POINT \((-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)\)", re.ASCII)
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 VALID_STATUSES = {status.value for status in TransferValidationStatus}
 
@@ -111,6 +113,16 @@ def _point(ewkt):
     ):
         raise ValueError("Invalid connection point in graph block.")
     return point
+
+
+def _position(ewkt, fraction):
+    """Read the usual point text directly and leave anything else to the full check."""
+    match = POINT_PATTERN.fullmatch(ewkt)
+    if match is not None:
+        longitude, latitude = float(match[1]), float(match[2])
+        if -180 <= longitude <= 180 and -90 <= latitude <= 90:
+            return StoredRoutePosition.from_coordinates(longitude, latitude, fraction)
+    return RoutePosition(_point(ewkt), fraction)
 
 
 class _GraphSource:
@@ -519,8 +531,8 @@ class DevelopmentConnectionGraphIndex:
             yield RouteConnection(
                 from_variant_id=source,
                 to_variant_id=target,
-                alighting_position=RoutePosition(_point(alighting_point), alighting),
-                boarding_position=RoutePosition(_point(boarding_point), boarding),
+                alighting_position=_position(alighting_point, alighting),
+                boarding_position=_position(boarding_point, boarding),
                 straight_line_distance_meters=distance,
                 validation_status=TransferValidationStatus(status),
             )

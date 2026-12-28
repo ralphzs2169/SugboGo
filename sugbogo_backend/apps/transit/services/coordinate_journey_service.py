@@ -7,7 +7,7 @@ from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 from heapq import nsmallest
-from itertools import batched
+from itertools import accumulate, batched, pairwise
 from typing import TYPE_CHECKING
 
 from django.contrib.gis.geos import LineString, Point
@@ -42,6 +42,7 @@ from apps.transit.services.directional_transfer_search import (
     DirectionalSearchProgress,
     DirectionalTransferSearch,
 )
+from apps.transit.services.stored_route_position_service import line_coordinates
 from apps.transit.services.route_connection_service import (
     MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
     RouteConnection,
@@ -178,6 +179,10 @@ def journey_ranking_cost_meters(
     )
 
 
+# About one millimeter, which absorbs rounding but not a different position.
+POSITION_TOLERANCE_DEGREES = 1e-8
+
+
 @dataclass(frozen=True)
 class _RideRequest:
     """A pair of ordered positions awaiting a shared PostGIS ride measurement."""
@@ -213,21 +218,57 @@ class _JourneyRequest:
     egress_distance_meters: float
 
 
-def _position_matches_geometry(
-    position: RoutePosition,
-    geometry: LineString,
-) -> bool:
-    """Discard supplied positions that disagree with their current line and fraction."""
-    if (
-        not 0 <= position.fraction <= 1
-        or not isinstance(position.point, Point)
-        or position.point.srid != 4326
-        or position.point.empty
-        or position.point.hasz
-    ):
-        return False
-    expected = geometry.interpolate_normalized(position.fraction)
-    return expected.equals_exact(position.point, tolerance=1e-8)
+class _RouteChecks:
+    """Check connections against their routes, reading each geometry once per search."""
+
+    def __init__(self, routes: Mapping[int, LineString]):
+        self.routes = routes
+        self._measures = {}
+        self._same = {}
+
+    def same_geometry(self, source: int, target: int) -> bool:
+        """Compare a pair of routes once instead of once for each connection."""
+        pair = (source, target)
+        if pair not in self._same:
+            self._same[pair] = self.routes[source].equals_exact(self.routes[target])
+        return self._same[pair]
+
+    def _expected(self, variant_id: int, fraction: float) -> tuple[float, float]:
+        """Interpolate along the planar length, as GEOS and PostGIS do for WGS84 lines."""
+        if variant_id not in self._measures:
+            coordinates = line_coordinates(self.routes[variant_id])
+            self._measures[variant_id] = coordinates, list(accumulate(
+                (math.dist(start, end) for start, end in pairwise(coordinates)),
+                initial=0.0,
+            ))
+        coordinates, lengths = self._measures[variant_id]
+        target = fraction * lengths[-1]
+        index = bisect_right(lengths, target)
+        if index == len(lengths):
+            return coordinates[-1]
+        start, end = coordinates[index - 1], coordinates[index]
+        share = (target - lengths[index - 1]) / (lengths[index] - lengths[index - 1])
+        return (
+            start[0] + (end[0] - start[0]) * share,
+            start[1] + (end[1] - start[1]) * share,
+        )
+
+    def matches(self, position: RoutePosition, variant_id: int) -> bool:
+        """Discard supplied positions that disagree with their current line and fraction."""
+        if not 0 <= position.fraction <= 1:
+            return False
+        coordinates = getattr(position, "coordinates", None)
+        if coordinates is None:
+            point = position.point
+            if (
+                not isinstance(point, Point)
+                or point.srid != 4326
+                or point.empty
+                or point.hasz
+            ):
+                return False
+            coordinates = point.coords
+        return math.dist(coordinates, self._expected(variant_id, position.fraction)) <= POSITION_TOLERANCE_DEGREES
 
 
 def _eligible_connections(
@@ -237,8 +278,11 @@ def _eligible_connections(
     route_codes: Mapping[int, str],
     limits: CoordinateJourneySearchLimits,
     allow_provisional_transfers: bool,
+    checks: _RouteChecks | None = None,
 ) -> dict[int, list[RouteConnection]]:
     """Resolve duplicate evidence and index usable directed connections by source."""
+    if checks is None:
+        checks = _RouteChecks(routes)
     status_priority = {
         TransferValidationStatus.PROVISIONAL: 0,
         TransferValidationStatus.PEDESTRIAN_VALIDATED: 1,
@@ -253,14 +297,14 @@ def _eligible_connections(
             source not in routes
             or target not in routes
             or route_codes[source] == route_codes[target]
-            or routes[source].equals_exact(routes[target])
+            or checks.same_geometry(source, target)
             or not isinstance(candidate.validation_status, TransferValidationStatus)
             or not math.isfinite(distance)
             or distance < 0
             or not 0 < candidate.alighting_position.fraction <= 1
             or not 0 <= candidate.boarding_position.fraction < 1
-            or not _position_matches_geometry(candidate.alighting_position, routes[source])
-            or not _position_matches_geometry(candidate.boarding_position, routes[target])
+            or not checks.matches(candidate.alighting_position, source)
+            or not checks.matches(candidate.boarding_position, target)
         ):
             continue
 
@@ -431,6 +475,7 @@ def _indexed_transfer_requests(
 ):
     """Read each relevant pair once and construct requests from forward paths."""
     stats = progress.directional
+    checks = _RouteChecks(routes)
 
     def read_pair(
         source,
@@ -460,6 +505,7 @@ def _indexed_transfer_requests(
             route_codes=route_codes,
             limits=limits,
             allow_provisional_transfers=allow_provisional_transfers,
+            checks=checks,
         )
         usable = outgoing.get(source, [])
         stats.eligible_connections += len(usable)
