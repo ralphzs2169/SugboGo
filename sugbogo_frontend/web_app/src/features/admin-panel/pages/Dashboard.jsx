@@ -6,8 +6,6 @@ import {
   History,
   Info,
   ListChecks,
-  Timer,
-  Users,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/features/auth/storage/auth.store";
@@ -18,10 +16,8 @@ import navigation from "../config/sidebarNavigation";
 import { formatTimestamp } from "../analytics/utils/presentation";
 import NeedsAttention from "../dashboard/components/NeedsAttention";
 import PriorityWorklist from "../dashboard/components/PriorityWorklist";
-import ApplicationReviewAging from "../dashboard/components/ApplicationReviewAging";
 import PlatformOverviewKpis from "../dashboard/components/PlatformOverviewKpis";
 import PlatformActivity from "../dashboard/components/PlatformActivity";
-import UserDistribution from "../dashboard/components/UserDistribution";
 import BusinessHealth from "../dashboard/components/BusinessHealth";
 import RecentDecisions from "../dashboard/components/RecentDecisions";
 import DashboardQuerySection from "../dashboard/components/DashboardQuerySection";
@@ -115,10 +111,9 @@ export default function Dashboard() {
         </div>
         {updatedAt && (
           <p className="text-xs leading-relaxed text-text-secondary sm:text-right">
-            Latest source update{" "}
+            Updated{" "}
             <time dateTime={updatedAt}>{formatTimestamp(updatedAt)}</time>{" "}
             PHT
-            <span className="block">Sections refresh independently.</span>
           </p>
         )}
       </div>
@@ -135,13 +130,12 @@ export default function Dashboard() {
         skeletonVariant="queues"
         informationAction={informationTrigger("Administrative Queues")}
         icon={ClipboardList}
-        description="Open review workflows and pending cases. Categories may overlap."
         framed={false}
       >
         {(data) => <NeedsAttention summary={data} />}
       </DashboardQuerySection>
 
-      {/* Seven-day activity beside current account composition */}
+      {/* Seven-day activity beside current score coverage */}
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
           <PlatformActivity
@@ -154,68 +148,34 @@ export default function Dashboard() {
             }
           />
         </div>
-        <DashboardQuerySection
-          query={platformOverview}
-          label="User Distribution"
-          informationAction={informationTrigger("User Distribution")}
-          icon={Users}
-          description="Registered accounts by role"
-        >
-          {(data) => <UserDistribution distribution={data.user_distribution} />}
-        </DashboardQuerySection>
-      </div>
-
-      {/* Mixed pending work keeps its backend ordering and dedicated workflow links */}
-      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
-          <DashboardQuerySection
-            query={priorityWorklist}
-            label="Priority Worklist"
-            informationAction={informationTrigger("Priority Worklist")}
-            icon={ListChecks}
-            description="Up to 5 priority items · Overdue applications first · PHT"
-          >
-            {(data) => <PriorityWorklist items={data.items} />}
-          </DashboardQuerySection>
-        </div>
-        <DashboardQuerySection
-          query={summary}
-          label="Application Review Aging"
-          informationAction={informationTrigger("Application Review Aging")}
-          icon={Timer}
-          description="Submitted applications · Elapsed weekdays"
-        >
-          {(data) => (
-            <ApplicationReviewAging
-              aging={data.applications?.aging}
-              pendingReview={data.applications?.pending_review}
-              onRetry={() => summary.refetch()}
-              retrying={summary.isFetching}
-            />
-          )}
-        </DashboardQuerySection>
-      </div>
-
-      {/* Persisted decisions and score markers describe separate operational concerns */}
-      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
-          <DashboardQuerySection
-            query={recentDecisions}
-            label="Recent Administrative Decisions"
-            informationAction={informationTrigger(
-              "Recent Administrative Decisions",
-            )}
-            icon={History}
-            description="Latest 5 administrative decisions · PHT"
-          >
-            {(data) => <RecentDecisions items={data.items} />}
-          </DashboardQuerySection>
-        </div>
         <BusinessHealth
           scores={scores}
           canViewScores={canViewScores}
           informationAction={informationTrigger("Discovery Score Health")}
         />
+      </div>
+
+      {/* Pending work keeps its backend ordering beside the latest recorded decisions */}
+      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-2">
+        <DashboardQuerySection
+          query={priorityWorklist}
+          label="Priority Worklist"
+          informationAction={informationTrigger("Priority Worklist")}
+          icon={ListChecks}
+          description="Overdue first"
+        >
+          {(data) => <PriorityWorklist items={data.items} />}
+        </DashboardQuerySection>
+        <DashboardQuerySection
+          query={recentDecisions}
+          label="Recent Administrative Decisions"
+          informationAction={informationTrigger(
+            "Recent Administrative Decisions",
+          )}
+          icon={History}
+        >
+          {(data) => <RecentDecisions items={data.items} />}
+        </DashboardQuerySection>
       </div>
 
       {/* The existing navigation policy controls the Analytics entry point */}
@@ -229,14 +189,9 @@ export default function Dashboard() {
               aria-hidden="true"
               className="h-5 w-5 shrink-0 text-text-secondary"
             />
-            <div>
-              <span className="block text-base font-semibold">
-                Explore detailed Analytics
-              </span>
-              <span className="mt-1 block text-xs font-normal text-text-secondary">
-                Performance, discovery, onboarding trends, and reports.
-              </span>
-            </div>
+            <span className="text-base font-semibold">
+              Explore detailed Analytics
+            </span>
           </div>
           <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
         </Link>

@@ -97,9 +97,6 @@ export default function PlatformOverviewKpis({
         </h2>
         {informationAction}
       </div>
-      <p className="-mt-2 mb-3 text-xs text-text-secondary">
-        Reviews and vouches · Last 7 days · PHT
-      </p>
       {/* Initial failures are presented once for the complete KPI section. */}
       {initialFailures.length > 0 && (
         <DataErrorState
@@ -144,7 +141,7 @@ export default function PlatformOverviewKpis({
                   <span className="text-4xl">{formatCount(metric.value(data))}</span>
                 )}
                 measurementLabel={metric.scope === "Last 7 days" ? (
-                  <span>Prev. period: {formatCount(data.activity?.previous?.[metric.key])}</span>
+                  <span>Last 7 days · Prev. period: {formatCount(data.activity?.previous?.[metric.key])}</span>
                 ) : metric.scope}
                 visualization={
                   metric.key === "active_businesses" ? (
