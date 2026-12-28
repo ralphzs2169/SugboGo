@@ -51,7 +51,7 @@ export default function PlatformOverviewKpis({
   const hasLoadedMetrics = [overview, summary].some((query) => query.data != null);
   const metrics = [
     {
-      label: "Active Accounts",
+      label: "Active Explorers and Merchants",
       key: "active_accounts",
       query: overview,
       icon: Users,
