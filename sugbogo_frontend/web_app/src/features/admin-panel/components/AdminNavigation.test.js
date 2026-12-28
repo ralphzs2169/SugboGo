@@ -14,10 +14,14 @@ let container;
 let SidebarLink;
 let navigation;
 const pages = {};
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -61,6 +65,8 @@ afterEach(async () => {
   container.remove();
 });
 after(async () => {
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   await server.close();
   dom.window.close();
   for (const key of ["window", "document", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT"]) {
