@@ -58,13 +58,16 @@ const summary = {
 test("shared cards show visible heading, scope, counts, and request actions", () => {
   const html = renderMetrics({ data: summary });
   assert.match(html, /<h2[^>]*>.*Update Request Overview<\/h2>/s);
-  assert.match(html, /Location &amp; Landmarks · Business #7 · PHT/);
+  assert.match(html, /Location &amp; Landmarks · Business #7/);
   assert.match(html, /Pending Requests: 3\. Filter queue/);
   assert.match(html, /Oldest Pending: 2 days\. Open request/);
   assert.match(html, /Aging Requests: 1\. Filter queue/);
   assert.match(html, /Resolved Today: 2\. Filter queue/);
-  assert.match(html, /48\+ elapsed hours pending, weekends included/);
-  assert.match(html, /independent of search and status filters/);
+  assert.match(html, /48\+ elapsed hours pending/);
+  // The explanation now sits in the info icon beside the heading.
+  assert.match(html, /aria-label="About Update Request Overview"/);
+  assert.match(html, /Search and the status filter do not change them/);
+  assert.match(html, /Waiting hours include weekends/);
 });
 
 test("empty queues preserve zeros and do not offer a nonexistent oldest request", () => {
