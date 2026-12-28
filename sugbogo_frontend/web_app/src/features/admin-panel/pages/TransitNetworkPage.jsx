@@ -17,7 +17,7 @@ export default function TransitNetworkPage() {
           { label: "Setup" },
           { label: "Transit Network" },
         ]}
-        title="Transit Network"
+        title="Transit Network Management"
       />
 
       {/* Transit management workspace */}

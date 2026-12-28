@@ -379,8 +379,8 @@ test("the sidebar groups and metadata expose every destination once to both Admi
         ["Moderation & Integrity", "/admin-panel/moderation-integrity"],
       ]],
       ["Records", [
-        ["Businesses", "/admin-panel/businesses"],
-        ["Users", "/admin-panel/users/all"],
+        ["Business Management", "/admin-panel/businesses"],
+        ["All Users", "/admin-panel/users/all"],
         ["All Reviews", "/admin-panel/reviews"],
         ["Payments", "/admin-panel/payments"],
       ]],
@@ -403,5 +403,5 @@ test("the sidebar groups and metadata expose every destination once to both Admi
     assert.equal(items.some((item) => item.to === `/admin-panel/${path}`), false);
   }
   assert.equal(Object.hasOwn(metadata, "/admin-panel/explore-configuration"), false);
-  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy");
+  assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy Management");
 });

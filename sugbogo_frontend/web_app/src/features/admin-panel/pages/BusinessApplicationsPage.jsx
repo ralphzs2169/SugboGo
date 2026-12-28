@@ -42,7 +42,7 @@ export default function BusinessApplicationsPage() {
             label: "Merchant Applications",
           },
         ]}
-        title="Merchant Applications"
+        title="Merchant Application Management"
       />
 
       <PageLoadScope>

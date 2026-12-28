@@ -25,7 +25,7 @@ export default function BusinessesPage() {
             label: "Businesses",
           },
         ]}
-        title="Businesses"
+        title="Business Management"
       />
 
       {/* Business overview */}

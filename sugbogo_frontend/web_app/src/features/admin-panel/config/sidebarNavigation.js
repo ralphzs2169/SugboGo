@@ -67,7 +67,7 @@ const navigation = [
       {
         type: "link",
         to: "/admin-panel/businesses",
-        label: "Businesses",
+        label: "Business Management",
         Icon: MdStorefront,
         roles: ["admin", "super_admin"],
         activePaths: [
@@ -78,7 +78,7 @@ const navigation = [
       {
         type: "link",
         to: "/admin-panel/users/all",
-        label: "Users",
+        label: "All Users",
         Icon: FiUsers,
         roles: ["admin", "super_admin"],
         activePaths: [

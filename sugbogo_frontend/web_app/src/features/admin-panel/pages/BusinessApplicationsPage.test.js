@@ -214,7 +214,7 @@ test("four operational cards show backend values without historical indicators",
   assert.match(metricCard("Oldest Pending").textContent, /8 business days$/);
   assert.doesNotMatch(container.textContent, /Approval Rate|Resubmission Rate|SLA Compliance|last week|this week/);
   assert.equal(container.querySelector(".recharts-wrapper"), null);
-  assert.equal(container.querySelector("h1").textContent, "Merchant Applications");
+  assert.equal(container.querySelector("h1").textContent, "Merchant Application Management");
   const deadline = container.querySelector("button[aria-expanded]");
   const details = document.getElementById(deadline.getAttribute("aria-controls"));
   assert.equal(deadline.getAttribute("aria-expanded"), "false");
