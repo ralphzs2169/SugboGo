@@ -1,13 +1,8 @@
 export const PAGE_METADATA = {
-  "/admin-panel/explore-configuration": {
-    title: "Explore Configuration",
-    subtitle:
-      "Manage discovery shortcuts and navigation entry points shown to explorers.",
-  },
   "/admin-panel/business-taxonomy": {
     title: "Business Taxonomy Management",
     subtitle:
-      "Manage business clusters, categories, and specialty tags used throughout SugboGo.",
+      "Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers.",
   },
   "/admin-panel/dashboard": {
     title: "Dashboard",

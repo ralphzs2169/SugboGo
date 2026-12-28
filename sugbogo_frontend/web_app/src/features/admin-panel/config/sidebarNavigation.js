@@ -2,7 +2,6 @@ import {
   FiBarChart2,
   FiShield,
   FiUsers,
-  FiCompass,
   FiMapPin,
   FiCheckSquare,
   FiEdit,
@@ -90,13 +89,6 @@ const navigation = [
   {
     section: "Discovery",
     items: [
-      {
-        type: "link",
-        to: "/admin-panel/explore-configuration",
-        label: "Explore Configuration",
-        Icon: FiCompass,
-        roles: ["admin", "super_admin"],
-      },
       {
         type: "link",
         to: "/admin-panel/transit-network",

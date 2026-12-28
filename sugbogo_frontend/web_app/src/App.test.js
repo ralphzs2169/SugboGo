@@ -257,5 +257,5 @@ test("sidebar destinations and page metadata exclude retired pages", () => {
     assert.equal(Object.hasOwn(metadata, path), false);
   }
   assert.ok(destinations.includes("/admin-panel/activity-logs"));
-  assert.ok(destinations.includes("/admin-panel/explore-configuration"));
+  assert.equal(destinations.includes("/admin-panel/explore-configuration"), false);
 });
