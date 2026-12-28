@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import DataErrorState from "@/shared/components/errors/DataErrorState";
 
+import InfoTooltip from "../../components/InfoTooltip";
 import { getAdminSeatsFullMessage } from "../utils/adminInvitationUi";
 import ChangeAdminLimitModal from "./ChangeAdminLimitModal";
 
@@ -32,9 +33,16 @@ export default function AdminSeats({ seats }) {
       aria-label="Admin seats"
       className="-mt-2 mb-3 text-xs leading-5 text-text-secondary"
     >
-      <p>
-        Admin seats: {adminLimit.used} of {adminLimit.limit}
-        <span aria-hidden="true"> · </span>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <span>
+          Admin seats: {adminLimit.used} of {adminLimit.limit}
+        </span>
+        <InfoTooltip
+          title="Admin seats"
+          text="Invited, active, and suspended Admins each use a seat. Super Admins don't use a seat."
+          size="sm"
+        />
+        <span aria-hidden="true">·</span>
         <button
           type="button"
           onClick={() => setIsChangeOpen(true)}
@@ -42,10 +50,8 @@ export default function AdminSeats({ seats }) {
         >
           Change limit
         </button>
-      </p>
-      <p>
-        {fullMessage ?? "Invited, active, and suspended Admins each use a seat."}
-      </p>
+      </div>
+      {fullMessage && <p>{fullMessage}</p>}
 
       {isChangeOpen && (
         <ChangeAdminLimitModal

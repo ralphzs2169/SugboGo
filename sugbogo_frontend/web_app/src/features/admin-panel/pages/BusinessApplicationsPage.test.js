@@ -27,6 +27,9 @@ let applicationKeys;
 let dashboardKeys;
 let overviewKey;
 
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
+
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost",
@@ -35,6 +38,8 @@ before(async () => {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Event = dom.window.Event;
+  globalThis.CustomEvent = dom.window.CustomEvent;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   ({ createRoot } = await import("react-dom/client"));
   server = await createServer({
@@ -120,6 +125,8 @@ afterEach(async () => {
 });
 
 after(async () => {
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   await server?.close();
   dom.window.close();
   delete globalThis.__statisticsTransport;
@@ -215,7 +222,13 @@ test("four operational cards show backend values without historical indicators",
   assert.doesNotMatch(container.textContent, /Approval Rate|Resubmission Rate|SLA Compliance|last week|this week/);
   assert.equal(container.querySelector(".recharts-wrapper"), null);
   assert.equal(container.querySelector("h1").textContent, "Merchant Application Management");
-  assert.match(container.textContent, /how close they are to the deadline/);
+  assert.match(
+    container
+      .querySelector('button[aria-label="About Merchant Application Overview"]')
+      .getAttribute("data-tooltip-content"),
+    /how close they are to the deadline/,
+  );
+  assert.doesNotMatch(container.textContent, /how close they are to the deadline/);
   assert.match(container.textContent, /9 total · 0 approved · 0 rejected/);
   assert.equal(
     new Set([...container.querySelectorAll(".text-3xl")].map((number) => number.className)).size,

@@ -13,6 +13,8 @@ const { JSDOM } = createRequire(resolve("../mobile/package.json"))("jsdom");
 const originalToastError = toast.error;
 const originalToastDismiss = toast.dismiss;
 const originalTimezone = process.env.TZ;
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
 let server;
 let dom;
 let root;
@@ -47,6 +49,8 @@ before(async () => {
   });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -168,6 +172,8 @@ afterEach(async () => {
 after(async () => {
   toast.error = originalToastError;
   toast.dismiss = originalToastDismiss;
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   if (originalTimezone === undefined) delete process.env.TZ;
   else process.env.TZ = originalTimezone;
   await server?.close();
@@ -252,7 +258,12 @@ test("overview skeletons resolve independently of directory filters and preserve
   assert.equal(document.title, "User Management | SugboGo Admin");
   assert.equal(container.querySelector("h1").textContent, "User Management");
   assert.match(container.textContent, /User Overview/);
-  assert.match(container.textContent, /Current account status and assigned roles/);
+  assert.match(
+    container
+      .querySelector('button[aria-label="About User Overview"]')
+      .getAttribute("data-tooltip-content"),
+    /Current account status and assigned roles/,
+  );
   assert.match(card("Merchants").textContent, /Merchant accounts · all statuses/);
   assert.ok(container.querySelector('table[aria-label="All users"]'));
   for (const [title, value] of [
