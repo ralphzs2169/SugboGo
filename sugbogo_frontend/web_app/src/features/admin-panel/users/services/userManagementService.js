@@ -49,6 +49,23 @@ export async function reactivateUser(userId) {
   return response.data;
 }
 
+export async function removeAdminAccess(userId, removal) {
+  const response = await apiClient.post(
+    `${BASE_URL}${userId}/remove-admin-access/`,
+    removal,
+  );
+
+  return response.data;
+}
+
+export async function cancelAdminInvitation(userId) {
+  const response = await apiClient.post(
+    `${BASE_URL}${userId}/cancel-invitation/`,
+  );
+
+  return response.data;
+}
+
 export async function verifyUserEmail(userId, attestation) {
   const response = await apiClient.post(
     `${BASE_URL}${userId}/verify-email/`,

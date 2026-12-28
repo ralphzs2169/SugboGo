@@ -70,7 +70,7 @@ class AdminLimitService:
         )
 
     @staticmethod
-    def _lock_configuration() -> AdminLimitConfiguration:
+    def lock_configuration() -> AdminLimitConfiguration:
         """Locks the single limit row so that seat checks run one at a time."""
         AdminLimitConfiguration.objects.get_or_create(ALC_ID=1)
 
@@ -83,7 +83,7 @@ class AdminLimitService:
     @classmethod
     def reserve_seat(cls) -> None:
         """Holds the limit lock until commit and rejects an account without a free seat."""
-        configuration = cls._lock_configuration()
+        configuration = cls.lock_configuration()
         used = cls.count_used_seats()
         limit = configuration.ALC_LIMIT
 
@@ -103,7 +103,7 @@ class AdminLimitService:
     def set_limit(cls, *, actor: User, limit: int) -> dict:
         """Changes the limit within its allowed range and records the change."""
         cls._validate_super_admin_actor(actor)
-        configuration = cls._lock_configuration()
+        configuration = cls.lock_configuration()
         used = cls.count_used_seats()
         previous_limit = configuration.ALC_LIMIT
 

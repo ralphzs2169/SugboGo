@@ -1,3 +1,5 @@
+import { canManageUserStatus } from "../constants/userManagement.js";
+
 export const CREATE_ADMIN_FIELDS = ["first_name", "last_name", "email"];
 
 export function canCreateAdmin(actor) {
@@ -11,6 +13,29 @@ export function canResendAdminInvitation(actor, targetUser) {
     targetUser?.status === "pending" &&
     targetUser?.invitation_resend_eligible === true
   );
+}
+
+/** Limits permanent removal to a Super Admin acting on another active or suspended Admin. */
+export function canRemoveAdminAccess(actor, targetUser) {
+  return (
+    canCreateAdmin(actor) &&
+    canManageUserStatus(actor, targetUser) &&
+    targetUser.role === "admin" &&
+    ["active", "suspended"].includes(targetUser.status)
+  );
+}
+
+export function canCancelAdminInvitation(actor, targetUser) {
+  return (
+    canCreateAdmin(actor) &&
+    targetUser?.role === "admin" &&
+    targetUser?.status === "pending"
+  );
+}
+
+/** Identifies an Admin who must accept a new invitation instead of signing straight in. */
+export function isDisabledAdmin(user) {
+  return user?.role === "admin" && user?.status === "disabled";
 }
 
 /** Explains why no seat is free, or returns null while the server can still accept an Admin. */
@@ -66,6 +91,26 @@ export function buildCreateAdminPayload(values) {
     first_name: values.first_name.trim(),
     last_name: values.last_name.trim(),
     email: values.email.trim(),
+  };
+}
+
+/** Describes a reactivation, including whether a restored Admin's invitation was delivered. */
+export function getReactivationFeedback(result) {
+  if (result?.data?.invitation_email_sent === undefined) {
+    return { kind: "success", message: "User reactivated successfully." };
+  }
+
+  if (result.data.invitation_email_sent) {
+    return {
+      kind: "success",
+      message: "Admin restored. A new invitation email was sent.",
+    };
+  }
+
+  return {
+    kind: "warning",
+    message:
+      "Admin restored, but the invitation email could not be sent. You can resend the invitation from the user's actions menu.",
   };
 }
 

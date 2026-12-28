@@ -106,6 +106,21 @@ class RecentDecisionsService:
             "user",
             None,
         ),
+        AdminActivity.Action.ADMIN_ACCESS_REMOVED: (
+            "Admin access removed",
+            "user",
+            None,
+        ),
+        AdminActivity.Action.ADMIN_INVITATION_CANCELLED: (
+            "Admin invitation cancelled",
+            "user",
+            None,
+        ),
+        AdminActivity.Action.ADMIN_RESTORED: (
+            "Admin restored",
+            "user",
+            None,
+        ),
         AdminActivity.Action.ADMIN_LIMIT_CHANGED: (
             "Admin limit changed",
             "admin_limit",

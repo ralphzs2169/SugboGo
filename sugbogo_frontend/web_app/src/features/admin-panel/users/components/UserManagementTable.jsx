@@ -23,10 +23,13 @@ import {
   canCreateAdmin,
   getAdminSeatsFullMessage,
   getCreateAdminFeedback,
+  getReactivationFeedback,
 } from "../utils/adminInvitationUi";
 import AdminSeats from "./AdminSeats";
+import CancelInvitationModal from "./CancelInvitationModal";
 import CreateAdminModal from "./CreateAdminModal";
 import ReactivateUserModal from "./ReactivateUserModal";
+import RemoveAdminAccessModal from "./RemoveAdminAccessModal";
 import SuspendUserModal from "./SuspendUserModal";
 
 export default function UserManagementTable() {
@@ -48,6 +51,12 @@ export default function UserManagementTable() {
     isReactivating,
     suspendError,
     reactivateError,
+    removeAccess,
+    cancelInvitation,
+    isRemovingAccess,
+    isCancellingInvitation,
+    removeAccessError,
+    cancelInvitationError,
   } = useUserStatusMutations();
   const {
     resendInvitation,
@@ -63,6 +72,14 @@ export default function UserManagementTable() {
     toastId: "admin-user-reactivate-error",
     fallbackMessage: "Unable to reactivate the user. Please try again.",
   });
+  useApiErrorNotification(removeAccessError, {
+    toastId: "admin-access-remove-error",
+    fallbackMessage: "Unable to remove Admin access. Please try again.",
+  });
+  useApiErrorNotification(cancelInvitationError, {
+    toastId: "admin-invitation-cancel-error",
+    fallbackMessage: "Unable to cancel the invitation. Please try again.",
+  });
   useApiErrorNotification(resendInvitationError, {
     toastId: "admin-invitation-resend-error",
     fallbackMessage: "Unable to resend the Admin invitation. Please try again.",
@@ -74,7 +91,13 @@ export default function UserManagementTable() {
   }
 
   function closeAction(force = false) {
-    if (force || (!isSuspending && !isReactivating)) {
+    if (
+      force ||
+      (!isSuspending &&
+        !isReactivating &&
+        !isRemovingAccess &&
+        !isCancellingInvitation)
+    ) {
       setSelectedUser(null);
       setActiveAction(null);
     }
@@ -90,16 +113,35 @@ export default function UserManagementTable() {
   }
 
   async function handleReactivate() {
-    await reactivate({
+    const result = await reactivate({
       userId: selectedUser.id,
     });
-    toast.success("User reactivated successfully.");
+    showInvitationFeedback(getReactivationFeedback(result));
+    closeAction(true);
+  }
+
+  async function handleRemoveAccess(removal) {
+    await removeAccess({
+      userId: selectedUser.id,
+      removal,
+    });
+    toast.success("Admin access removed.");
+    closeAction(true);
+  }
+
+  async function handleCancelInvitation() {
+    await cancelInvitation({
+      userId: selectedUser.id,
+    });
+    toast.success("Admin invitation cancelled.");
     closeAction(true);
   }
 
   function handleAdminCreated(result) {
-    const feedback = getCreateAdminFeedback(result);
+    showInvitationFeedback(getCreateAdminFeedback(result));
+  }
 
+  function showInvitationFeedback(feedback) {
     if (feedback.kind === "success") {
       toast.success(feedback.message);
       return;
@@ -126,6 +168,8 @@ export default function UserManagementTable() {
     onSuspendUser: (user) => openAction("suspend", user),
     onReactivateUser: (user) => openAction("reactivate", user),
     onResendInvitation: handleResendInvitation,
+    onRemoveAdminAccess: (user) => openAction("remove-access", user),
+    onCancelInvitation: (user) => openAction("cancel-invitation", user),
     isResendingInvitation: isResending,
   });
 
@@ -242,6 +286,22 @@ export default function UserManagementTable() {
         onConfirm={handleReactivate}
         loading={isReactivating}
       />
+      {activeAction === "remove-access" && (
+        <RemoveAdminAccessModal
+          user={selectedUser}
+          onClose={closeAction}
+          onConfirm={handleRemoveAccess}
+          loading={isRemovingAccess}
+        />
+      )}
+      {activeAction === "cancel-invitation" && (
+        <CancelInvitationModal
+          user={selectedUser}
+          onClose={closeAction}
+          onConfirm={handleCancelInvitation}
+          loading={isCancellingInvitation}
+        />
+      )}
     </>
   );
 }
