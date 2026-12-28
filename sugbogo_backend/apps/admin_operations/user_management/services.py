@@ -13,6 +13,7 @@ from apps.admin_operations.activity_management.services import (
 from apps.admin_operations.system_configuration.services.admin_limit_service import (
     AdminLimitService,
 )
+from apps.admin_operations.user_management.constants import AdminRemovalReason
 from apps.authentication.services.session_service import SessionService
 from apps.authentication.services.verification_service import EmailVerificationService
 from apps.merchant_application.models import MerchantApplication
@@ -27,8 +28,26 @@ class UserManagementService:
         """Restricts Admin provisioning operations to Super Admins."""
         if actor.USER_ROLE != User.UserRole.SUPER_ADMIN:
             raise PermissionDenied(
-                "Only Super Admins can manage Admin invitations.",
+                "Only Super Admins can manage Admin accounts.",
             )
+
+    @staticmethod
+    def email_conflict_message(email: str) -> str | None:
+        """Explains why an email cannot be invited, or returns None when it is free."""
+        account = User.objects.filter(USER_EMAIL__iexact=email).first()
+
+        if account is None:
+            return None
+        if (
+            account.USER_ROLE == User.UserRole.ADMIN
+            and account.USER_STATUS == User.UserStatus.DISABLED
+        ):
+            return (
+                "This email belongs to a disabled Admin. "
+                "Restore that account instead."
+            )
+
+        return "An account with this email already exists."
 
     @staticmethod
     @transaction.atomic
@@ -45,12 +64,11 @@ class UserManagementService:
         # unique constraint close same-email races without a new CI index.
         normalized_email = User.objects.normalize_email(email).casefold()
 
-        if User.objects.filter(
-            USER_EMAIL__iexact=normalized_email,
-        ).exists():
+        conflict = UserManagementService.email_conflict_message(normalized_email)
+        if conflict is not None:
             raise ValidationError(
                 {
-                    "email": "An account with this email already exists.",
+                    "email": conflict,
                 },
             )
 
@@ -433,13 +451,152 @@ class UserManagementService:
         return target_user
 
     @staticmethod
+    def _get_locked_admin(
+        *,
+        actor: User,
+        user_id: int,
+    ) -> User:
+        """Locks an Admin account that the acting Super Admin may close."""
+        UserManagementService._validate_super_admin_actor(actor)
+        target_user = UserManagementService._get_locked_user(user_id)
+        UserManagementService._validate_actor_can_manage_user(
+            actor=actor,
+            target_user=target_user,
+        )
+
+        if target_user.USER_ROLE != User.UserRole.ADMIN:
+            raise ValidationError(
+                "This action is only available for Admin accounts.",
+            )
+
+        return target_user
+
+    @staticmethod
+    def _reset_admin_access(
+        *,
+        actor: User,
+        target_user: User,
+        status: str,
+        action: str,
+        reason: str | None = None,
+    ) -> User:
+        """Clears every way to sign in, applies the new status, and audits the change."""
+        previous_status = target_user.USER_STATUS
+        target_user.USER_STATUS = status
+        # A new unusable password also invalidates earlier invitation links.
+        target_user.set_unusable_password()
+        update_fields = [
+            "USER_STATUS",
+            "password",
+            "USER_UPDATED_AT",
+        ]
+        if status == User.UserStatus.PENDING:
+            target_user.EMAIL_VERIFIED = False
+            target_user.EMAIL_VERIFIED_AT = None
+            update_fields += [
+                "EMAIL_VERIFIED",
+                "EMAIL_VERIFIED_AT",
+            ]
+        target_user.save(
+            update_fields=update_fields,
+        )
+
+        SessionService.revoke_all_sessions(
+            target_user,
+            revoke_oauth_links=True,
+        )
+
+        AdminActivityService.record_event(
+            actor=actor,
+            action=action,
+            module=AdminActivity.Module.USER,
+            target_type="user",
+            target_id=target_user.pk,
+            target_label=target_user.full_name,
+            target_user=target_user,
+            previous_state={
+                "status": previous_status,
+            },
+            new_state={
+                "status": status,
+            },
+            reason=reason,
+        )
+
+        return target_user
+
+    @staticmethod
+    @transaction.atomic
+    def remove_admin_access(
+        *,
+        actor: User,
+        user_id: int,
+        reason: str,
+        note: str = "",
+    ) -> User:
+        """Disables a departing Admin while keeping the account and its history."""
+        target_user = UserManagementService._get_locked_admin(
+            actor=actor,
+            user_id=user_id,
+        )
+
+        if target_user.USER_STATUS not in (
+            User.UserStatus.ACTIVE,
+            User.UserStatus.SUSPENDED,
+        ):
+            raise ValidationError(
+                "Admin access can only be removed from active or suspended Admins.",
+            )
+
+        recorded_reason = AdminRemovalReason(reason).label
+        if note:
+            recorded_reason = f"{recorded_reason}: {note}"
+
+        return UserManagementService._reset_admin_access(
+            actor=actor,
+            target_user=target_user,
+            status=User.UserStatus.DISABLED,
+            action=AdminActivity.Action.ADMIN_ACCESS_REMOVED,
+            reason=recorded_reason,
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def cancel_admin_invitation(
+        *,
+        actor: User,
+        user_id: int,
+    ) -> User:
+        """Disables an Admin who has not finished setup and frees the seat."""
+        target_user = UserManagementService._get_locked_admin(
+            actor=actor,
+            user_id=user_id,
+        )
+
+        if target_user.USER_STATUS != User.UserStatus.PENDING:
+            raise ValidationError(
+                "Only a pending Admin invitation can be cancelled.",
+            )
+
+        return UserManagementService._reset_admin_access(
+            actor=actor,
+            target_user=target_user,
+            status=User.UserStatus.DISABLED,
+            action=AdminActivity.Action.ADMIN_INVITATION_CANCELLED,
+        )
+
+    @staticmethod
     @transaction.atomic
     def reactivate_user(
         *,
         actor: User,
         user_id: int,
     ) -> User:
-        """Reactivates an eligible suspended or disabled user after manual review."""
+        """Reactivates a suspended or disabled user, inviting disabled Admins again."""
+        # Admin seat changes always lock the limit before the account.
+        if UserManagementService.get_user(user_id).USER_ROLE == User.UserRole.ADMIN:
+            AdminLimitService.lock_configuration()
+
         target_user = UserManagementService._get_locked_user(
             user_id,
         )
@@ -455,6 +612,18 @@ class UserManagementService:
         ):
             raise ValidationError(
                 "Only suspended or disabled users can be reactivated.",
+            )
+
+        if (
+            target_user.USER_ROLE == User.UserRole.ADMIN
+            and target_user.USER_STATUS == User.UserStatus.DISABLED
+        ):
+            AdminLimitService.reserve_seat()
+            return UserManagementService._reset_admin_access(
+                actor=actor,
+                target_user=target_user,
+                status=User.UserStatus.PENDING,
+                action=AdminActivity.Action.ADMIN_RESTORED,
             )
 
         target_user.USER_STATUS = User.UserStatus.ACTIVE

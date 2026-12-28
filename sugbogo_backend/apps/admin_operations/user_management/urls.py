@@ -44,6 +44,16 @@ urlpatterns = [
         name="admin-invitation-resend",
     ),
     path(
+        "<int:user_id>/remove-admin-access/",
+        views.AdminAccessRemovalView.as_view(),
+        name="admin-access-remove",
+    ),
+    path(
+        "<int:user_id>/cancel-invitation/",
+        views.AdminInvitationCancelView.as_view(),
+        name="admin-invitation-cancel",
+    ),
+    path(
         "<int:user_id>/activity/",
         views.AdminUserActivityView.as_view(),
         name="admin-user-activity",

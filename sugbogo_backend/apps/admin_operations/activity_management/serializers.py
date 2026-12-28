@@ -53,10 +53,14 @@ class AdminActivitySerializer(serializers.ModelSerializer):
         source="AACT_CREATED_AT",
         read_only=True,
     )
-    context = serializers.JSONField(
-        source="AACT_CONTEXT",
-        read_only=True,
-    )
+    context = serializers.SerializerMethodField()
+
+    def get_context(self, obj):
+        """Include a separately stored reason where the history shows its context."""
+        if obj.AACT_REASON:
+            return {**obj.AACT_CONTEXT, "reason": obj.AACT_REASON}
+
+        return obj.AACT_CONTEXT
 
     class Meta:
         model = AdminActivity
