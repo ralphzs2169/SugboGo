@@ -34,6 +34,9 @@ let postFailure;
 let counts;
 let pendingReads;
 let targetStatus;
+let adminLimit;
+let adminLimitFailure;
+let patches;
 
 before(async () => {
   process.env.TZ = "UTC";
@@ -63,6 +66,7 @@ before(async () => {
           return `export default {
             get: (...args) => globalThis.__usersGet(...args),
             post: (...args) => globalThis.__usersPost(...args),
+            patch: (...args) => globalThis.__usersPatch(...args),
           };`;
         }
       },
@@ -89,11 +93,23 @@ beforeEach(async () => {
   postFailure = false;
   pendingReads = null;
   targetStatus = "disabled";
+  adminLimit = { used: 2, limit: 3, minimum: 2, maximum: 5 };
+  adminLimitFailure = false;
+  patches = [];
   counts = { total: 30, active: 20, merchants: 7, suspended: 0 };
   authStore.setState({ user: { id: 1, role: "super_admin" } });
   toast.error = (...args) => notifications.push(args);
   toast.dismiss = () => {};
-  globalThis.__usersGet = async (url, { params }) => {
+  globalThis.__usersPatch = async (url, payload) => {
+    patches.push({ url, payload });
+    adminLimit = { ...adminLimit, limit: payload.limit };
+    return { data: { data: adminLimit } };
+  };
+  globalThis.__usersGet = async (url, { params } = {}) => {
+    if (url === "/admin/users/admin-limit/") {
+      if (adminLimitFailure) throw new Error("Admin limit unavailable");
+      return { data: { data: adminLimit } };
+    }
     assert.equal(url, "/admin/users/");
     reads.push({ ...params });
 
@@ -157,7 +173,7 @@ after(async () => {
   for (const key of [
     "window", "document", "HTMLElement", "Element", "Node",
     "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT",
-    "__usersGet", "__usersPost",
+    "__usersGet", "__usersPost", "__usersPatch",
   ]) {
     delete globalThis[key];
   }
@@ -397,4 +413,54 @@ test("rejected suspension retains its reason and correct business wording for re
   await until(() => !container.querySelector('[role="dialog"]'));
   assert.equal(posts.length, 2);
   assert.equal(posts[1].payload.reason, "Policy violation");
+});
+
+test("Super Admins see seat usage and change the limit within the system maximum", async () => {
+  await renderPage();
+  await until(() => container.textContent.includes("Admin seats: 2 of 3 used"));
+  assert.equal(button("Add Admin").disabled, false);
+  await click(button("Change limit"));
+  const dialog = container.querySelector('[role="dialog"]');
+  assert.match(dialog.textContent, /The system maximum is 5/);
+  const select = dialog.querySelector("select");
+  assert.deepEqual([...select.options].map((option) => option.value), ["2", "3", "4", "5"]);
+  assert.equal(select.value, "3");
+  assert.equal(button("Save Limit").disabled, true);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype, "value").set.call(select, "4");
+    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  await act(async () => dialog.querySelector("form").dispatchEvent(
+    new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+  ));
+  await until(() => container.textContent.includes("Admin seats: 2 of 4 used"));
+  assert.equal(container.querySelector('[role="dialog"]'), null);
+  assert.deepEqual(patches, [{ url: "/admin/users/admin-limit/", payload: { limit: 4 } }]);
+});
+
+test("a full limit disables Add Admin and explains why", async (context) => {
+  // The disabled-button tooltip dispatches a browser event when it mounts.
+  const originalEvent = globalThis.CustomEvent;
+  globalThis.CustomEvent = dom.window.CustomEvent;
+  context.after(() => { globalThis.CustomEvent = originalEvent; });
+  adminLimit = { used: 3, limit: 3, minimum: 3, maximum: 5 };
+  await renderPage();
+  await until(() => container.textContent.includes("Admin seats: 3 of 3 used"));
+  assert.equal(button("Add Admin").disabled, true);
+  assert.match(container.textContent, /Free a seat or raise the limit before adding an Admin/);
+});
+
+test("Admins do not see seat controls and a failed seat request can be retried", async () => {
+  authStore.setState({ user: { id: 1, role: "admin" } });
+  await renderPage();
+  await until(() => container.textContent.includes("Mara Merchant"));
+  assert.doesNotMatch(container.textContent, /Admin seats|Change limit|Add Admin/);
+
+  adminLimitFailure = true;
+  await act(async () => authStore.setState({ user: { id: 1, role: "super_admin" } }));
+  await until(() => container.textContent.includes("Unable to load Admin seats"));
+  assert.equal(button("Add Admin").disabled, false);
+  adminLimitFailure = false;
+  await click(button("Retry Admin seats"));
+  await until(() => container.textContent.includes("Admin seats: 2 of 3 used"));
 });

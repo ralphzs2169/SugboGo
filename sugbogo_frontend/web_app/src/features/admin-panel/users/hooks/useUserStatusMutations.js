@@ -25,6 +25,9 @@ export default function useUserStatusMutations() {
         queryKey: userQueryKeys.lists(),
       }),
       queryClient.invalidateQueries({
+        queryKey: userQueryKeys.adminLimit(),
+      }),
+      queryClient.invalidateQueries({
         queryKey: userQueryKeys.detail(userId),
         exact: true,
       }),

@@ -58,6 +58,18 @@ export async function verifyUserEmail(userId, attestation) {
   return response.data;
 }
 
+export async function fetchAdminLimit() {
+  const response = await apiClient.get(`${BASE_URL}admin-limit/`);
+
+  return response.data.data;
+}
+
+export async function updateAdminLimit(limit) {
+  const response = await apiClient.patch(`${BASE_URL}admin-limit/`, { limit });
+
+  return response.data.data;
+}
+
 export async function createAdmin(payload) {
   const response = await apiClient.post(`${BASE_URL}create-admin/`, payload);
 

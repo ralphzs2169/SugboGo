@@ -6,6 +6,8 @@ import {
   canCreateAdmin,
   canResendAdminInvitation,
   CREATE_ADMIN_FIELDS,
+  getAdminLimitOptions,
+  getAdminSeatsFullMessage,
   getCreateAdminFeedback,
   validateCreateAdmin,
 } from "./adminInvitationUi.js";
@@ -15,6 +17,18 @@ test("only a Super Admin can see Create Admin controls", () => {
   assert.equal(canCreateAdmin({ role: "super_admin" }), true);
   assert.equal(canCreateAdmin({ role: "admin" }), false);
   assert.equal(canCreateAdmin({ role: "explorer" }), false);
+});
+
+test("limit choices run from the seats in use to the maximum", () => {
+  assert.deepEqual(getAdminLimitOptions({ minimum: 3, maximum: 5 }), [3, 4, 5]);
+  assert.deepEqual(getAdminLimitOptions({ minimum: 6, maximum: 5 }), []);
+});
+
+test("the full-seat message suggests raising the limit only below the maximum", () => {
+  assert.equal(getAdminSeatsFullMessage(null), null);
+  assert.equal(getAdminSeatsFullMessage({ used: 2, limit: 3, maximum: 5 }), null);
+  assert.match(getAdminSeatsFullMessage({ used: 4, limit: 3, maximum: 5 }), /raise the limit/);
+  assert.doesNotMatch(getAdminSeatsFullMessage({ used: 5, limit: 5, maximum: 5 }), /raise the limit/);
 });
 
 test("the Create Admin form exposes only backend identity fields", () => {

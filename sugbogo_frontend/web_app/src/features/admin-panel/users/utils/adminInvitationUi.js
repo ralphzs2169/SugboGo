@@ -13,6 +13,27 @@ export function canResendAdminInvitation(actor, targetUser) {
   );
 }
 
+/** Explains why no seat is free, or returns null while the server can still accept an Admin. */
+export function getAdminSeatsFullMessage(adminLimit) {
+  if (!adminLimit || adminLimit.used < adminLimit.limit) {
+    return null;
+  }
+
+  if (adminLimit.limit >= adminLimit.maximum) {
+    return "All Admin seats are in use. Free a seat before adding an Admin.";
+  }
+
+  return "All Admin seats are in use. Free a seat or raise the limit before adding an Admin.";
+}
+
+/** Lists the limits the server accepts, from the seats in use up to the system maximum. */
+export function getAdminLimitOptions({ minimum, maximum }) {
+  return Array.from(
+    { length: Math.max(0, maximum - minimum + 1) },
+    (_, index) => minimum + index,
+  );
+}
+
 export function validateCreateAdmin(values) {
   const errors = {};
   const firstName = values.first_name?.trim() ?? "";
