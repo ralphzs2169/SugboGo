@@ -502,7 +502,7 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
-    /active status.*Explorer or Merchant/,
+    /active status.*Explorer or Merchant role\. Admins are not counted\./,
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
