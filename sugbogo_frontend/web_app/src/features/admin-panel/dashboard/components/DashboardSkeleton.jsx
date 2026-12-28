@@ -37,7 +37,6 @@ export default function DashboardSkeleton({ label, variant = "default" }) {
                 </div>
                 <div className="mt-2 h-8 w-12 rounded bg-skeleton" />
                 <div className="mt-0.5 h-4 w-3/5 rounded bg-skeleton" />
-                <div className="mt-2 h-4 w-4/5 rounded bg-skeleton" />
               </div>
             </div>
           ))}

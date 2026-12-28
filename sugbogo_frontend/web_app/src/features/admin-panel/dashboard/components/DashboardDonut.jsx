@@ -76,44 +76,46 @@ export default function DashboardDonut({
     </>
   );
   return (
-    <figure aria-label={label} className="min-w-0">
+    <figure aria-label={label} className="flex min-w-0 flex-1 flex-col">
       {/* The established metric donut supplies segment styling and native Recharts hover behavior. */}
       {available && total > 0 ? (
-        <MetricDonut
-          data={rows.map((row) => ({
-            ...row,
-            name: row.label,
-            value: row.count,
-          }))}
-          className="relative mx-auto h-44 w-full min-w-0"
-          innerRadius={60}
-          outerRadius={82}
-          centerContent={center}
-          pieProps={{
-            shape: sector,
-            isAnimationActive: animation.isAnimationActive,
-            animationDuration: animation.animationDuration,
-            animationEasing: animation.animationEasing,
-            onAnimationEnd: animation.onAnimationEnd,
-          }}
-          tooltipProps={{
-            active: highlighted ? true : undefined,
-            defaultIndex: highlighted
-              ? rows.findIndex((row) => row.key === highlighted)
-              : undefined,
-            formatter: (value, name) => [
-              `${formatCount(value)} ${unit} · ${percent(value)} of ${denominator}`,
-              name,
-            ],
-          }}
-        />
+        <div className="relative min-h-52 flex-1">
+          <MetricDonut
+            data={rows.map((row) => ({
+              ...row,
+              name: row.label,
+              value: row.count,
+            }))}
+            className="absolute inset-0"
+            innerRadius="62%"
+            outerRadius="84%"
+            centerContent={center}
+            pieProps={{
+              shape: sector,
+              isAnimationActive: animation.isAnimationActive,
+              animationDuration: animation.animationDuration,
+              animationEasing: animation.animationEasing,
+              onAnimationEnd: animation.onAnimationEnd,
+            }}
+            tooltipProps={{
+              active: highlighted ? true : undefined,
+              defaultIndex: highlighted
+                ? rows.findIndex((row) => row.key === highlighted)
+                : undefined,
+              formatter: (value, name) => [
+                `${formatCount(value)} ${unit} · ${percent(value)} of ${denominator}`,
+                name,
+              ],
+            }}
+          />
+        </div>
       ) : (
-        <div className="flex h-44 flex-col items-center justify-center">
+        <div className="flex min-h-44 flex-1 flex-col items-center justify-center">
           {center}
         </div>
       )}
       {/* Legend focus selects the same native tooltip without custom outlines or fading sectors. */}
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs lg:grid-cols-1 xl:grid-cols-2">
         {visibleRows.map((row) => (
           <div key={row.key}>
             <dt className="sr-only">{row.label}</dt>

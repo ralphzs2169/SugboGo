@@ -40,7 +40,7 @@ export default function PriorityWorklist({ items }) {
     );
   if (items.length === 0)
     return (
-      <p className="py-6 text-sm text-text-secondary">
+      <p className="my-auto py-6 text-center text-sm text-text-secondary">
         No current priority items.
       </p>
     );
