@@ -289,7 +289,7 @@ function card(title) {
 
 test("four fixed inventories, final columns, and canonical counts survive tab changes", async () => {
   await render();
-  assert.equal(container.querySelector("h1").textContent, "Business Taxonomy Management");
+  assert.equal(container.querySelector("h1").textContent, "Business Taxonomy");
   assert.match(container.textContent, /Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers\./);
   assert.match(card("Total Clusters").textContent, /Total Clusters2Business groupings/);
   assert.match(card("Total Categories").textContent, /Total Categories2Business classifications/);
@@ -642,7 +642,7 @@ for (const form of optionForms) {
 }
 
 for (const [name, getComponent, entry] of [
-  ["Business Management", () => BusinessTable, "/admin-panel/businesses"],
+  ["Businesses", () => BusinessTable, "/admin-panel/businesses"],
   ["Discovery Scores", () => DiscoveryScores, "/admin-panel/analytics/discovery-scores"],
 ]) {
   test(`${name}: filter sources load every page and preserve selected filters across refresh failures`, async () => {

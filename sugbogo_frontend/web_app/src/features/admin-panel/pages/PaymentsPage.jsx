@@ -41,7 +41,7 @@ export default function PaymentsPage() {
         title="Payments"
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel" },
-          { label: "Management" },
+          { label: "Records" },
           { label: "Payments" },
         ]}
       />

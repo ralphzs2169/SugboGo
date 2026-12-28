@@ -205,7 +205,7 @@ async function until(predicate) {
     if (predicate()) return;
     await act(async () => new Promise((done) => setTimeout(done, 10)));
   }
-  assert.fail("User Management did not reach the expected state");
+  assert.fail("Users did not reach the expected state");
 }
 
 function card(title) {
@@ -249,7 +249,7 @@ test("overview skeletons resolve independently of directory filters and preserve
   pendingReads = null;
   await act(async () => finish.forEach((done) => done()));
   await until(() => Boolean(card("Suspended Users")));
-  assert.equal(document.title, "User Management | SugboGo Admin");
+  assert.equal(document.title, "Users | SugboGo Admin");
   assert.match(container.textContent, /User Overview/);
   assert.match(container.textContent, /All Users/);
   for (const [title, value] of [

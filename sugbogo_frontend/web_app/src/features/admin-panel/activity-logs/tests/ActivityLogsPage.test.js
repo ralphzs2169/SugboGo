@@ -527,8 +527,8 @@ test("query keys isolate pages and separate genuine occurrences while forwarding
 });
 
 test("navigation and the existing role guard restrict the page to Admin and Super Admin", async () => {
-  const system = navigation.find((section) => section.section === "System");
-  const entry = system.items.find((item) => item.label === "Activity Logs");
+  const insights = navigation.find((section) => section.section === "Insights");
+  const entry = insights.items.find((item) => item.label === "Activity Logs");
   assert.equal(entry.to, "/admin-panel/activity-logs");
   assert.deepEqual(entry.roles, ["admin", "super_admin"]);
   const app = readFileSync("src/App.jsx", "utf8");

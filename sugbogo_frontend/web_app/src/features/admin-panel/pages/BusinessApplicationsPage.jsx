@@ -11,7 +11,7 @@ import ApplicationReviewSlaInfoSkeleton from "../business-applications/component
 import { LoadGroupFeedback, PageLoadScope } from "../components/PageLoadFeedback";
 
 export default function BusinessApplicationsPage() {
-  useDocumentTitle("Business Applications | SugboGo Admin");
+  useDocumentTitle("Merchant Applications | SugboGo Admin");
 
   const tableState = useBusinessApplicationTableState();
 
@@ -37,13 +37,13 @@ export default function BusinessApplicationsPage() {
             href: "/admin-panel/dashboard",
           },
           {
-            label: "Management",
+            label: "Review Work",
           },
           {
             label: "Merchant Applications",
           },
         ]}
-        title="Merchant Application Management"
+        title="Merchant Applications"
       />
 
       <PageLoadScope>

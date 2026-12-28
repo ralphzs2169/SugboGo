@@ -7,7 +7,7 @@ import UserManagementTable from "../users/components/UserManagementTable";
 import UserOverview from "../users/components/UserOverview";
 
 export default function Users() {
-  useDocumentTitle("User Management | SugboGo Admin");
+  useDocumentTitle("Users | SugboGo Admin");
 
   return (
     <>
@@ -18,13 +18,13 @@ export default function Users() {
             href: "/admin-panel/dashboard",
           },
           {
-            label: "Management",
+            label: "Records",
           },
           {
             label: "Users",
           },
         ]}
-        title="User Management"
+        title="Users"
       />
 
       <PageLoadScope>

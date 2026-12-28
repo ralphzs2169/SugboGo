@@ -41,7 +41,7 @@ export default function AllReviewsPage() {
         title="All Reviews"
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel" },
-          { label: "Trust & Safety" },
+          { label: "Records" },
           { label: "All Reviews" },
         ]}
       />

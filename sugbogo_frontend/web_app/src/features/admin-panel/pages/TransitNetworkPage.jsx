@@ -14,10 +14,10 @@ export default function TransitNetworkPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Discovery" },
+          { label: "Setup" },
           { label: "Transit Network" },
         ]}
-        title="Transit Network Management"
+        title="Transit Network"
       />
 
       {/* Transit management workspace */}

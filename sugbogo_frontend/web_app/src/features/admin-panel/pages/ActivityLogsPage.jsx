@@ -36,7 +36,7 @@ export default function ActivityLogsPage() {
         title="Activity Logs"
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel" },
-          { label: "System" },
+          { label: "Insights" },
           { label: "Activity Logs" },
         ]}
       />
