@@ -66,8 +66,8 @@ export default function ChangeAdminLimitModal({
         </SelectInput>
         <p className="text-sm leading-6 text-text-secondary">
           {adminLimit.used} {adminLimit.used === 1 ? "seat is" : "seats are"} in
-          use, so the limit cannot go below {adminLimit.minimum}. Super Admins do
-          not use a seat. This change is recorded in Activity Logs.
+          use. Invited, active, and suspended Admins each use a seat. Super
+          Admins don&apos;t use a seat.
         </p>
 
         <div className="flex justify-end gap-3 border-t border-stroke pt-4">

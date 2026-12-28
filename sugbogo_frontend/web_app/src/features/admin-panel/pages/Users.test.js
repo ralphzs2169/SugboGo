@@ -250,8 +250,10 @@ test("overview skeletons resolve independently of directory filters and preserve
   await act(async () => finish.forEach((done) => done()));
   await until(() => Boolean(card("Suspended Users")));
   assert.equal(document.title, "Users | SugboGo Admin");
-  assert.match(container.textContent, /User Overview/);
-  assert.match(container.textContent, /All Users/);
+  assert.equal(container.querySelector("h1").textContent, "Users");
+  assert.equal(container.querySelectorAll("h2").length, 0);
+  assert.ok(container.querySelector('section[aria-label="User overview"]'));
+  assert.ok(container.querySelector('table[aria-label="All users"]'));
   for (const [title, value] of [
     ["Total Users", "30"], ["Active Users", "20"], ["Merchants", "7"], ["Suspended Users", "0"],
   ]) {
@@ -419,11 +421,15 @@ test("rejected suspension retains its reason and correct business wording for re
 
 test("Super Admins see seat usage and change the limit within the system maximum", async () => {
   await renderPage();
-  await until(() => container.textContent.includes("Admin seats: 2 of 3 used"));
+  await until(() => container.textContent.includes("Admin seats: 2 of 3"));
   assert.equal(button("Add Admin").disabled, false);
   await click(button("Change limit"));
   const dialog = container.querySelector('[role="dialog"]');
   assert.match(dialog.textContent, /The system maximum is 5/);
+  assert.match(
+    dialog.textContent,
+    /2 seats are in use\. Invited, active, and suspended Admins each use a seat\. Super Admins don't use a seat\./,
+  );
   const select = dialog.querySelector("select");
   assert.deepEqual([...select.options].map((option) => option.value), ["2", "3", "4", "5"]);
   assert.equal(select.value, "3");
@@ -435,7 +441,7 @@ test("Super Admins see seat usage and change the limit within the system maximum
   await act(async () => dialog.querySelector("form").dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true }),
   ));
-  await until(() => container.textContent.includes("Admin seats: 2 of 4 used"));
+  await until(() => container.textContent.includes("Admin seats: 2 of 4"));
   assert.equal(container.querySelector('[role="dialog"]'), null);
   assert.deepEqual(patches, [{ url: "/admin/users/admin-limit/", payload: { limit: 4 } }]);
 });
@@ -447,7 +453,7 @@ test("a full limit disables Add Admin and explains why", async (context) => {
   context.after(() => { globalThis.CustomEvent = originalEvent; });
   adminLimit = { used: 3, limit: 3, minimum: 3, maximum: 5 };
   await renderPage();
-  await until(() => container.textContent.includes("Admin seats: 3 of 3 used"));
+  await until(() => container.textContent.includes("Admin seats: 3 of 3"));
   assert.equal(button("Add Admin").disabled, true);
   assert.match(container.textContent, /Free a seat or raise the limit before adding an Admin/);
 });
@@ -464,7 +470,7 @@ test("Admins do not see seat controls and a failed seat request can be retried",
   assert.equal(button("Add Admin").disabled, false);
   adminLimitFailure = false;
   await click(button("Retry Admin seats"));
-  await until(() => container.textContent.includes("Admin seats: 2 of 3 used"));
+  await until(() => container.textContent.includes("Admin seats: 2 of 3"));
 });
 
 async function change(element, value) {
@@ -509,7 +515,7 @@ test("removing an Admin explains the effects and requires a note for Other", asy
     url: "/admin/users/2/remove-admin-access/",
     payload: { reason: "other", note: "Moved teams." },
   }]);
-  await until(() => container.textContent.includes("Admin seats: 1 of 3 used"));
+  await until(() => container.textContent.includes("Admin seats: 1 of 3"));
 });
 
 test("cancelling an invitation asks for confirmation", async () => {
