@@ -22,14 +22,14 @@ export default function BusinessApplicationMetrics({
       title: "Approaching SLA",
       icon: Clock,
       value: <span className="text-warning">{approachingSla ?? "—"}</span>,
-      subtitle: "3–4 business days",
+      subtitle: "3–4 business days (weekdays only)",
       queueStatus: "approaching",
     },
     {
       title: "Overdue",
       icon: TriangleAlert,
       value: <span className="text-danger">{overdue ?? "—"}</span>,
-      subtitle: "5+ business days",
+      subtitle: "5+ business days (weekdays only)",
       queueStatus: "overdue",
     },
     {

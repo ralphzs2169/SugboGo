@@ -63,7 +63,7 @@ test("shared cards show visible heading, scope, counts, and request actions", ()
   assert.match(html, /Oldest Pending: 2 days\. Open request/);
   assert.match(html, /Aging Requests: 1\. Filter queue/);
   assert.match(html, /Resolved Today: 2\. Filter queue/);
-  assert.match(html, /48\+ elapsed hours pending/);
+  assert.match(html, /48\+ elapsed hours pending, weekends included/);
   assert.match(html, /independent of search and status filters/);
 });
 

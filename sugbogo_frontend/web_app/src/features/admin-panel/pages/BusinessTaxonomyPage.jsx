@@ -21,7 +21,7 @@ export default function BusinessTaxonomyPage() {
         title="Business Taxonomy Management"
       />
       <p className="mb-6 text-sm text-text-secondary">
-        Manage business clusters, categories, and specialty tags used throughout SugboGo.
+        Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers.
       </p>
 
       <PageLoadScope>

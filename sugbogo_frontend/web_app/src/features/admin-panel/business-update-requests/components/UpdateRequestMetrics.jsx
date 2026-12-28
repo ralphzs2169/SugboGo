@@ -64,7 +64,7 @@ export default function UpdateRequestMetrics({
       title: "Aging Requests",
       icon: Clock3,
       value: data?.aging_requests,
-      description: `${data?.aging_threshold_hours ?? 48}+ elapsed hours pending`,
+      description: `${data?.aging_threshold_hours ?? 48}+ elapsed hours pending, weekends included`,
       action: () => onFilterQueue("aging"),
       warning: data?.aging_requests > 0,
     },

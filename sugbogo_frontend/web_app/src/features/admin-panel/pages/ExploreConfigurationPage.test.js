@@ -17,6 +17,7 @@ let root;
 let container;
 let client;
 let Page;
+let RedirectPage;
 let LegacyPage;
 let LegacyTagsPage;
 let navigation;
@@ -68,7 +69,11 @@ before(async () => {
       },
     }],
   });
-  ({ default: Page } = await server.ssrLoadModule(
+  const { default: ManagementTable } = await server.ssrLoadModule(
+    "/src/features/admin-panel/cluster-category/components/ClusterCategoryManagementTable.jsx",
+  );
+  Page = () => React.createElement(ManagementTable, { resource: "discovery-shortcuts" });
+  ({ default: RedirectPage } = await server.ssrLoadModule(
     "/src/features/admin-panel/pages/ExploreConfigurationPage.jsx",
   ));
   ({ default: LegacyPage } = await server.ssrLoadModule(
@@ -227,12 +232,9 @@ async function submit() {
   await settle();
 }
 
-test("the dedicated page uses one shortcut request, existing active counts, and supported controls", async () => {
+test("the shortcut table uses one shortcut request, existing active counts, and supported controls", async () => {
   totalItems = 50;
   await render();
-  assert.equal(document.title, "Explore Configuration | SugboGo Admin");
-  assert.equal(container.querySelector("h1").textContent, "Explore Configuration");
-  assert.match(container.textContent, /Manage discovery shortcuts and navigation entry points shown to explorers\./);
   assert.deepEqual([...container.querySelectorAll("th")].map((item) => item.textContent.trim()), [
     "No.", "Cluster", "Title / Subtitle", "Active Businesses", "Status", "Actions",
   ]);
@@ -349,20 +351,19 @@ test("actual legacy routes resolve to the correct destination and tab without lo
     React.createElement(Route, { path: "/admin-panel/cluster-category", element: React.createElement(LegacyPage) }),
     React.createElement(Route, { path: "/admin-panel/specialty-tags", element: React.createElement(LegacyTagsPage) }),
     React.createElement(Route, { path: "/admin-panel/business-taxonomy", element: React.createElement(Destination) }),
-    React.createElement(Route, { path: "/admin-panel/explore-configuration", element: React.createElement(Page) }),
+    React.createElement(Route, { path: "/admin-panel/explore-configuration", element: React.createElement(RedirectPage) }),
   );
   for (const [entry, expected] of [
     ["/admin-panel/cluster-category", "/admin-panel/business-taxonomy?tab=clusters"],
     ["/admin-panel/cluster-category?tab=categories", "/admin-panel/business-taxonomy?tab=categories"],
     ["/admin-panel/specialty-tags", "/admin-panel/business-taxonomy?tab=specialty-tags"],
+    ["/admin-panel/explore-configuration", "/admin-panel/business-taxonomy?tab=discovery-shortcuts"],
+    ["/admin-panel/cluster-category?tab=discovery-shortcuts", "/admin-panel/business-taxonomy?tab=discovery-shortcuts"],
     ["/admin-panel/cluster-category?tab=clusters&search=food#management", "/admin-panel/business-taxonomy?tab=clusters&search=food#management"],
   ]) {
     await render(routes, entry);
     assert.equal(container.querySelector("output").textContent, expected);
   }
-  await render(routes, "/admin-panel/cluster-category?tab=discovery-shortcuts");
-  assert.equal(container.querySelector("h1").textContent, "Explore Configuration");
-  assert.match(container.querySelector("tbody").textContent, /Find a meal/);
   const app = readFileSync("src/App.jsx", "utf8");
   assert.match(app, /path="explore-configuration" element={<ExploreConfigurationPage/);
   assert.match(app, /path="business-taxonomy" element={<BusinessTaxonomyPage/);
@@ -378,15 +379,10 @@ test("the Management and Discovery sidebar sections and metadata expose their in
     assert.equal(management.filter((item) => item.to === to && item.label === label).length, 1);
   }
   const discovery = navigation.find((section) => section.section === "Discovery").items;
-  assert.equal(discovery.filter((item) => (
-    item.to === "/admin-panel/explore-configuration" && item.label === "Explore Configuration"
-  )).length, 1);
-  assert.equal(management.some((item) => item.to === "/admin-panel/explore-configuration"), false);
-  for (const path of ["cluster-category", "specialty-tags", "discovery-shortcuts"]) {
+  assert.equal(discovery.some((item) => item.to === "/admin-panel/explore-configuration"), false);
+  for (const path of ["cluster-category", "specialty-tags", "discovery-shortcuts", "explore-configuration"]) {
     assert.equal(management.some((item) => item.to === `/admin-panel/${path}`), false);
   }
-  assert.equal(metadata["/admin-panel/explore-configuration"].title, "Explore Configuration");
+  assert.equal(Object.hasOwn(metadata, "/admin-panel/explore-configuration"), false);
   assert.equal(metadata["/admin-panel/business-taxonomy"].title, "Business Taxonomy Management");
-  await render();
-  assert.match(container.textContent, /SugboGo AdminDiscoveryExplore Configuration/);
 });
