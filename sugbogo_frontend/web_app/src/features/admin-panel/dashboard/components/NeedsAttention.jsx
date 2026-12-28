@@ -129,6 +129,7 @@ export default function NeedsAttention({ summary }) {
       value: summary.reported_review_cases,
       to: dashboardQueues.reports,
       icon: Flag,
+      footer: <span>Reviews with at least one pending report</span>,
     },
     {
       key: "disputes",
