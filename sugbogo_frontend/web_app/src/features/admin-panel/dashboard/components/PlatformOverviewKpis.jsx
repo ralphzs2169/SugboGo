@@ -118,7 +118,7 @@ export default function PlatformOverviewKpis({
           retryLabel="Retry"
         />
       )}
-      {(initialFailures.length === 0 || hasLoadedMetrics) && <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {(initialFailures.length === 0 || hasLoadedMetrics) && <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>section>*]:flex-1">
         {metrics.filter((metric) => !(metric.query.error && metric.query.data == null)).map((metric) => (
           <DashboardQuerySection
             key={metric.key}

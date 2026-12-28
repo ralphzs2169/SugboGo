@@ -112,12 +112,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Period KPIs and current inventory remain separate from pending queues */}
-      <PlatformOverviewKpis
-        overview={platformOverview}
-        summary={summary}
-        informationAction={information("Platform Overview")}
-      />
+      {/* Waiting work comes first, then platform numbers, then supporting records. */}
       <DashboardQuerySection
         query={summary}
         label="Administrative Queues"
@@ -133,25 +128,6 @@ export default function Dashboard() {
       >
         {(data) => <NeedsAttention summary={data} />}
       </DashboardQuerySection>
-
-      {/* Seven-day activity beside current account composition */}
-      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
-          <PlatformActivity
-            query={platformOverview}
-            information={information("Platform Activity Trend")}
-            onData={() => setIsActivityDataOpen(true)}
-          />
-        </div>
-        <DashboardQuerySection
-          query={platformOverview}
-          label="User Distribution"
-          informationAction={information("User Distribution")}
-          icon={Users}
-        >
-          {(data) => <UserDistribution distribution={data.user_distribution} />}
-        </DashboardQuerySection>
-      </div>
 
       {/* Mixed pending work keeps its backend ordering and dedicated workflow links */}
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
@@ -182,8 +158,39 @@ export default function Dashboard() {
         </DashboardQuerySection>
       </div>
 
+      {/* Platform numbers follow the work that is waiting */}
+      <PlatformOverviewKpis
+        overview={platformOverview}
+        summary={summary}
+        informationAction={information("Platform Overview")}
+      />
+
+      {/* Seven-day activity beside current account composition */}
+      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
+          <PlatformActivity
+            query={platformOverview}
+            information={information("Platform Activity Trend")}
+            onData={() => setIsActivityDataOpen(true)}
+          />
+        </div>
+        <DashboardQuerySection
+          query={platformOverview}
+          label="User Distribution"
+          informationAction={information("User Distribution")}
+          icon={Users}
+        >
+          {(data) => <UserDistribution distribution={data.user_distribution} />}
+        </DashboardQuerySection>
+      </div>
+
       {/* Persisted decisions and score markers describe separate operational concerns */}
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
+        <BusinessHealth
+          scores={scores}
+          canViewScores={canViewScores}
+          informationAction={information("Discovery Score Health")}
+        />
         <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
           <DashboardQuerySection
             query={recentDecisions}
@@ -194,11 +201,6 @@ export default function Dashboard() {
             {(data) => <RecentDecisions items={data.items} />}
           </DashboardQuerySection>
         </div>
-        <BusinessHealth
-          scores={scores}
-          canViewScores={canViewScores}
-          informationAction={information("Discovery Score Health")}
-        />
       </div>
 
       {/* The existing navigation policy controls the Analytics entry point */}

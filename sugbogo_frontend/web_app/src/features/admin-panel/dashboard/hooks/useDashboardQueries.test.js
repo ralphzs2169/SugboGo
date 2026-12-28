@@ -1355,14 +1355,14 @@ test("Dashboard follows the agreed eight-section hierarchy and removes the mixed
   assert.deepEqual(
     [...container.querySelectorAll("h2")].map((heading) => heading.textContent),
     [
-      "Platform Overview",
       "Administrative Queues",
-      "Platform Activity Trend",
-      "User Distribution",
       "Priority Worklist",
       "Application Review Aging",
-      "Recent Administrative Decisions",
+      "Platform Overview",
+      "Platform Activity Trend",
+      "User Distribution",
       "Discovery Score Health",
+      "Recent Administrative Decisions",
     ],
   );
   const worklist = container.querySelector(
@@ -2415,7 +2415,8 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
     null,
   );
   assert.equal(section.querySelectorAll("a").length, 1);
-  assert.match(section.className, /self-start/);
+  // The panel stretches to match the height of the decisions beside it.
+  assert.doesNotMatch(section.className, /self-start/);
   assert.match(section.textContent, /Data as of/);
   assert.doesNotMatch(
     section.textContent,

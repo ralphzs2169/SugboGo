@@ -20,7 +20,7 @@ export default function UserDistribution({ distribution }) {
   ].map((role) => ({ ...role, count: distribution?.[role.key] }));
 
   return (
-    <div>
+    <>
       {/* The chart and focusable legend share the same exact inventory proportions. */}
       <DashboardDonut
         rows={roles}
@@ -32,6 +32,6 @@ export default function UserDistribution({ distribution }) {
         centerLabel="Accounts"
         emptyMessage="No registered accounts."
       />
-    </div>
+    </>
   );
 }
