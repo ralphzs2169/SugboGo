@@ -14,6 +14,13 @@ export function formatJourneyDistance(distanceInMeters: number): string {
   return `${Math.round(distanceInKilometers)} km`;
 }
 
+/** Describe an estimated time, such as "58 min" or "1 hr 10 min". */
+export function formatTripTime(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
+}
+
 /** Describe the number of rides without repeating the route codes. */
 export function formatTransferCount(count: number): string {
   if (count === 0) return "Direct";

@@ -8,7 +8,11 @@ import type {
   ItineraryCoordinate,
   ItineraryWalkingSuggestion,
 } from "../../types/experimentalItinerary.types";
-import { formatJourneyDistance } from "../../utils/directJourney.utils";
+import {
+  formatJourneyDistance,
+  formatTripTime,
+} from "../../utils/directJourney.utils";
+import { walkingMeters } from "../../utils/walkingPath.utils";
 
 /** Offer a short trip on foot beside the jeepney options, with directions in Google Maps. */
 export default function WalkingSuggestionCard({
@@ -36,7 +40,7 @@ export default function WalkingSuggestionCard({
     <Pressable
       testID="walking-suggestion"
       accessibilityRole="button"
-      accessibilityLabel={`Walk there, about ${walking.estimated_minutes} min. Open walking directions in Google Maps`}
+      accessibilityLabel={`Walk there, about ${formatTripTime(walking.estimated_minutes)}. Open walking directions in Google Maps`}
       accessibilityState={{ busy: pending }}
       onPress={openDirections}
       className="mb-3 cursor-pointer rounded-3xl border border-border-primary bg-white p-4 active:bg-surface-secondary"
@@ -52,13 +56,12 @@ export default function WalkingSuggestionCard({
         <AppText weight="bold" className="flex-1 text-base">
           Walk there
         </AppText>
-        <AppText weight="bold" className="text-base">
-          About {walking.estimated_minutes} min
+        <AppText weight="bold" className="text-sm">
+          About {formatTripTime(walking.estimated_minutes)}
         </AppText>
       </View>
       <AppText className="mt-3 text-xs text-text-secondary">
-        ~{formatJourneyDistance(walking.straight_line_distance_meters)}{" "}
-        straight-line. The actual walk may be longer.
+        ~{formatJourneyDistance(walkingMeters(walking))} walk
       </AppText>
       <AppText weight="bold" className="mt-2 text-xs text-brand">
         Walking directions in Google Maps

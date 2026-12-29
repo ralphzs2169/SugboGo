@@ -17,6 +17,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.explorer_operations.explore_businesses.services import experimental_itinerary_service as service
 from apps.business.models import ServiceableBoundary
 from apps.shared.services.google_maps_service import GoogleMapsService, GoogleNearbyLandmark
+from apps.shared.services.google_polyline import encode_polyline
 from apps.shared.services.google_routes_service import GoogleWalkingResult, GoogleWalkingRoute, GoogleWalkingStatus
 from apps.transit.constants import (
     BOARDING_WAIT_MINUTES,
@@ -30,6 +31,7 @@ from apps.transit.models import JeepneyRoute, JeepneyRouteVariant, RouteTransitP
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
 from apps.transit.services.direct_journey_service import DirectJourneyService
 from apps.transit.services.pedestrian_access_service import AccessUse
+from apps.transit.services.walking_network_generation_service import build_network
 from apps.transit.services.route_connection_service import RouteConnectionBudgetExceeded, RouteConnectionService
 from apps.users.models import User
 
@@ -96,6 +98,9 @@ class ExperimentalItineraryViewTests(TestCase):
         ))
         # Fixture routes cross real Cebu streets, so tests choose their own places.
         use_places(self)
+        # The same applies to walks, which are estimates unless a test adds streets.
+        self.network = self.enterContext(patch.object(service, "walking_network"))
+        self.network.return_value.reach.return_value = None
         self.enterContext(patch("requests.Session.request", side_effect=AssertionError("Network requests are forbidden.")))
         self.enterContext(patch.object(
             service,
@@ -244,6 +249,95 @@ class ExperimentalItineraryViewTests(TestCase):
         with override_settings(EXPERIMENTAL_ITINERARIES_ENABLED=False):
             self.assertEqual(self._walk(token).status_code, 404)
         self.provider.assert_not_called()
+
+    def _use_streets(self, *lines):
+        """Replace the bundled walking network with these streets, which join at equal points."""
+        self.network.return_value = build_network([
+            {
+                "type": "way",
+                "id": index,
+                "nodes": [hash(point) for point in line],
+                "geometry": [{"lon": longitude, "lat": latitude} for longitude, latitude in line],
+                "tags": {"highway": "residential"},
+            }
+            for index, line in enumerate(lines)
+        ])
+
+    def test_spots_follow_the_real_walk_and_arrive_with_its_path(self):
+        # Each side street meets the route 0.004 degrees from the spot that is closest in a straight line.
+        use_places(self, corners=[(123.908, 10.310, "Passed St. corner A St.")])
+        origin, destination = (123.904, 10.308), (123.918, 10.308)
+        first, last = (123.908, 10.310), (123.914, 10.310)
+        access = [origin, (123.908, 10.308), first]
+        egress = [last, (123.914, 10.308), destination]
+        self._use_streets([(123.900, 10.310), first, last, (123.920, 10.310)], access, egress)
+        self._variant("A2", (123.900, 10.31001), (123.920, 10.31001))
+        self.origin = Point(*origin, srid=4326)
+        self.destination.return_value = (Point(*destination, srid=4326), 100)
+        (option,) = self._search(max_transfers=0).data["data"]["options"]
+        detail = self._detail(option["selection"]).data["data"]
+        (ride,) = detail["ride_legs"]
+        self.assertAlmostEqual(ride["boarding"]["route_position"]["longitude"], first[0], places=4)
+        self.assertAlmostEqual(ride["alighting"]["route_position"]["longitude"], last[0], places=4)
+        self.assertEqual(ride["boarding"]["spot_name"]["corner"], "Passed St. corner A St.")
+        self.assertEqual({ride["route_code"], *ride["alternative_route_codes"]}, {"A", "A2"})
+        for walk in (detail["access_walk"], detail["egress_walk"]):
+            # Spots are compared every 5 meters.
+            self.assertAlmostEqual(walk["walking_distance_meters"], 660, delta=6)
+            self.assertAlmostEqual(walk["estimated_minutes"], 8.8, delta=0.1)
+            self.assertEqual(walk["path"]["status"], "available")
+            self.assertEqual(walk["path"]["distance_meters"], round(walk["walking_distance_meters"]))
+            self.assertAlmostEqual(walk["path"]["duration_seconds"], 528, delta=6)
+        # Both paths run in walking order: from the origin, and to the destination.
+        self.assertTrue(detail["access_walk"]["path"]["encoded_polyline"].startswith(encode_polyline(access[:2])))
+        self.assertTrue(detail["egress_walk"]["path"]["encoded_polyline"].endswith(encode_polyline(egress)[-4:]))
+        for totals in (option, detail["totals"]):
+            self.assertAlmostEqual(totals["walking_distance_meters"], 1320, delta=12)
+            self.assertAlmostEqual(totals["estimated_minutes"], 1320 / 75 + 657 / 200 + 5, delta=1)
+        self.provider.assert_not_called()
+
+    def test_ranking_uses_real_walks(self):
+        # NEAR is closer in a straight line, but its street is only reachable from the far west.
+        self._variant("NEAR", (123.898, 10.3065), (123.920, 10.3065))
+        origin, destination = (123.904, 10.308), (123.918, 10.308)
+        self.origin = Point(*origin, srid=4326)
+        self.destination.return_value = (Point(*destination, srid=4326), 100)
+
+        def sequences():
+            return [
+                option["route_sequence"]
+                for option in self._search(max_transfers=0).data["data"]["options"]
+            ]
+        self.assertEqual(sequences(), [["NEAR"], ["A"]])
+        self._use_streets(
+            [(123.900, 10.310), (123.904, 10.310), (123.918, 10.310), (123.920, 10.310)],
+            [origin, (123.904, 10.310)],
+            [origin, (123.898, 10.308), (123.898, 10.3065), (123.918, 10.3065), destination, (123.918, 10.310)],
+        )
+        self.assertEqual(sequences(), [["A"], ["NEAR"]])
+
+    def test_a_walk_without_streets_is_estimated_and_left_to_google(self):
+        self.origin = Point(123.904, 10.308, srid=4326)
+        self.destination.return_value = (Point(123.918, 10.310, srid=4326), 100)
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        walk = self._detail(option["selection"]).data["data"]["access_walk"]
+        self.assertIsNone(walk["path"])
+        self.assertIsNotNone(walk["path_token"])
+        self.assertAlmostEqual(
+            walk["walking_distance_meters"], walk["straight_line_distance_meters"] * 1.3, places=6,
+        )
+        self.provider.assert_not_called()
+
+    def test_walking_suggestion_uses_the_real_distance(self):
+        origin, destination = (123.904, 10.308), (123.904, 10.3135)
+        self.origin = Point(*origin, srid=4326)
+        self.destination.return_value = (Point(*destination, srid=4326), 100)
+        walking = self._search().data["data"]["walking"]
+        self.assertEqual(walking["estimated_minutes"], 11)
+        self._use_streets([origin, (123.908, 10.308), (123.908, 10.3135), destination])
+        walking = self._search().data["data"]["walking"]
+        self.assertAlmostEqual(walking["walking_distance_meters"], 1487, delta=5)
+        self.assertEqual(walking["estimated_minutes"], 20)
 
     def test_direct_one_and_two_transfer_contracts_use_directional_geometry(self):
         for latitude, longitude, codes in (

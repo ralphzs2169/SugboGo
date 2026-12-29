@@ -29,6 +29,8 @@ type Props = {
   avatarKey?: string | null;
   selected?: boolean;
   clusterIcon?: string | null;
+  /** Called when the avatar or photo is on screen, so that a map can redraw its marker. */
+  onImageDisplay?: () => void;
 };
 
 type MarkerConfig = {
@@ -125,6 +127,7 @@ export default function MapMarker({
   avatarKey,
   selected = false,
   clusterIcon,
+  onImageDisplay,
 }: Props) {
   const marker = MARKERS[variant];
   const pinScale = variant === "landmark" ? 0.8 : 1;
@@ -206,6 +209,7 @@ export default function MapMarker({
                 imageUrl={imageUrl}
                 avatarKey={avatarKey}
                 size={IDENTITY_MARKER_SIZE}
+                onDisplay={onImageDisplay}
               />
             ) : (variant === "business" || isHiddenGem) &&
               clusterIcon !== undefined ? (
@@ -225,6 +229,7 @@ export default function MapMarker({
                   height: IDENTITY_MARKER_SIZE,
                 }}
                 contentFit="cover"
+                onDisplay={onImageDisplay}
               />
             ) : (
               <MaterialCommunityIcons

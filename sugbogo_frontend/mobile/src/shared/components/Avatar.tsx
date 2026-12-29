@@ -7,6 +7,8 @@ type AvatarProps = {
   imageUrl?: string | null;
   avatarKey?: string | null;
   size?: number;
+  /** Called when the picture is on screen. */
+  onDisplay?: () => void;
 };
 
 /** Owns failure state for one supplied avatar URL. */
@@ -14,6 +16,7 @@ function AvatarImage({
   imageUrl,
   avatarKey,
   size = 80,
+  onDisplay,
 }: AvatarProps) {
   const [hasFailedImage, setHasFailedImage] = useState(false);
 
@@ -32,6 +35,7 @@ function AvatarImage({
         borderRadius,
       }}
       contentFit="cover"
+      onDisplay={onDisplay}
       onError={remoteImageUrl ? () => setHasFailedImage(true) : undefined}
     />
   );
@@ -42,6 +46,7 @@ export default function Avatar({
   imageUrl,
   avatarKey,
   size = 80,
+  onDisplay,
 }: AvatarProps) {
   return (
     <View
@@ -55,6 +60,7 @@ export default function Avatar({
         imageUrl={imageUrl}
         avatarKey={avatarKey}
         size={size}
+        onDisplay={onDisplay}
       />
     </View>
   );

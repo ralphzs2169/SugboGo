@@ -24,6 +24,7 @@ import {
   formatJourneyDistance,
   formatTransferCount,
 } from "../utils/directJourney.utils";
+import { totalWalkingMeters } from "../utils/walkingPath.utils";
 import type { ItineraryDetail } from "../types/experimentalItinerary.types";
 
 /** Load signed detail once and retain it when moving between details and the existing map. */
@@ -103,7 +104,6 @@ export default function ItineraryJourneyScreen({
       ) : map ? (
         <JourneyMapExperience
           detail={detail}
-          search={selected.search}
           destinationName={business?.business_name ?? selected.destinationName}
           destinationPhotoUrl={business?.display_cover_photo_url}
         />
@@ -116,15 +116,11 @@ export default function ItineraryJourneyScreen({
                 <AppText className="text-base">ride</AppText>
               </AppText>
               <AppText className="mt-2 text-sm text-text-secondary">
-                {formatTransferCount(detail.transfer_count)}{" "}
-                · to {selected.destinationName}
+                {formatTransferCount(detail.transfer_count)} · to{" "}
+                {selected.destinationName}
               </AppText>
               <AppText className="mt-1 text-xs text-text-secondary">
-                ~
-                {formatJourneyDistance(
-                  detail.totals.straight_line_walking_distance_meters,
-                )}{" "}
-                total geometric access
+                ~{formatJourneyDistance(totalWalkingMeters(detail.totals))} walk
               </AppText>
             </View>
             <View className="px-4 pt-6">
