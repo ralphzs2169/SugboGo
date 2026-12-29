@@ -273,7 +273,8 @@ function application(highest = 5): ApplicationDetailResponse {
       business_name: "Saved Cafe",
       business_description: "A lovely neighborhood cafe",
       contact_number: "09123456789",
-      business_email: "",
+      business_email: "shop@example.com",
+      business_email_verified: true,
       website: "",
       representative_name: "Ana Cruz",
       representative_role: "owner",
@@ -338,6 +339,9 @@ async function removeRoute(action: NavigationAction) {
     }
   });
 }
+
+const mockToastShow = jest.requireMock("react-native-toast-message").default
+  .show as jest.Mock;
 
 describe("registration navigation and persistence integrity", () => {
   beforeEach(() => {
@@ -836,6 +840,22 @@ describe("registration navigation and persistence integrity", () => {
       screen.getByRole("button", { name: "Resubmit Application" }).props
         .accessibilityState.disabled,
     ).toBe(false);
+  });
+
+  it("does not submit until the business email is verified", async () => {
+    const unverified = application();
+    unverified.identity!.business_email_verified = false;
+    mockApplication = unverified;
+    const screen = await render(<MerchantRegistrationScreen />);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Submit Application" }),
+    );
+    await waitFor(() =>
+      expect(mockToastShow).toHaveBeenCalledWith(
+        expect.objectContaining({ text1: "Verify your business email" }),
+      ),
+    );
+    expect(mockSubmit).not.toHaveBeenCalled();
   });
 
   it("submits a clean authoritative review and allows the success replacement", async () => {

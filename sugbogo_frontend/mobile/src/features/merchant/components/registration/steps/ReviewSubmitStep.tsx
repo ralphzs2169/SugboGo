@@ -13,6 +13,7 @@ import type { MerchantRegistrationForm } from "@/features/merchant/validation/me
 import { useFormContext } from "react-hook-form";
 import type { mapApplicationToForm } from "../../../utils/merchant-application/mappers/mapApplicationToForm.utils";
 
+import { isBusinessEmailVerified } from "../../../utils/businessEmail.utils";
 import ReviewBusinessIdentity from "../review/sections/ReviewBusinessIdentity";
 import ReviewBusinessLocation from "../review/sections/ReviewBusinessLocation";
 import ReviewBusinessPhotos from "../review/sections/ReviewBusinessPhotos";
@@ -27,6 +28,7 @@ type ReviewSubmitStepProps = {
   clusters: ClusterOption[];
   categories: CategoryOption[];
   onEditSection: (step: number) => void;
+  verifiedEmail?: string | null;
   isResubmission?: boolean;
   feedback: ApplicationFeedbackResponse[];
 };
@@ -38,6 +40,7 @@ export default function ReviewSubmitStep({
   clusters,
   categories,
   onEditSection,
+  verifiedEmail = null,
   isResubmission = false,
   feedback,
 }: ReviewSubmitStepProps) {
@@ -73,6 +76,10 @@ export default function ReviewSubmitStep({
           clusters={clusters}
           categories={categories}
           onEdit={() => onEditSection(1)}
+          emailVerified={isBusinessEmailVerified(
+            form.businessEmail,
+            verifiedEmail,
+          )}
           feedback={getSectionFeedback("identity")}
         />
 

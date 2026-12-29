@@ -21,6 +21,7 @@ export interface ApplicationIdentityResponse {
   business_description: string | null;
   contact_number: string;
   business_email: string | null;
+  business_email_verified?: boolean;
   website: string | null;
   representative_name: string;
   representative_role: RepresentativeRole;

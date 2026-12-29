@@ -76,6 +76,8 @@ function RegistrationForm({ field }: { field: TargetField }) {
           isLoadingCategories={false}
           clustersError={null}
           categoriesError={null}
+          verifiedEmail={null}
+          onEmailVerified={jest.fn()}
           registerErrorScrollTarget={registerTarget}
         />
       )}

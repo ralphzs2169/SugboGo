@@ -58,7 +58,30 @@ export default function useUpdateMerchantBusinessInformation(
     },
   });
 
+  /** Shows the switched email at once, then refreshes owner and public details. */
+  function applyVerifiedEmail(email: string) {
+    queryClient.setQueryData<MerchantBusinessProfileResponse>(
+      merchantBusinessProfileKey(userId),
+      (current) =>
+        current && {
+          ...current,
+          business_email: email,
+          business_email_verified: true,
+        },
+    );
+    void queryClient.invalidateQueries({
+      queryKey: merchantBusinessProfileKey(userId),
+      refetchType: "all",
+    });
+    if (businessId) {
+      void queryClient.invalidateQueries({
+        queryKey: exploreBusinessDetailKey(businessId),
+      });
+    }
+  }
+
   return {
+    applyVerifiedEmail,
     updateInformation: mutation.mutateAsync,
     isSaving: mutation.isPending,
   };

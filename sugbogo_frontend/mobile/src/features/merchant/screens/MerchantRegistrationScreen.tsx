@@ -56,6 +56,7 @@ import { mapApplicationDocuments } from "../utils/merchant-application/mappers/m
 import { mapApplicationPhotos } from "../utils/merchant-application/mappers/mapApplicationPhotos.utils";
 import { mapApplicationToStore } from "../utils/merchant-application/mappers/mapApplicationToStore.utils";
 
+import { isBusinessEmailVerified } from "../utils/businessEmail.utils";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import { buildDocumentUploadFormData } from "../utils/merchant-application/builders/buildDocumentUploadFormData.utils";
 import { buildPhotoUploadFormData } from "../utils/merchant-application/builders/buildPhotoUploadFormData.utils";
@@ -111,6 +112,11 @@ const SECTION_FIELDS = [
   ["businessPhotos"],
   ["verificationDocuments"],
 ] as const;
+
+/** Returns the saved business email only when its code was accepted. */
+function getVerifiedEmail(identity: ApplicationDetailResponse["identity"]) {
+  return identity?.business_email_verified ? identity.business_email : null;
+}
 
 /** Keeps the form and its restoration checkpoint local to one account session. */
 export default function MerchantRegistrationScreen() {
@@ -227,6 +233,9 @@ function MerchantRegistrationFormScreen() {
   const [reviewValues, setReviewValues] = useState(
     MERCHANT_REGISTRATION_DEFAULT_VALUES,
   );
+
+  // The server's word on which address has accepted a code.
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
 
   const [unsavedSections, setUnsavedSections] = useState<string[]>([]);
 
@@ -464,6 +473,7 @@ function MerchantRegistrationFormScreen() {
 
         form.reset(values);
         setReviewValues(values);
+        setVerifiedEmail(getVerifiedEmail(application.identity));
         savedValues.current = structuredClone(values);
         savedLocationSelection.current = structuredClone(store);
 
@@ -521,6 +531,7 @@ function MerchantRegistrationFormScreen() {
       setLastSavedDocuments,
       setRestoreError,
       setReviewValues,
+      setVerifiedEmail,
     ],
   );
 
@@ -643,6 +654,7 @@ function MerchantRegistrationFormScreen() {
           mapApplicationToForm({ ...emptySections, identity: response.data }),
         );
         setLastSavedIdentity(normalizeIdentity(values));
+        setVerifiedEmail(getVerifiedEmail(response.data));
       }
     }
 
@@ -838,6 +850,16 @@ function MerchantRegistrationFormScreen() {
     try {
       if (currentStep === REVIEW_STEP) {
         if (!canSubmitSavedReview() || !canResubmit) {
+          return;
+        }
+        if (
+          !isBusinessEmailVerified(form.getValues("businessEmail"), verifiedEmail)
+        ) {
+          Toast.show({
+            type: "info",
+            text1: "Verify your business email",
+            text2: "Edit Business Identity and enter the code we send you.",
+          });
           return;
         }
         const result = await submit();
@@ -1111,6 +1133,8 @@ function MerchantRegistrationFormScreen() {
                 }
               }}
               reviewValues={reviewValues}
+              verifiedEmail={verifiedEmail}
+              onEmailVerified={setVerifiedEmail}
               isResubmission={isResubmission}
               feedback={feedback}
               registerErrorScrollTarget={registerErrorScrollTarget}

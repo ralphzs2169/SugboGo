@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFormContext, useWatch } from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
 import { CLUSTER_ICONS } from "@/shared/constants/clusterIcons";
@@ -8,6 +8,7 @@ import RHFFormSelect from "@/shared/components/form/RHFFormSelect";
 import RHFFormTextArea from "@/shared/components/form/RHFFormTextArea";
 import FormFieldApiError from "@/shared/components/form/FormFieldApiError";
 import SelectionBottomSheet from "@/shared/components/bottom-sheets/SelectionBottomSheet";
+import BusinessEmailField from "../../BusinessEmailField";
 import RegistrationSection from "../RegistrationSection";
 import SpecialtyTagsSection from "../specialty-tags/SpecialtyTagsSection";
 import { MerchantRegistrationForm } from "@/features/merchant/validation/merchantRegistration.schema";
@@ -42,6 +43,8 @@ type Props = {
   categoriesError: ApiError | null;
   refetchClusters?: () => void;
   refetchCategories?: () => void;
+  verifiedEmail: string | null;
+  onEmailVerified: (email: string) => void;
   registerErrorScrollTarget: ReturnType<
     typeof useRegistrationErrorScroll
   >["registerErrorScrollTarget"];
@@ -60,6 +63,8 @@ export default function BusinessIdentityStep({
   categoriesError,
   refetchClusters,
   refetchCategories,
+  verifiedEmail,
+  onEmailVerified,
   registerErrorScrollTarget,
 }: Props) {
   const clusterSheetRef = useRef<BottomSheetModal>(null);
@@ -69,6 +74,7 @@ export default function BusinessIdentityStep({
   const {
     control,
     setValue,
+    clearErrors,
     formState: { disabled },
   } = useFormContext<MerchantRegistrationForm>();
 
@@ -299,12 +305,25 @@ export default function BusinessIdentityStep({
         </View>
 
         <View {...registerErrorScrollTarget("businessEmail")}>
-          <RHFFormInput
+          <Controller
+            control={control}
             name="businessEmail"
-            label="Business Email (Optional)"
-            placeholder="business@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
+            render={({ field, fieldState }) => (
+              <BusinessEmailField
+                target="application"
+                value={field.value}
+                onChangeText={(value) => {
+                  if (disabled) return;
+                  field.onChange(value);
+                  clearErrors("businessEmail");
+                }}
+                onBlur={field.onBlur}
+                verifiedEmail={verifiedEmail}
+                onVerified={onEmailVerified}
+                error={fieldState.error?.message}
+                editable={!disabled}
+              />
+            )}
           />
         </View>
       </RegistrationSection>

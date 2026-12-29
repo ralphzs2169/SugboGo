@@ -26,6 +26,8 @@ type ReviewBusinessIdentityProps = {
   clusters: ClusterOption[];
   categories: CategoryOption[];
   onEdit?: () => void;
+  /** Leave undefined where the verified state is not shown. */
+  emailVerified?: boolean;
   feedback?: ApplicationFeedbackResponse;
   clusterNameFallback?: string;
   categoryNameFallback?: string;
@@ -45,6 +47,7 @@ export default function ReviewBusinessIdentity({
   clusters,
   categories,
   onEdit,
+  emailVerified,
   feedback,
   clusterNameFallback,
   categoryNameFallback,
@@ -199,6 +202,16 @@ export default function ReviewBusinessIdentity({
 
         <View className="w-1/2 pl-2">
           <ReviewRow label="Business Email" value={form.businessEmail} />
+          {emailVerified !== undefined && (
+            <AppText
+              weight="semibold"
+              className={`-mt-4 mb-5 text-xs ${
+                emailVerified ? "text-success" : "text-text-error"
+              }`}
+            >
+              {emailVerified ? "Verified" : "Not verified"}
+            </AppText>
+          )}
         </View>
 
         <View className="w-1/2 pr-2">
