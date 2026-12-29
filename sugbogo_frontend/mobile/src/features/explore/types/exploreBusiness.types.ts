@@ -157,8 +157,17 @@ export type ExploreOperatingHours = {
   close_time: string | null;
 };
 
+export type ExploreBusinessLandmark = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  is_arrival_point: boolean;
+  access_directions: string;
+};
+
 export type ExploreBusinessDetail = ExploreBusiness & {
   access_directions?: string;
+  landmarks?: ExploreBusinessLandmark[];
   review_insights?: BusinessReviewInsights | null;
   review_insight_regeneration?: ReviewInsightRegeneration | null;
   description: string | null;
