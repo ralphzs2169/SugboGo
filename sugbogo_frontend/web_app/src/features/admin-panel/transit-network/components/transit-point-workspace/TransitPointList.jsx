@@ -1,5 +1,6 @@
 import { MapPin, Search } from "lucide-react";
 
+import InfoTooltip from "@/features/admin-panel/components/InfoTooltip";
 import TablePagination from "@/features/admin-panel/components/data-table/TablePagination";
 import Button from "@/shared/components/Button";
 import DataErrorState from "@/shared/components/errors/DataErrorState";
@@ -32,15 +33,21 @@ export default function TransitPointList({
       {/* List heading and search */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-2 text-base font-semibold text-text-primary">
-            <MapPin aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Transit Points
-          </h3>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            {selectedPointOutsideResults
-              ? "The selected map marker is outside the current results."
-              : "Map and list show the current result page."}
-          </p>
+          <div className="flex items-center gap-1">
+            <h3 className="flex items-center gap-2 text-base font-semibold text-text-primary">
+              <MapPin aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Transit Points
+            </h3>
+            <InfoTooltip
+              title="Transit Points"
+              text="Places where passengers board and get off. The map and the list both show the current page of results."
+            />
+          </div>
+          {selectedPointOutsideResults && (
+            <p className="mt-0.5 text-xs text-text-secondary">
+              The selected map marker is outside the current results.
+            </p>
+          )}
         </div>
         <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-text-secondary">
           {totalItems}

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Clock3, CheckCircle2, Flag } from "lucide-react";
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import DashboardSkeleton from "../../dashboard/components/DashboardSkeleton";
 import { paymentSummaryOptions } from "../queries/paymentQueries";
 
@@ -72,7 +72,7 @@ export default function PaymentMetrics({ filters, onFilterChange }) {
             <DashboardSkeleton
               key={metric.key}
               label={metric.title}
-              variant="activity"
+              variant="summary"
             />
           ))}
         </div>
@@ -88,28 +88,21 @@ export default function PaymentMetrics({ filters, onFilterChange }) {
               onClick={() => onFilterChange(updates(metric.key))}
               className="min-w-0 cursor-pointer rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info [&>div]:h-full hover:[&>div]:border-text-secondary"
             >
-              <MetricCard
-                wrapTitle
+              <SummaryMetricCard
                 title={metric.title}
                 icon={metric.icon}
-                value={
-                  <span className="text-4xl tabular-nums">
-                    {query.data[metric.key].toLocaleString("en-PH")}
-                  </span>
-                }
-                footerValue={metric.description}
+                value={query.data[metric.key].toLocaleString("en-PH")}
+                caption={metric.description}
               />
             </button>
           ))}
         </div>
       )}
-      <p className="mt-2 text-xs text-text-secondary">
-        Global counts include Test and Live records. Records flagged for review
-        may also appear in the Paid or Pending counts.
-        {hasData && query.isFetching && (
-          <span role="status"> Refreshing metrics…</span>
-        )}
-      </p>
+      {hasData && query.isFetching && (
+        <p role="status" className="mt-2 text-xs text-text-secondary">
+          Refreshing metrics…
+        </p>
+      )}
     </section>
   );
 }

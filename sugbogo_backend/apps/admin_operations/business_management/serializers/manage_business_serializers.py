@@ -187,7 +187,7 @@ class AdminBusinessMapSerializer(serializers.ModelSerializer):
 
 
 class AdminBusinessLandmarkSerializer(serializers.ModelSerializer):
-    """Serializes a permanent nearby landmark for administrator viewing."""
+    """Serializes a permanent nearby landmark and its merchant directions for administrators."""
 
     id = serializers.IntegerField(source="BLMK_ID", read_only=True)
     name = serializers.CharField(source="BLMK_NAME", read_only=True)
@@ -195,6 +195,14 @@ class AdminBusinessLandmarkSerializer(serializers.ModelSerializer):
     source = serializers.CharField(source="BLMK_SOURCE", read_only=True)
     place_id = serializers.CharField(
         source="BLMK_PLACE_ID",
+        read_only=True,
+    )
+    is_arrival_point = serializers.BooleanField(
+        source="BLMK_IS_ARRIVAL_POINT",
+        read_only=True,
+    )
+    access_directions = serializers.CharField(
+        source="BLMK_ACCESS_DIRECTIONS",
         read_only=True,
     )
     latitude = serializers.SerializerMethodField()
@@ -214,6 +222,8 @@ class AdminBusinessLandmarkSerializer(serializers.ModelSerializer):
             "address",
             "source",
             "place_id",
+            "is_arrival_point",
+            "access_directions",
             "latitude",
             "longitude",
         )

@@ -27,6 +27,9 @@ let applicationKeys;
 let dashboardKeys;
 let overviewKey;
 
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
+
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost",
@@ -35,6 +38,8 @@ before(async () => {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Event = dom.window.Event;
+  globalThis.CustomEvent = dom.window.CustomEvent;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   ({ createRoot } = await import("react-dom/client"));
   server = await createServer({
@@ -120,6 +125,8 @@ afterEach(async () => {
 });
 
 after(async () => {
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   await server?.close();
   dom.window.close();
   delete globalThis.__statisticsTransport;
@@ -208,20 +215,38 @@ test("four operational cards show backend values without historical indicators",
     [...container.querySelectorAll("h3")].map((heading) => heading.textContent),
     ["Pending Review", "Approaching SLA", "Overdue", "Oldest Pending"],
   );
-  assert.match(pendingCard().textContent, /Pending Review9Applications awaiting a decision/);
-  assert.match(metricCard("Approaching SLA").textContent, /Approaching SLA33–4 business days/);
-  assert.match(metricCard("Overdue").textContent, /Overdue25\+ business days/);
-  assert.match(metricCard("Oldest Pending").textContent, /8 business daysLongest unresolved application/);
+  assert.match(pendingCard().textContent, /Pending Review9Applications awaiting a decision$/);
+  assert.match(metricCard("Approaching SLA").textContent, /Approaching SLA33–4 business days$/);
+  assert.match(metricCard("Overdue").textContent, /Overdue25\+ business days$/);
+  assert.match(metricCard("Oldest Pending").textContent, /8 business daysLongest unresolved application$/);
   assert.doesNotMatch(container.textContent, /Approval Rate|Resubmission Rate|SLA Compliance|last week|this week/);
   assert.equal(container.querySelector(".recharts-wrapper"), null);
-  assert.match(container.textContent, /Current review queue and SLA status · PHT/);
-  assert.match(container.textContent, /9 total·0 approved·0 rejected·9 pending/);
+  assert.equal(container.querySelector("h1").textContent, "Merchant Application Management");
+  assert.match(
+    container
+      .querySelector('button[aria-label="About Merchant Application Overview"]')
+      .getAttribute("data-tooltip-content"),
+    /how close they are to the deadline/,
+  );
+  assert.doesNotMatch(container.textContent, /how close they are to the deadline/);
+  assert.match(container.textContent, /9 total · 0 approved · 0 rejected/);
+  assert.equal(
+    new Set([...container.querySelectorAll(".text-3xl")].map((number) => number.className)).size,
+    1,
+  );
+  assert.equal(container.querySelectorAll(".text-3xl").length, 4);
+  const deadline = container.querySelector("button[aria-expanded]");
+  const details = document.getElementById(deadline.getAttribute("aria-controls"));
+  assert.equal(deadline.getAttribute("aria-expanded"), "false");
+  assert.equal(details.getAttribute("aria-hidden"), "true");
+  assert.match(deadline.textContent, /Review within 5 business days/);
+  await act(async () => deadline.click());
+  assert.equal(deadline.getAttribute("aria-expanded"), "true");
+  assert.equal(details.getAttribute("aria-hidden"), "false");
   assert.match(container.textContent, /0–2 business days/);
+  assert.match(container.textContent, /Weekends are not counted, but holidays are\./);
   assert.match(container.textContent, /3–4 business days/);
   assert.match(container.textContent, /5\+ business days/);
-  assert.match(container.textContent, /0 approved/);
-  assert.match(container.textContent, /0 rejected/);
-  assert.match(container.textContent, /9 pending/);
 });
 
 test("a newly submitted pending application displays zero business days", async () => {

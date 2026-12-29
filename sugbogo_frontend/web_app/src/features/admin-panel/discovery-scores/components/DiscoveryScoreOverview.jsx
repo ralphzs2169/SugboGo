@@ -1,5 +1,5 @@
 import { CircleCheck, ClipboardList, Store, TriangleAlert } from "lucide-react";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import MetricCardsSkeleton from "../../components/MetricCardsSkeleton";
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
 import { useDiscoveryScoreAnalytics } from "../../analytics/hooks/useAnalyticsReports";
@@ -11,26 +11,27 @@ export default function DiscoveryScoreOverview() {
   const coverage = query.data?.coverage;
 
 
-  if (query.isLoading && !coverage) return <MetricCardsSkeleton count={4} />;
+  if (query.isLoading && !coverage) return <MetricCardsSkeleton count={4} short />;
 
   const metrics = [
     {
       title: "Scored Businesses", icon: Store, value: formatCount(coverage?.computed),
-      description: "Businesses with a computed score",
+      description: "With a computed score",
     },
     {
       title: "Up-to-Date Scores", icon: CircleCheck, value: formatCount(coverage?.fresh),
-      description: "Within the expected refresh interval",
+      description: "Refreshed on schedule",
     },
     {
       title: "Refresh Failures", icon: TriangleAlert,
-      value: <span className={coverage?.failed > 0 ? "text-danger" : ""}>{formatCount(coverage?.failed)}</span>,
+      value: formatCount(coverage?.failed),
+      tone: coverage?.failed > 0 ? "text-danger" : undefined,
       description: "Latest refresh attempt failed",
     },
     {
       title: "Businesses Needing Attention", icon: ClipboardList,
       value: formatCount(coverage?.needs_attention),
-      description: "Businesses with failed refreshes or outdated scores",
+      description: "Failed or outdated scores",
     },
   ];
 
@@ -46,9 +47,9 @@ export default function DiscoveryScoreOverview() {
       </div>
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => (
-          <MetricCard
-            key={metric.title} wrapTitle title={metric.title} icon={metric.icon}
-            value={metric.value} footerValue={metric.description}
+          <SummaryMetricCard
+            key={metric.title} title={metric.title} icon={metric.icon}
+            value={metric.value} tone={metric.tone} caption={metric.description}
           />
         ))}
       </div>

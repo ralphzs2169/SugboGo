@@ -34,15 +34,13 @@ export default function ActivityLogsPage() {
     <div className="min-w-0">
       <PageHeader
         title="Activity Logs"
+        information="Important actions recorded across SugboGo. Categories describe the activity, not the person: an Explorer can submit a merchant application, and a Merchant can review or save a business."
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel" },
-          { label: "System" },
+          { label: "Insights" },
           { label: "Activity Logs" },
         ]}
       />
-      <p className="mb-6 text-sm text-text-secondary">
-        View and track significant actions across SugboGo.
-      </p>
       <section aria-label="Activity logs directory" className="min-w-0 rounded-2xl border border-stroke bg-background p-3 sm:p-4">
         <div className="mb-6 overflow-x-auto pb-1">
           <TableTabs
@@ -53,10 +51,6 @@ export default function ActivityLogsPage() {
             ariaLabel="Activity categories"
           />
         </div>
-        <p className="mb-4 text-xs text-text-secondary">
-          Categories describe the activity. An Explorer can submit a merchant application,
-          and a Merchant can review or save a business.
-        </p>
         <div
           role="tabpanel"
           id={`activity-categories-panel-${state.category}`}

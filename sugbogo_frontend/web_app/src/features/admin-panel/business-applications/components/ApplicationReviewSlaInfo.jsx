@@ -1,5 +1,5 @@
 import { ChevronDown, Clock3 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /**
  * Displays the application review SLA and explains the meaning of
@@ -11,7 +11,8 @@ export default function ApplicationReviewSlaInfo({
   approachingBusinessDays,
   isError = false,
 }) {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const detailsId = useId();
 
   if (
     slaBusinessDays === null ||
@@ -56,6 +57,7 @@ export default function ApplicationReviewSlaInfo({
         onClick={() => setIsExpanded((previous) => !previous)}
         className="flex w-full cursor-pointer items-center gap-3 p-4 text-left transition-colors hover:bg-info/5 sm:px-5"
         aria-expanded={isExpanded}
+        aria-controls={detailsId}
       >
         <div className="shrink-0 text-text-primary">
           <Clock3 aria-hidden="true" size={16} strokeWidth={2} />
@@ -83,6 +85,9 @@ export default function ApplicationReviewSlaInfo({
 
       {/* SLA details */}
       <div
+        id={detailsId}
+        aria-hidden={!isExpanded}
+        inert={!isExpanded}
         className={`grid transition-all duration-300 ease-out ${
           isExpanded
             ? "grid-rows-[1fr] opacity-100"
@@ -97,7 +102,8 @@ export default function ApplicationReviewSlaInfo({
               <span className="font-semibold text-text-primary">
                 {slaBusinessDays} business days
               </span>{" "}
-              of submission.
+              of submission. Business days are weekdays after the submission
+              day. Weekends are not counted, but holidays are.
             </p>
 
             {/* Status thresholds */}

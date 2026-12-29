@@ -106,6 +106,26 @@ class RecentDecisionsService:
             "user",
             None,
         ),
+        AdminActivity.Action.ADMIN_ACCESS_REMOVED: (
+            "Admin access removed",
+            "user",
+            None,
+        ),
+        AdminActivity.Action.ADMIN_INVITATION_CANCELLED: (
+            "Admin invitation cancelled",
+            "user",
+            None,
+        ),
+        AdminActivity.Action.ADMIN_RESTORED: (
+            "Admin restored",
+            "user",
+            None,
+        ),
+        AdminActivity.Action.ADMIN_LIMIT_CHANGED: (
+            "Admin limit changed",
+            "admin_limit",
+            None,
+        ),
     }
 
     @classmethod
@@ -338,6 +358,8 @@ class RecentDecisionsService:
             ):
                 return user.full_name
             return "User unavailable"
+        if entity_type == "admin_limit":
+            return "Admin seats"
 
         business_name = businesses.get(event["_business_id"])
         if entity_type == "review":

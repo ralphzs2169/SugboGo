@@ -56,8 +56,7 @@ export default function AllReviewDetail({ review }) {
           className="rounded-lg border border-stroke bg-surface p-4"
         >
           <p className="mb-3 text-xs text-text-secondary">
-            Inspect decisions and pending work in the existing Moderation
-            workspace.
+            Decisions and pending work are handled in Moderation.
           </p>
           <div className="flex flex-wrap gap-2">
             {destinations.map((destination) => (

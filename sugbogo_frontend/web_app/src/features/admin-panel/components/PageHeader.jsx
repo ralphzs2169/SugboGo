@@ -1,18 +1,35 @@
 import Breadcrumbs from "./Breadcrumbs";
+import InfoTooltip from "./InfoTooltip";
 
 /**
  * Displays a consistent Admin page heading.
  *
  * Supports optional navigation between the breadcrumbs and title
- * without changing the layout of standard Admin pages.
+ * without changing the layout of standard Admin pages. `information` explains
+ * the page in an info icon beside the title.
  */
 export default function PageHeader({
   title,
   description,
+  information,
   breadcrumbs = [],
   backAction,
   actions,
 }) {
+  const heading = (
+    <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-text-primary">
+      {title}
+    </h1>
+  );
+  const titleRow = information ? (
+    <div className="flex min-w-0 items-center gap-1">
+      {heading}
+      <InfoTooltip title={title} text={information} />
+    </div>
+  ) : (
+    heading
+  );
+
   return (
     <div className="mb-4">
       {/* Breadcrumb navigation */}
@@ -28,17 +45,13 @@ export default function PageHeader({
       {/* Page heading */}
       {actions ? (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-text-primary">
-            {title}
-          </h1>
+          {titleRow}
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             {actions}
           </div>
         </div>
       ) : (
-        <h1 className="text-2xl font-semibold tracking-tight text-text-primary">
-          {title}
-        </h1>
+        titleRow
       )}
     </div>
   );

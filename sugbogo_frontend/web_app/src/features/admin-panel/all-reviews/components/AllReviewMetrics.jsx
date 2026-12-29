@@ -6,7 +6,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import DashboardSkeleton from "../../dashboard/components/DashboardSkeleton";
 import { formatCount } from "../../analytics/utils/presentation";
 import { allReviewSummaryOptions } from "../queries/allReviewQueries";
@@ -77,7 +77,7 @@ export default function AllReviewMetrics({ filters, onFilterChange }) {
             <DashboardSkeleton
               key={metric.key}
               label={metric.title}
-              variant="activity"
+              variant="summary"
             />
           ))}
         </div>
@@ -93,28 +93,21 @@ export default function AllReviewMetrics({ filters, onFilterChange }) {
               onClick={() => onFilterChange(metricUpdates(metric.key))}
               className="min-w-0 cursor-pointer rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info [&>div]:h-full hover:[&>div]:border-text-secondary"
             >
-              <MetricCard
-                wrapTitle
+              <SummaryMetricCard
                 title={metric.title}
                 icon={metric.icon}
-                value={
-                  <span className="text-4xl tabular-nums">
-                    {formatCount(query.data[metric.key])}
-                  </span>
-                }
-                footerValue={metric.description}
+                value={formatCount(query.data[metric.key])}
+                caption={metric.description}
               />
             </button>
           ))}
         </div>
       )}
-      <p className="mt-2 text-xs text-text-secondary">
-        Global counts may overlap. Reported includes resolved and withdrawn
-        reports.
-        {hasData && query.isFetching && (
-          <span role="status"> Refreshing metrics…</span>
-        )}
-      </p>
+      {hasData && query.isFetching && (
+        <p role="status" className="mt-2 text-xs text-text-secondary">
+          Refreshing metrics…
+        </p>
+      )}
     </section>
   );
 }

@@ -10,11 +10,16 @@ from apps.admin_operations.activity_management.serializers import (
 from apps.admin_operations.activity_management.services import (
     AdminActivityService,
 )
+from apps.admin_operations.system_configuration.services.admin_limit_service import (
+    AdminLimitService,
+)
 from apps.admin_operations.user_management.activity_service import (
     UserActivityService,
 )
 from apps.admin_operations.user_management.serializers import (
+    AdminAccessRemovalSerializer,
     AdminCreateSerializer,
+    AdminLimitUpdateSerializer,
     AdminUserActivityQuerySerializer,
     AdminUserActivitySerializer,
     AdminUserDetailSerializer,
@@ -45,6 +50,18 @@ SUPER_ADMIN_USER_PERMISSIONS = (
 )
 
 
+def send_admin_invitation(invited_admin):
+    """Attempts invitation delivery without undoing the saved account change."""
+    try:
+        EmailService.send_admin_invitation_email(
+            invited_admin,
+        )
+    except Exception:
+        return False
+
+    return True
+
+
 class AdminCreateView(APIView):
     """Handles Super Admin creation of invited Admin accounts."""
 
@@ -64,14 +81,7 @@ class AdminCreateView(APIView):
             **serializer.validated_data,
         )
 
-        invitation_email_sent = True
-
-        try:
-            EmailService.send_admin_invitation_email(
-                invited_admin,
-            )
-        except Exception:
-            invitation_email_sent = False
+        invitation_email_sent = send_admin_invitation(invited_admin)
 
         message = "Admin account created and invitation sent successfully."
 
@@ -94,6 +104,38 @@ class AdminCreateView(APIView):
             },
             message=message,
             status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AdminLimitView(APIView):
+    """Handles Super Admin viewing and changing of the Admin limit."""
+
+    permission_classes = SUPER_ADMIN_USER_PERMISSIONS
+
+    def get(self, request):
+        """Returns seats in use, the current limit, and the allowed range."""
+        return success_response(
+            data=AdminLimitService.get_summary(
+                actor=request.user,
+            ),
+            message="Admin limit retrieved successfully.",
+        )
+
+    def patch(self, request):
+        """Changes the current limit within the allowed range."""
+        serializer = AdminLimitUpdateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(
+            raise_exception=True,
+        )
+
+        return success_response(
+            data=AdminLimitService.set_limit(
+                actor=request.user,
+                limit=serializer.validated_data["limit"],
+            ),
+            message="Admin limit updated successfully.",
         )
 
 
@@ -126,6 +168,56 @@ class AdminInvitationResendView(APIView):
                 "email": invited_admin.USER_EMAIL,
             },
             message="Admin invitation sent successfully.",
+        )
+
+
+class AdminInvitationCancelView(APIView):
+    """Handles Super Admin cancellation of a pending Admin invitation."""
+
+    permission_classes = SUPER_ADMIN_USER_PERMISSIONS
+
+    def post(self, request, user_id):
+        """Disables the pending Admin so the invitation link stops working."""
+        user = UserManagementService.cancel_admin_invitation(
+            actor=request.user,
+            user_id=user_id,
+        )
+
+        return success_response(
+            data={
+                "id": user.USER_ID,
+                "status": user.USER_STATUS,
+            },
+            message="Admin invitation cancelled successfully.",
+        )
+
+
+class AdminAccessRemovalView(APIView):
+    """Handles Super Admin removal of a departing Admin's access."""
+
+    permission_classes = SUPER_ADMIN_USER_PERMISSIONS
+
+    def post(self, request, user_id):
+        """Disables the Admin and records the validated reason."""
+        serializer = AdminAccessRemovalSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(
+            raise_exception=True,
+        )
+
+        user = UserManagementService.remove_admin_access(
+            actor=request.user,
+            user_id=user_id,
+            **serializer.validated_data,
+        )
+
+        return success_response(
+            data={
+                "id": user.USER_ID,
+                "status": user.USER_STATUS,
+            },
+            message="Admin access removed successfully.",
         )
 
 
@@ -251,18 +343,30 @@ class AdminUserReactivateView(APIView):
     permission_classes = ADMIN_USER_PERMISSIONS
 
     def post(self, request, user_id):
-        """Reactivates a suspended user."""
+        """Reactivates a user, or invites a disabled Admin to set up access again."""
         user = UserManagementService.reactivate_user(
             actor=request.user,
             user_id=user_id,
         )
 
+        data = {
+            "id": user.USER_ID,
+            "status": user.USER_STATUS,
+        }
+        message = "User reactivated successfully."
+
+        if user.USER_STATUS == User.UserStatus.PENDING:
+            data["invitation_email_sent"] = send_admin_invitation(user)
+            message = "Admin restored and invitation sent successfully."
+            if not data["invitation_email_sent"]:
+                message = (
+                    "Admin restored, but the invitation email could not be "
+                    "sent. Please resend the invitation."
+                )
+
         return success_response(
-            data={
-                "id": user.USER_ID,
-                "status": user.USER_STATUS,
-            },
-            message="User reactivated successfully.",
+            data=data,
+            message=message,
         )
 
 

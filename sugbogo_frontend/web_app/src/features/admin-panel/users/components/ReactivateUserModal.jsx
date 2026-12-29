@@ -3,6 +3,8 @@ import { UserCheck } from "lucide-react";
 import Button from "@/shared/components/Button";
 import Modal from "@/shared/components/modals/Modal";
 
+import { isDisabledAdmin } from "../utils/adminInvitationUi";
+
 export default function ReactivateUserModal({
   isOpen,
   user,
@@ -10,6 +12,8 @@ export default function ReactivateUserModal({
   onConfirm,
   loading = false,
 }) {
+  const restoresAdmin = isDisabledAdmin(user);
+
   function handleClose() {
     if (!loading) {
       onClose();
@@ -28,10 +32,10 @@ export default function ReactivateUserModal({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Reactivate User?"
+      title={restoresAdmin ? "Restore Admin?" : "Reactivate User?"}
       description={
         user
-          ? `Reactivate ${user.name || user.email}'s SugboGo account.`
+          ? `${restoresAdmin ? "Restore" : "Reactivate"} ${user.name || user.email}'s SugboGo account.`
           : "Reactivate this SugboGo account."
       }
       showCloseButton={!loading}
@@ -44,8 +48,9 @@ export default function ReactivateUserModal({
             aria-hidden="true"
           />
           <p className="text-sm leading-6 text-text-secondary">
-            The user will be able to sign in to SugboGo again. Previously
-            revoked refresh sessions will not be restored.
+            {restoresAdmin
+              ? "A new invitation will be sent by email. The Admin must set a new password from that invitation before signing in. This uses one Admin seat."
+              : "The user will be able to sign in to SugboGo again. Previously revoked refresh sessions will not be restored."}
           </p>
         </div>
 
@@ -62,7 +67,7 @@ export default function ReactivateUserModal({
             onClick={handleConfirm}
             loading={loading}
           >
-            Reactivate User
+            {restoresAdmin ? "Restore Admin" : "Reactivate User"}
           </Button>
         </div>
       </div>

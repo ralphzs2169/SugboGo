@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Route, Search } from "lucide-react";
 
+import InfoTooltip from "@/features/admin-panel/components/InfoTooltip";
 import TablePagination from "@/features/admin-panel/components/data-table/TablePagination";
 import DataErrorState from "@/shared/components/errors/DataErrorState";
 
@@ -34,14 +35,15 @@ export default function RouteBrowser({
     <section className="flex h-full min-h-0 flex-col rounded-xl border border-stroke bg-background p-4">
       {/* Browser heading */}
       <div className="flex items-center justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 items-center gap-1">
           <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
             <Route aria-hidden="true" className="h-4 w-4 shrink-0" />
             Routes
           </h2>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            Route codes and directional paths
-          </p>
+          <InfoTooltip
+            title="Routes"
+            text="Jeepney route codes and the path of each travel direction."
+          />
         </div>
         <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-text-secondary">
           {totalItems}

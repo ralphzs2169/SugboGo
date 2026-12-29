@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Clock3, Flag, List, MessageSquareText, ShieldAlert } from "lucide-react";
 
 import PageHeader from "../components/PageHeader";
+import SectionHeading from "../components/SectionHeading";
 import TableTabs from "../components/data-table/TableTabs";
 import useModerationTabCounts from "../moderation/hooks/useModerationTabCounts";
 import ModerationMetrics from "../moderation/components/ModerationMetrics";
@@ -81,7 +82,7 @@ export default function ModerationIntegrityPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Trust & Safety" },
+          { label: "Approvals & Moderation" },
           { label: "Moderation & Integrity" },
         ]}
         title="Moderation & Integrity"
@@ -106,10 +107,7 @@ export default function ModerationIntegrityPage() {
             onSelectQueue={selectMetricQueue}
           />
 
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Moderation Workspace
-          </h2>
+          <SectionHeading icon={List} title="Moderation Workspace" />
 
           {queueScope === "aging" && (
             <div className="mb-4 flex flex-wrap items-center gap-3 text-xs text-text-secondary">

@@ -270,7 +270,7 @@ test("score overview uses authoritative attention and original counts without tr
     const html = renderToStaticMarkup(React.createElement(
       QueryClientProvider, { client }, React.createElement(Overview),
     ));
-    for (const label of ["Scored Businesses", "Up-to-Date Scores", "Refresh Failures", "Businesses Needing Attention", "Businesses with failed refreshes or outdated scores"]) {
+    for (const label of ["Scored Businesses", "Up-to-Date Scores", "Refresh Failures", "Businesses Needing Attention", "Failed or outdated scores"]) {
       assert.ok(html.includes(label), label);
     }
     for (const value of [29, 21, 4, 7]) assert.ok(html.includes(`>${value}<`));

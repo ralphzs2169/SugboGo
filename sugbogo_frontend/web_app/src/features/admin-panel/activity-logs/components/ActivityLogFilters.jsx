@@ -26,7 +26,7 @@ function DateRangeForm({ filters, onApply, onClose }) {
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-xs text-text-secondary">Activity dates · Philippine time</p>
+      <p className="text-xs text-text-secondary">Activity dates · PHT</p>
       <label className="block text-xs font-medium text-text-primary">
         Start date
         <input

@@ -69,6 +69,13 @@ export default function SuspendUserModal({
           </p>
         </div>
 
+        {user?.role === "admin" && (
+          <p className="text-sm leading-6 text-text-secondary">
+            Suspension is for temporary cases, and the Admin keeps their seat.
+            If this Admin is leaving, use Remove Admin Access instead.
+          </p>
+        )}
+
         <TextArea
           id="suspension-reason"
           name="reason"

@@ -21,7 +21,7 @@ export default function UserMerchantInformation({ application, business }) {
 
   return (
     <section aria-label="Merchant information" className="min-w-0 rounded-xl border border-stroke bg-background p-4 sm:p-5">
-      <UserDetailHeading icon={Store} title="Merchant Information" description="Linked application and business" />
+      <UserDetailHeading icon={Store} title="Merchant Information" information="The merchant application and business linked to this user." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {application && (

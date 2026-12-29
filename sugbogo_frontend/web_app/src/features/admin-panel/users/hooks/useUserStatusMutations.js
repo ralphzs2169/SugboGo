@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import {
+  cancelAdminInvitation,
   reactivateUser,
+  removeAdminAccess,
   suspendUser,
   verifyUserEmail,
 } from "../services/userManagementService";
@@ -25,6 +27,9 @@ export default function useUserStatusMutations() {
         queryKey: userQueryKeys.lists(),
       }),
       queryClient.invalidateQueries({
+        queryKey: userQueryKeys.adminLimit(),
+      }),
+      queryClient.invalidateQueries({
         queryKey: userQueryKeys.detail(userId),
         exact: true,
       }),
@@ -41,6 +46,16 @@ export default function useUserStatusMutations() {
 
   const reactivateMutation = useMutation({
     mutationFn: ({ userId }) => reactivateUser(userId),
+    onSuccess: (_, { userId }) => invalidateUserQueries(userId),
+  });
+
+  const removeAccessMutation = useMutation({
+    mutationFn: ({ userId, removal }) => removeAdminAccess(userId, removal),
+    onSuccess: (_, { userId }) => invalidateUserQueries(userId),
+  });
+
+  const cancelInvitationMutation = useMutation({
+    mutationFn: ({ userId }) => cancelAdminInvitation(userId),
     onSuccess: (_, { userId }) => invalidateUserQueries(userId),
   });
 
@@ -69,6 +84,12 @@ export default function useUserStatusMutations() {
     isReactivating: reactivateMutation.isPending,
     suspendError: suspendMutation.error,
     reactivateError: reactivateMutation.error,
+    removeAccess: removeAccessMutation.mutateAsync,
+    isRemovingAccess: removeAccessMutation.isPending,
+    removeAccessError: removeAccessMutation.error,
+    cancelInvitation: cancelInvitationMutation.mutateAsync,
+    isCancellingInvitation: cancelInvitationMutation.isPending,
+    cancelInvitationError: cancelInvitationMutation.error,
     verifyEmail: verifyEmailMutation.mutateAsync,
     isVerifyingEmail: verifyEmailMutation.isPending,
     verifyEmailError: verifyEmailMutation.error,

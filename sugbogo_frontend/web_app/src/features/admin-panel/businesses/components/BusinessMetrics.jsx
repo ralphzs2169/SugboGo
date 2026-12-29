@@ -2,7 +2,7 @@ import { Ban, Building2, ClipboardList, Minus, Store, TrendingDown, TrendingUp }
 import { Link, useSearchParams } from "react-router-dom";
 
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import DashboardSkeleton from "../../dashboard/components/DashboardSkeleton";
 import { formatCount, formatTimestamp } from "../../analytics/utils/presentation";
 import useBusinessOverview from "../hooks/useBusinessOverview";
@@ -15,8 +15,8 @@ const TITLES = [
   "Pending Business Updates",
 ];
 
-/** Present the provided additions comparison only for valid equal-elapsed windows. */
-function AdditionsComparison({ additions, contextOnly = false }) {
+/** Compare additions only when the previous period covers the same elapsed time. */
+function AdditionsCaption({ additions }) {
   const available = additions?.comparison_available === true
     && Number.isInteger(additions.count)
     && Number.isInteger(additions.previous_count)
@@ -25,13 +25,7 @@ function AdditionsComparison({ additions, contextOnly = false }) {
     && additions.difference === additions.count - additions.previous_count;
 
   if (!available) {
-    return null;
-  }
-
-  if (contextOnly) {
-    return (
-      <span>Prev. equivalent period: {formatCount(additions.previous_count)}</span>
-    );
+    return "This month so far";
   }
 
   const difference = additions.difference;
@@ -41,14 +35,17 @@ function AdditionsComparison({ additions, contextOnly = false }) {
     : `${formatCount(Math.abs(difference))} ${difference > 0 ? "more" : "fewer"}`;
 
   return (
-    <span
-      className={
-        "inline-flex items-center gap-1 text-sm font-medium " +
-        (difference < 0 ? "text-danger" : "text-text-secondary")
-      }
-    >
-      <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
-      <span>{label}</span>
+    <span className="flex flex-wrap items-center gap-x-1">
+      <span
+        className={
+          "inline-flex items-center gap-1 " +
+          (difference < 0 ? "text-danger" : "")
+        }
+      >
+        <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        {label}
+      </span>
+      <span>· previous period: {formatCount(additions.previous_count)}</span>
     </span>
   );
 }
@@ -83,10 +80,7 @@ export default function BusinessMetrics() {
       title: TITLES[2],
       icon: Store,
       count: data.new_businesses?.count,
-      comparison: <AdditionsComparison additions={data.new_businesses} />,
-      comparisonContext: (
-        <AdditionsComparison additions={data.new_businesses} contextOnly />
-      ),
+      supporting: <AdditionsCaption additions={data.new_businesses} />,
     },
     {
       title: TITLES[3],
@@ -110,7 +104,7 @@ export default function BusinessMetrics() {
       {overview.isLoading && !hasData && (
         <div className={GRID}>
           {TITLES.map((title) => (
-            <DashboardSkeleton key={title} label={title} variant="activity" />
+            <DashboardSkeleton key={title} label={title} variant="summary" />
           ))}
         </div>
       )}
@@ -119,24 +113,11 @@ export default function BusinessMetrics() {
           <div className={GRID}>
             {metrics.map((metric) => {
               const card = (
-                <MetricCard
-                  wrapTitle
+                <SummaryMetricCard
                   title={metric.title}
                   icon={metric.icon}
-                  value={metric.comparison ? (
-                    <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                      <span className="text-4xl font-semibold tabular-nums">
-                        {formatCount(metric.count)}
-                      </span>
-                      {metric.comparison}
-                    </span>
-                  ) : (
-                    <span className="text-4xl tabular-nums">
-                      {formatCount(metric.count)}
-                    </span>
-                  )}
-                  footerValue={metric.supporting}
-                  measurementLabel={metric.comparisonContext}
+                  value={formatCount(metric.count)}
+                  caption={metric.supporting}
                 />
               );
 

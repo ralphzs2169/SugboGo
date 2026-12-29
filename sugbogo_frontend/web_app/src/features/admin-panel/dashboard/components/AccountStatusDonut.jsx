@@ -44,7 +44,8 @@ export default function AccountStatusDonut({ activeCount, distribution }) {
         fill={props.fill}
         stroke="none"
         role="button"
-        tabIndex={0}
+        // Recharts remounts an active slice, which would trap keyboard focus here.
+        tabIndex={-1}
         aria-label={`${row.name}: ${formatCount(row.value)} accounts, ${formatPiePercentage((row.value / total) * 100)} of Explorer and Merchant accounts`}
         className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
         onFocus={() => select(props.index)}

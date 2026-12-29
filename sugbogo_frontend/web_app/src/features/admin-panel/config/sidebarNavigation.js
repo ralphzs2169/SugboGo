@@ -2,7 +2,6 @@ import {
   FiBarChart2,
   FiShield,
   FiUsers,
-  FiCompass,
   FiMapPin,
   FiCheckSquare,
   FiEdit,
@@ -22,19 +21,8 @@ import { MdStorefront } from "react-icons/md";
  */
 const navigation = [
   {
-    section: "Management",
+    section: "Approvals & Moderation",
     items: [
-      {
-        type: "link",
-        to: "/admin-panel/businesses",
-        label: "Business Management",
-        Icon: MdStorefront,
-        roles: ["admin", "super_admin"],
-        activePaths: [
-          "/admin-panel/businesses",
-          "/admin-panel/businesses/[businessId]",
-        ],
-      },
       {
         type: "link",
         to: "/admin-panel/businesses/applications",
@@ -61,10 +49,31 @@ const navigation = [
       },
       {
         type: "link",
-        to: "/admin-panel/business-taxonomy",
-        label: "Business Taxonomy",
-        Icon: FiLayers,
+        to: "/admin-panel/moderation-integrity",
+        label: "Moderation & Integrity",
+        Icon: FiShield,
         roles: ["admin", "super_admin"],
+        activePaths: [
+          "/admin-panel/moderation-integrity",
+          "/admin-panel/review-disputes/[disputeId]",
+        ],
+      },
+    ],
+  },
+
+  {
+    section: "Management",
+    items: [
+      {
+        type: "link",
+        to: "/admin-panel/businesses",
+        label: "Business Management",
+        Icon: MdStorefront,
+        roles: ["admin", "super_admin"],
+        activePaths: [
+          "/admin-panel/businesses",
+          "/admin-panel/businesses/[businessId]",
+        ],
       },
       {
         type: "link",
@@ -79,6 +88,13 @@ const navigation = [
       },
       {
         type: "link",
+        to: "/admin-panel/reviews",
+        label: "All Reviews",
+        Icon: FiMessageSquare,
+        roles: ["admin", "super_admin"],
+      },
+      {
+        type: "link",
         to: "/admin-panel/payments",
         label: "Payments",
         Icon: FiCreditCard,
@@ -88,13 +104,13 @@ const navigation = [
   },
 
   {
-    section: "Discovery",
+    section: "Configuration",
     items: [
       {
         type: "link",
-        to: "/admin-panel/explore-configuration",
-        label: "Explore Configuration",
-        Icon: FiCompass,
+        to: "/admin-panel/business-taxonomy",
+        label: "Business Taxonomy",
+        Icon: FiLayers,
         roles: ["admin", "super_admin"],
       },
       {
@@ -104,30 +120,6 @@ const navigation = [
         Icon: FiMapPin,
         roles: ["admin", "super_admin"],
         activePaths: ["/admin-panel/transit-network"],
-      },
-    ],
-  },
-
-  {
-    section: "Trust & Safety",
-    items: [
-      {
-        type: "link",
-        to: "/admin-panel/reviews",
-        label: "All Reviews",
-        Icon: FiMessageSquare,
-        roles: ["admin", "super_admin"],
-      },
-      {
-        type: "link",
-        to: "/admin-panel/moderation-integrity",
-        label: "Moderation & Integrity",
-        Icon: FiShield,
-        roles: ["admin", "super_admin"],
-        activePaths: [
-          "/admin-panel/moderation-integrity",
-          "/admin-panel/review-disputes/[disputeId]",
-        ],
       },
     ],
   },
@@ -149,12 +141,6 @@ const navigation = [
         Icon: FiTrendingUp,
         roles: ["admin", "super_admin"],
       },
-    ],
-  },
-
-  {
-    section: "System",
-    items: [
       {
         type: "link",
         to: "/admin-panel/activity-logs",

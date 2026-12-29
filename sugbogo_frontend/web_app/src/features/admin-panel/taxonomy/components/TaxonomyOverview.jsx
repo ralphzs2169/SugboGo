@@ -5,22 +5,21 @@ import useBusinessOverview from "../../businesses/hooks/useBusinessOverview";
 import useCategoryStatistics from "../../cluster-category/hooks/useCategoryStatistics";
 import useClusterStatistics from "../../cluster-category/hooks/useClusterStatistics";
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import DashboardSkeleton from "../../dashboard/components/DashboardSkeleton";
 import useSpecialtyTagStatistics from "../../specialty-tags/hooks/useSpecialtyTagStatistics";
 
 function TaxonomyMetric({ title, description, icon, query, value }) {
   if (query.isLoading && query.data == null) {
-    return <DashboardSkeleton label={title} variant="activity" />;
+    return <DashboardSkeleton label={title} variant="summary" />;
   }
 
   return (
-    <MetricCard
-      wrapTitle
+    <SummaryMetricCard
       title={title}
       icon={icon}
       value={formatCount(value)}
-      footerValue={description}
+      caption={description}
     />
   );
 }
@@ -64,7 +63,7 @@ export default function TaxonomyOverview() {
         />
         <TaxonomyMetric
           title="Classified Businesses"
-          description="Total retained businesses"
+          description="All businesses on record"
           icon={Building2}
           query={businesses}
           value={businesses.data?.business_status?.total}

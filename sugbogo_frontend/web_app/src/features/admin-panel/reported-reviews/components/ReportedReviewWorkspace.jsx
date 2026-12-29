@@ -20,6 +20,7 @@ import DecisionDialog from "./DecisionDialog";
 import QueueFilters from "./QueueFilters";
 import QueueItem from "./QueueItem";
 import ReportedReviewDetail from "./ReportedReviewDetail";
+import InfoTooltip from "../../components/InfoTooltip";
 
 export { default as DecisionDialog } from "./DecisionDialog";
 
@@ -176,11 +177,16 @@ export default function ReportedReviewWorkspace() {
     <div className="grid min-h-[620px] overflow-hidden rounded-xl border border-stroke bg-background lg:grid-cols-[minmax(320px,38%)_minmax(0,1fr)]">
       <aside aria-label="Reported review queue" className="min-w-0 border-b border-stroke lg:border-b-0 lg:border-r">
         <div className="px-4 pt-4">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
-            <Flag aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Reported Reviews
-          </h2>
-          <p className="mt-1 text-sm text-text-secondary">One review per queue item, with all pending reports together.</p>
+          <div className="flex items-center gap-1">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
+              <Flag aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Reported Reviews
+            </h2>
+            <InfoTooltip
+              title="Reported Reviews"
+              text="Each item is one review, with all its pending reports together."
+            />
+          </div>
         </div>
         <QueueFilters
           search={search}

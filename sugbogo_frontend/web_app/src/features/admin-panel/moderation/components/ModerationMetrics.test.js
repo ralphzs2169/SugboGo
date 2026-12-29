@@ -68,8 +68,10 @@ test("four shared cards keep visible section headings and active-tab scope", () 
   assert.match(html, /Oldest Pending: 2 days\. Open the oldest case/);
   assert.match(html, /Aging Cases: 3\. Show aging cases/);
   assert.match(html, /48\+ elapsed hours/);
-  assert.match(html, /Decisions since midnight · Philippine time/);
-  assert.match(html, /independent of queue filters/);
+  assert.match(html, /Decisions since midnight · PHT/);
+  // The explanation now sits in the info icon beside the heading.
+  assert.match(html, /aria-label="About Moderation Overview"/);
+  assert.match(html, /queue filters do not change them/);
 });
 
 test("empty queues preserve real zeros without an actionable oldest case", () => {
@@ -101,14 +103,14 @@ test("loading and failed summaries never present invented zero counts", () => {
   assert.match(retained, /Awaiting Decision: 12/);
 });
 
-test("advisory queues distinguish untracked decisions and unknown signal times", () => {
+test("advisory queues omit the resolution card and explain unknown signal times", () => {
   const html = renderMetrics({ tab: "suspicious", data: {
     ...summary,
     resolved_today: null,
     unknown_age_count: 2,
   } });
-  assert.match(html, /Not tracked/);
-  assert.match(html, /Advisory signals have no resolution action/);
+  assert.equal((html.match(/<h3/g) ?? []).length, 3);
+  assert.doesNotMatch(html, /Resolved Today|Not tracked|decisions today/);
   assert.match(html, /2 with unrecorded entry times excluded/);
   assert.match(html, /Since the signal was recorded/);
 });

@@ -46,7 +46,7 @@ export default function BusinessIdentityReview({
     <ApplicationReviewSection
       icon={Store}
       title="Business Identity"
-      description="Review the business information and classification submitted by the merchant."
+      information="The business information and classification submitted by the merchant."
     >
       <ApplicationReviewChangeStatus
         feedback={feedback}

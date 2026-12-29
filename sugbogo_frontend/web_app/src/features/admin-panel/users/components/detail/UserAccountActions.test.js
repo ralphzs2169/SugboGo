@@ -56,8 +56,9 @@ test("an authorized admin can restore disabled Explorer and Merchant accounts", 
 test("disabled accounts retain the existing admin-to-target authority rules", () => {
   const target = { id: 2, role: "admin", status: "disabled" };
   assert.doesNotMatch(renderActions({ id: 1, role: "admin" }, target), /Reactivate User/);
-  assert.match(renderActions({ id: 1, role: "super_admin" }, target), /Reactivate User/);
-  assert.doesNotMatch(renderActions({ id: 2, role: "super_admin" }, target), /Reactivate User/);
+  assert.match(renderActions({ id: 1, role: "super_admin" }, target), /Restore Admin/);
+  assert.match(renderActions({ id: 1, role: "super_admin" }, target), /Send a new invitation/);
+  assert.doesNotMatch(renderActions({ id: 2, role: "super_admin" }, target), /Restore Admin|Reactivate User/);
   assert.doesNotMatch(renderActions({ id: 1, role: "explorer" }, { ...target, role: "explorer" }), /Reactivate User/);
 });
 
@@ -86,6 +87,26 @@ test("detail invitation resend requires Super Admin authority and explicit eligi
     renderActions({ id: 1, role: "super_admin" }, { ...target, status: "active" }),
     /Resend Invitation/,
   );
+});
+
+test("only another Super Admin can remove an Admin or cancel an invitation", () => {
+  const actor = { id: 1, role: "super_admin" };
+  const target = { id: 2, role: "admin", status: "active" };
+  for (const status of ["active", "suspended"]) {
+    assert.match(renderActions(actor, { ...target, status }), /Remove Admin Access/);
+  }
+  const pending = renderActions(actor, { ...target, status: "pending" });
+  assert.match(pending, /Cancel Invitation/);
+  assert.doesNotMatch(pending, /Remove Admin Access|No account actions available/);
+  for (const [viewer, user] of [
+    [{ id: 1, role: "admin" }, target],
+    [{ id: 1, role: "admin" }, { ...target, status: "pending" }],
+    [actor, { ...target, role: "explorer" }],
+    [actor, { ...target, role: "super_admin" }],
+    [actor, { ...target, status: "disabled" }],
+  ]) {
+    assert.doesNotMatch(renderActions(viewer, user), /Remove Admin Access|Cancel Invitation/);
+  }
 });
 
 test("table columns preserve sorting contracts, page numbering, and PHT dates", () => {
@@ -130,10 +151,17 @@ test("table actions enforce protected accounts and backend resend eligibility", 
     status: "pending",
     invitation_resend_eligible: true,
   };
-  assert.deepEqual(items(superAdmin, invitation), ["view", "resend-invitation"]);
+  assert.deepEqual(items(superAdmin, invitation), ["view", "resend-invitation", "cancel-invitation"]);
   assert.deepEqual(items(admin, invitation), ["view"]);
   assert.deepEqual(
     items(superAdmin, { ...invitation, invitation_resend_eligible: false }),
-    ["view"],
+    ["view", "cancel-invitation"],
   );
+  const activeAdmin = { id: 4, role: "admin", status: "active" };
+  assert.deepEqual(items(superAdmin, activeAdmin), ["view", "suspend", "remove-admin-access"]);
+  assert.deepEqual(
+    items(superAdmin, { ...activeAdmin, status: "suspended" }),
+    ["view", "reactivate", "remove-admin-access"],
+  );
+  assert.deepEqual(items(admin, activeAdmin), ["view"]);
 });

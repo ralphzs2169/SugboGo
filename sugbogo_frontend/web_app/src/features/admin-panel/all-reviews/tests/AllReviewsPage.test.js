@@ -33,6 +33,8 @@ let stateUtils;
 let moderationDestinations;
 let navigation;
 const originalFormData = globalThis.FormData;
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
 
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
@@ -41,6 +43,15 @@ before(async () => {
   });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
+    MutationObserver: dom.window.MutationObserver,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    ResizeObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -125,6 +136,11 @@ after(async () => {
   await server.close();
   dom.window.close();
   globalThis.FormData = originalFormData;
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
+  delete globalThis.MutationObserver;
+  delete globalThis.getComputedStyle;
+  delete globalThis.ResizeObserver;
   for (const key of [
     "window",
     "document",
@@ -238,8 +254,8 @@ test("page uses the protected Admin route, sidebar roles, and existing table str
   await until(() => container.textContent.includes("Ana Cruz"));
   assert.equal(document.title, "All Reviews | SugboGo Admin");
   assert.match(
-    container.textContent,
-    /Inspect reviews submitted across SugboGo/,
+    button("About All Reviews").getAttribute("data-tooltip-content"),
+    /Every review submitted across SugboGo/,
   );
   assert.deepEqual(
     [...container.querySelectorAll("th")].map((cell) => cell.textContent),
@@ -283,8 +299,8 @@ test("global cards use the summary endpoint once and never derive counts from tw
   assert.equal(summaryReads()[0].params, undefined);
   assert.ok(reads.every((read) => read.signal instanceof AbortSignal));
   assert.match(
-    container.textContent,
-    /Global counts may overlap.*resolved and withdrawn reports/,
+    button("About All Reviews").getAttribute("data-tooltip-content"),
+    /counted in more than one card.*resolved and withdrawn reports/,
   );
   assert.ok(button("Published: 20. Filter published"));
   assert.ok(button("Under Review: 7. Filter under review"));
@@ -789,7 +805,8 @@ test("late filter responses are cancelled and cannot replace the current results
 test("drawer Escape and Tab retain modal focus behavior", async () => {
   await render("/admin-panel/reviews?review_id=41");
   await until(() => button("View review photo 2"));
-  const last = button("View review photo 2");
+  // The Reports info icon is the last control in the drawer.
+  const last = button("About Reports");
   last.focus();
   await act(async () =>
     document.dispatchEvent(

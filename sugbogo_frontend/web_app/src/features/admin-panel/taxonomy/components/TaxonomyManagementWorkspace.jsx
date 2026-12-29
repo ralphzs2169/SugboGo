@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { Layers, Tag, Tags } from "lucide-react";
+import { Layers, MessageSquareText, Tag, Tags } from "lucide-react";
 
 import ClusterCategoryManagementTable from "../../cluster-category/components/ClusterCategoryManagementTable";
 import TableTabs from "../../components/data-table/TableTabs";
@@ -9,6 +9,7 @@ const TABS = [
   { id: "clusters", label: "Clusters", icon: Layers },
   { id: "categories", label: "Categories", icon: Tag },
   { id: "specialty-tags", label: "Specialty Tags", icon: Tags },
+  { id: "discovery-shortcuts", label: "Discovery Shortcuts", icon: MessageSquareText },
 ];
 
 /** Retain each management panel's state while fetching only the active taxonomy. */

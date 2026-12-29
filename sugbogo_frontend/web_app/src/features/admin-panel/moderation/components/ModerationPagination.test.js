@@ -114,6 +114,9 @@ function pageData(page) {
   };
 }
 
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
+
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost",
@@ -121,6 +124,8 @@ before(async () => {
   });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -185,6 +190,8 @@ afterEach(async () => {
 after(async () => {
   await server?.close();
   dom.window.close();
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   for (const key of [
     "window", "document", "HTMLElement", "Element", "Node",
     "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT",

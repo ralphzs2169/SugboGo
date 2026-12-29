@@ -3,6 +3,7 @@ import re
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
+from apps.admin_operations.user_management.constants import AdminRemovalReason
 from apps.admin_operations.user_management.services import (
     UserManagementService,
 )
@@ -28,12 +29,17 @@ class AdminCreateSerializer(serializers.Serializer):
         """Normalizes email and rejects every existing account conflict."""
         email = User.objects.normalize_email(value).casefold()
 
-        if User.objects.filter(USER_EMAIL__iexact=email).exists():
-            raise serializers.ValidationError(
-                "An account with this email already exists.",
-            )
+        conflict = UserManagementService.email_conflict_message(email)
+        if conflict is not None:
+            raise serializers.ValidationError(conflict)
 
         return email
+
+
+class AdminLimitUpdateSerializer(serializers.Serializer):
+    """Validates the requested number of Admin seats."""
+
+    limit = serializers.IntegerField()
 
 
 class AdminUserListQuerySerializer(serializers.Serializer):
@@ -268,6 +274,37 @@ class AdminUserSuspendSerializer(serializers.Serializer):
             "null": "Please provide a reason for suspending this user.",
         },
     )
+
+
+class AdminAccessRemovalSerializer(serializers.Serializer):
+    """Validates why an Admin's access is being removed."""
+
+    reason = serializers.ChoiceField(
+        choices=AdminRemovalReason.choices,
+        error_messages={
+            "required": "Select a reason for removing Admin access.",
+            "null": "Select a reason for removing Admin access.",
+        },
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        max_length=1000,
+        default="",
+    )
+
+    def validate(self, attrs):
+        """Requires an explanation when no listed reason applies."""
+        if (
+            attrs["reason"] == AdminRemovalReason.OTHER
+            and not attrs["note"]
+        ):
+            raise serializers.ValidationError({
+                "note": "Add a note that explains the reason.",
+            })
+
+        return attrs
 
 
 class AdminUserVerifyEmailSerializer(serializers.Serializer):

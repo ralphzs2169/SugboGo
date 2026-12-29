@@ -178,7 +178,7 @@ export default function ClassificationUpdateRequestReviewPage() {
       href: "/admin-panel/dashboard",
     },
     {
-      label: "Management",
+      label: "Approvals & Moderation",
     },
     {
       label: "Update Requests",

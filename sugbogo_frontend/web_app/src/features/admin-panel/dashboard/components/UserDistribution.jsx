@@ -20,7 +20,7 @@ export default function UserDistribution({ distribution }) {
   ].map((role) => ({ ...role, count: distribution?.[role.key] }));
 
   return (
-    <div>
+    <>
       {/* The chart and focusable legend share the same exact inventory proportions. */}
       <DashboardDonut
         rows={roles}
@@ -29,13 +29,9 @@ export default function UserDistribution({ distribution }) {
         label="Registered accounts by role"
         unit="accounts"
         denominator="registered accounts"
-        centerLabel="Registered accounts"
+        centerLabel="Accounts"
         emptyMessage="No registered accounts."
       />
-      <p className="mt-4 text-xs leading-relaxed text-text-secondary">
-        All account statuses included. Each account is counted once by its
-        current role.
-      </p>
-    </div>
+    </>
   );
 }

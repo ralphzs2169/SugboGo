@@ -41,7 +41,7 @@ export function ActivityTooltip({ active, payload, label }) {
 }
 
 /** Plot seven real PHT-date buckets as solid, isolatable series with exact-value text. */
-export default function PlatformActivity({ query, onAbout, onData }) {
+export default function PlatformActivity({ query, information, onData }) {
   const activity = query.data?.activity;
   const asOf = query.data?.as_of;
   const onRetry = () => query.refetch();
@@ -77,8 +77,7 @@ export default function PlatformActivity({ query, onAbout, onData }) {
         detectOffline
         title="Platform Activity Trend"
         titleIcon={ChartNoAxesCombined}
-        description="Last 7 calendar dates · PHT · recorded events"
-        onAbout={onAbout}
+        information={information}
         {...sectionQueryState(query)}
         errorMessage="Unable to load platform activity. Please try again."
         footer={rows && (
