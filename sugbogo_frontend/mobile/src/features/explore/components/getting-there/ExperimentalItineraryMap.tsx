@@ -1,5 +1,12 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Platform, View } from "react-native";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { ANDROID_LIGHT_MAP_STYLE } from "@/shared/constants/androidLightMapStyle";
@@ -8,8 +15,18 @@ import { useAuthStore } from "@/features/auth/store/auth.store";
 import MapMarker from "@/shared/components/MapMarker";
 import AppText from "@/shared/components/AppText";
 import SnapshotMapMarker from "@/shared/components/map-related/SnapshotMapMarker";
-import { RIDE_COLORS } from "./ItineraryPresentation";
-import { spotPhrase } from "../../utils/itinerarySpot.utils";
+import { RIDE_COLORS, RouteBadge } from "./ItineraryPresentation";
+import {
+  arrangeBubbles,
+  boxesOverlap,
+  journeyCorners,
+  markerBox,
+  rideDirectionArrows,
+  sampleLine,
+  screenProjector,
+  type BubbleSide,
+} from "../../utils/journeyMap.utils";
+import { journeyWalks, type WalkingPath } from "../../utils/walkingPath.utils";
 import type {
   ItineraryAccess,
   ItineraryCoordinate,
@@ -20,11 +37,39 @@ export type JourneyMapStep = {
   kind: "ride" | "transfer" | "access" | "egress";
   index: number;
 };
-// Space for a three-line label with its dot, plus a small gap.
-const LABEL_WIDTH = 150;
-const LABEL_HEIGHT = 86;
-// Keep readable text above the plain dots.
-const MARKER_LAYER = { dot: 5, routeCode: 6, label: 7, selected: 20 };
+const DOT_SIZE = 16;
+const DOT_BOX = { width: DOT_SIZE, above: DOT_SIZE / 2, below: DOT_SIZE / 2 };
+/** The avatar or business photo with its stand, which rises above the coordinate. */
+const PIN_BOX = { width: 36, above: 50 };
+/** The "Show whole journey" button below the destination card. */
+const OVERVIEW_BUTTON = { margin: 12, size: 48 };
+const SCREEN_MARGIN = 8;
+const MARKER_LAYER = { arrow: 3, dot: 5, tripEnd: 6, bubble: 8, selected: 20 };
+// White edges keep a route readable over the streets below it.
+const ROUTE_LINE = { width: 7, selectedWidth: 12, edge: 2 };
+/** Lay out a bubble so that its pointer meets the stop on any side. */
+const BUBBLE_LAYOUT = {
+  above: {
+    anchor: { x: 0.5, y: 1 },
+    container: { flexDirection: "column", paddingBottom: 11 },
+    pointer: { marginTop: -5, transform: [{ rotate: "45deg" }] },
+  },
+  below: {
+    anchor: { x: 0.5, y: 0 },
+    container: { flexDirection: "column-reverse", paddingTop: 11 },
+    pointer: { marginBottom: -5, transform: [{ rotate: "225deg" }] },
+  },
+  left: {
+    anchor: { x: 1, y: 0.5 },
+    container: { flexDirection: "row", paddingRight: 11 },
+    pointer: { marginLeft: -5, transform: [{ rotate: "-45deg" }] },
+  },
+  right: {
+    anchor: { x: 0, y: 0.5 },
+    container: { flexDirection: "row-reverse", paddingLeft: 11 },
+    pointer: { marginRight: -5, transform: [{ rotate: "135deg" }] },
+  },
+} as const;
 
 function validCoordinate(point: ItineraryCoordinate) {
   return (
@@ -47,11 +92,6 @@ export function validItineraryPath(path: ItineraryCoordinate[]) {
 export function accessPoint(access: ItineraryAccess) {
   return access.access_coordinate ?? access.route_position;
 }
-/** Name a map label after its spot, or describe the area when it has no name. */
-function spotLabel(action: string, access: ItineraryAccess, fallback: string) {
-  const phrase = spotPhrase(access, "");
-  return phrase ? `${action} ${phrase}` : fallback;
-}
 /** Keep labels anchored to access coordinates, never to the nearby landmark pin. */
 export function journeyLabels(detail: ItineraryDetail) {
   const first = detail.ride_legs[0];
@@ -61,7 +101,8 @@ export function journeyLabels(detail: ItineraryDetail) {
       id: "access:0",
       access: first.boarding,
       color: RIDE_COLORS[0],
-      text: spotLabel("Board", first.boarding, "Suggested boarding area"),
+      action: "Board",
+      rideIndex: 0,
       step: { kind: "access", index: 0 } as JourneyMapStep,
     },
     ...detail.transfers.map((_, index) => {
@@ -70,7 +111,8 @@ export function journeyLabels(detail: ItineraryDetail) {
         id: `transfer:${index}`,
         access,
         color: RIDE_COLORS[index],
-        text: spotLabel("Transfer", access, "Suggested transfer area"),
+        action: "Transfer to",
+        rideIndex: index + 1,
         step: { kind: "transfer", index } as JourneyMapStep,
       };
     }),
@@ -78,76 +120,185 @@ export function journeyLabels(detail: ItineraryDetail) {
       id: "egress:0",
       access: last.alighting,
       color: RIDE_COLORS[detail.ride_legs.length - 1],
-      text: spotLabel("Get off", last.alighting, "Suggested alighting area"),
+      action: "Get off",
+      rideIndex: null,
       step: { kind: "egress", index: 0 } as JourneyMapStep,
     },
   ]
-    .map((label) =>
-      label.access.permission === "prohibited"
-        ? { ...label, text: "Passenger access prohibited here" }
-        : label,
-    )
+    .map((label) => ({
+      ...label,
+      routeCode:
+        label.rideIndex === null
+          ? null
+          : detail.ride_legs[label.rideIndex].route_code,
+    }))
     .filter(
       (label) =>
         label.access.coordinate_status !== "invalid" &&
         validCoordinate(accessPoint(label.access)),
     );
 }
-/** Render simultaneous Android bitmap labels with the dot, not the bubble, at the coordinate. */
-function LabeledPoint({
+type JourneyLabel = ReturnType<typeof journeyLabels>[number];
+
+function isSameStep(first: JourneyMapStep, second: JourneyMapStep | null) {
+  return first.kind === second?.kind && first.index === second.index;
+}
+/** Estimate a bubble's size, which is enough to choose its side. */
+function bubbleSize({ action, routeCode }: JourneyLabel) {
+  return {
+    width:
+      20 + action.length * 5.5 + (routeCode ? 38 + routeCode.length * 7.5 : 0),
+    height: routeCode ? 38 : 30,
+  };
+}
+/** Mark where the passenger boards, transfers, or gets off. */
+function StopDot({
   coordinate,
-  text,
   color,
-  onPress,
   selected,
+  onPress,
 }: {
   coordinate: ItineraryCoordinate;
-  text?: string;
   color: string;
-  onPress: () => void;
   selected: boolean;
+  onPress: () => void;
 }) {
-  const [height, setHeight] = useState(16);
   return (
     <SnapshotMapMarker
       coordinate={coordinate}
-      anchor={{ x: 0.5, y: (height - 8) / height }}
-      snapshotKey={`${text}:${selected}:${height}`}
+      anchor={{ x: 0.5, y: 0.5 }}
+      snapshotKey={`${color}:${selected}`}
       onPress={onPress}
-      zIndex={
-        selected
-          ? MARKER_LAYER.selected
-          : text
-            ? MARKER_LAYER.label
-            : MARKER_LAYER.dot
-      }
+      zIndex={MARKER_LAYER.dot}
     >
       <View
-        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-        className="items-center"
-      >
-        {text && (
-          <View className="mb-2 max-w-36 rounded-lg border border-border-primary bg-white px-2 py-1">
+        style={{
+          width: DOT_SIZE,
+          height: DOT_SIZE,
+          borderRadius: DOT_SIZE / 2,
+          borderWidth: selected ? 4 : 3,
+          borderColor: color,
+          backgroundColor: "white",
+        }}
+      />
+    </SnapshotMapMarker>
+  );
+}
+/** Say what to do at a stop. The sheet names its street corner. */
+function StopBubble({
+  label,
+  side,
+  selected,
+  onPress,
+}: {
+  label: JourneyLabel;
+  side: BubbleSide;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const layout = BUBBLE_LAYOUT[side];
+  return (
+    <SnapshotMapMarker
+      testID="journey-stop-bubble"
+      coordinate={accessPoint(label.access)}
+      anchor={layout.anchor}
+      snapshotKey={`${label.action}:${label.routeCode}:${side}`}
+      onPress={onPress}
+      zIndex={selected ? MARKER_LAYER.selected : MARKER_LAYER.bubble}
+    >
+      <View className="items-center" style={layout.container}>
+        <View className="max-w-40 rounded-lg border border-border-primary bg-white px-2 py-1.5">
+          <View className="flex-row items-center gap-1.5">
             <AppText
-              weight="semibold"
-              className="text-[11px] leading-4 text-text-primary"
-              numberOfLines={selected ? 5 : 3}
+              weight="extrabold"
+              className="text-xs leading-4 text-text-primary"
             >
-              {text}
+              {label.action}
             </AppText>
+            {label.rideIndex !== null && label.routeCode && (
+              <RouteBadge
+                code={label.routeCode}
+                index={label.rideIndex}
+                compact
+              />
+            )}
           </View>
-        )}
+        </View>
+        {/* The pointer covers part of the border so that both read as one shape. */}
         <View
-          style={{
-            width: 16,
-            height: 16,
-            borderRadius: 8,
-            borderWidth: selected ? 4 : 3,
-            borderColor: color,
-            backgroundColor: "white",
-          }}
+          className="h-2 w-2 border-b border-r border-border-primary bg-white"
+          style={layout.pointer}
         />
       </View>
+    </SnapshotMapMarker>
+  );
+}
+/** Show which way the jeepney travels, inside its route line. */
+function DirectionArrow({
+  coordinate,
+  bearing,
+}: {
+  coordinate: ItineraryCoordinate;
+  bearing: number;
+}) {
+  return (
+    <SnapshotMapMarker
+      testID="ride-direction-arrow"
+      coordinate={coordinate}
+      anchor={{ x: 0.5, y: 0.5 }}
+      flat
+      rotation={bearing}
+      tappable={false}
+      snapshotKey="arrow"
+      zIndex={MARKER_LAYER.arrow}
+    >
+      <MaterialCommunityIcons
+        name="navigation"
+        size={14}
+        color="#FFFFFF"
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+    </SnapshotMapMarker>
+  );
+}
+/** Show the avatar where the trip starts, or a dot when the first stop is right beside it. */
+function StartMarker({
+  coordinate,
+  compact,
+  children,
+}: {
+  coordinate: ItineraryCoordinate;
+  compact: boolean;
+  children: ReactNode;
+}) {
+  if (!compact)
+    return (
+      <Marker
+        key="picture"
+        testID="explorer-location-marker"
+        coordinate={coordinate}
+        anchor={{ x: 0.5, y: 1 }}
+        title="Starting point"
+        zIndex={MARKER_LAYER.tripEnd}
+      >
+        <View collapsable={false}>{children}</View>
+      </Marker>
+    );
+  return (
+    <SnapshotMapMarker
+      key="dot"
+      testID="explorer-location-marker"
+      coordinate={coordinate}
+      anchor={{ x: 0.5, y: 0.5 }}
+      title="Starting point"
+      snapshotKey="start"
+      zIndex={MARKER_LAYER.tripEnd}
+    >
+      <View
+        className="h-3.5 w-3.5 rounded-full border-2 border-white"
+        style={{ backgroundColor: "#6B7280" }}
+      />
     </SnapshotMapMarker>
   );
 }
@@ -162,6 +313,7 @@ export default function ExperimentalItineraryMap({
   onSelectStep,
   overviewVersion = 0,
   showLabels = true,
+  walkingPaths,
 }: {
   itinerary: ItineraryDetail;
   destinationName?: string;
@@ -173,6 +325,8 @@ export default function ExperimentalItineraryMap({
   overviewVersion?: number;
   /** Turn off when little of the map is visible. The selected label always shows. */
   showLabels?: boolean;
+  /** Mapped paths in the order of the trip's walks. A walk without one is a straight line. */
+  walkingPaths?: (WalkingPath | null)[];
 }) {
   const avatarUrl = useAuthStore((state) => state.user?.avatar_url ?? null);
   const avatarKey = useAuthStore((state) => state.user?.avatar_key ?? null);
@@ -181,7 +335,22 @@ export default function ExperimentalItineraryMap({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const projectionVersion = useRef(0);
   const labels = useMemo(() => journeyLabels(itinerary), [itinerary]);
-  const [hidden, setHidden] = useState<string[]>([]);
+  const selectedRide =
+    selectedStep?.kind === "ride"
+      ? itinerary.ride_legs[selectedStep.index]
+      : undefined;
+  const arrows = useMemo(
+    () =>
+      selectedRide && validItineraryPath(selectedRide.geometry)
+        ? rideDirectionArrows(selectedRide.geometry)
+        : [],
+    [selectedRide],
+  );
+  /** Which side of its stop each bubble uses, or null when it has no space. */
+  const [bubbleSides, setBubbleSides] = useState<
+    Record<string, BubbleSide | null>
+  >({});
+  const [isStartCrowded, setIsStartCrowded] = useState(false);
   const padding = useMemo(
     () => ({
       // Android adds fit padding to mapPadding; do not count overlays twice.
@@ -192,14 +361,29 @@ export default function ExperimentalItineraryMap({
     }),
     [sheetHeight, headerBottom, size.width],
   );
-  const walks = useMemo(
-    () => [
-      itinerary.access_walk,
-      ...itinerary.transfers.map((t) => t.walk),
-      itinerary.egress_walk,
-    ],
-    [itinerary],
+  const loadedPaths = walkingPaths
+    ?.map((path) => path?.coordinates.length ?? 0)
+    .join();
+  const walkLines = useMemo(
+    () =>
+      journeyWalks(itinerary).map((walk, index) => {
+        const line =
+          walkingPaths?.[index]?.coordinates ??
+          (walk.from && walk.to ? [walk.from, walk.to] : []);
+        return line.every(validCoordinate) ? line : [];
+      }),
+    // The paths are a new list on every render, so follow what has loaded instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [itinerary, loadedPaths],
   );
+  const selectedWalkLine =
+    selectedStep?.kind === "access"
+      ? walkLines[0]
+      : selectedStep?.kind === "transfer"
+        ? walkLines[selectedStep.index + 1]
+        : selectedStep?.kind === "egress"
+          ? walkLines[walkLines.length - 1]
+          : undefined;
   const overview = useCallback(() => {
     map.current?.fitToCoordinates(
       [
@@ -220,15 +404,7 @@ export default function ExperimentalItineraryMap({
     let points: ItineraryCoordinate[] | undefined;
     if (selectedStep?.kind === "ride")
       points = itinerary.ride_legs[selectedStep.index]?.geometry;
-    else if (selectedStep) {
-      const walk =
-        selectedStep.kind === "access"
-          ? itinerary.access_walk
-          : selectedStep.kind === "egress"
-            ? itinerary.egress_walk
-            : itinerary.transfers[selectedStep.index]?.walk;
-      if (walk?.from && walk.to) points = [walk.from, walk.to];
-    }
+    else if (selectedWalkLine?.length) points = selectedWalkLine;
     // Wait until native layout is committed, as in the existing route-map camera.
     const frame = requestAnimationFrame(() => {
       if (points?.length) {
@@ -255,6 +431,7 @@ export default function ExperimentalItineraryMap({
     ready,
     size,
     selectedStep,
+    selectedWalkLine,
     padding,
     overview,
     overviewVersion,
@@ -262,44 +439,95 @@ export default function ExperimentalItineraryMap({
     sheetHeight,
   ]);
   const reduceOverlap = useCallback(async () => {
-    if (!map.current?.pointForCoordinate) return;
+    if (!map.current?.pointForCoordinate || !size.width) return;
     const version = ++projectionVersion.current;
+    const lines = [
+      ...itinerary.ride_legs
+        .map((ride) => ride.geometry)
+        .filter(validItineraryPath),
+      ...walkLines.filter((line) => line.length),
+    ];
+    const corners = journeyCorners([
+      itinerary.origin,
+      itinerary.destination,
+      ...lines.flat(),
+    ]);
     try {
-      const projected = await Promise.all(
-        labels.map(async (label) => ({
-          ...label,
-          p: await map.current!.pointForCoordinate(accessPoint(label.access)),
+      const project = screenProjector(
+        corners,
+        await Promise.all(
+          corners.map((corner) => map.current!.pointForCoordinate(corner)),
+        ),
+      );
+      if (version !== projectionVersion.current) return;
+      const dots = [
+        ...labels.map((label) => accessPoint(label.access)),
+        ...itinerary.ride_legs
+          .slice(1)
+          .filter((ride) => ride.boarding.coordinate_status !== "invalid")
+          .map((ride) => accessPoint(ride.boarding)),
+      ].map((point) => markerBox(project(point), DOT_BOX));
+      const start = project(itinerary.origin);
+      const crowded = dots.some((dot) =>
+        boxesOverlap(dot, markerBox(start, PIN_BOX)),
+      );
+      setIsStartCrowded(crowded);
+      const shown = labels.filter(
+        (label) => showLabels || isSameStep(label.step, selectedStep),
+      );
+      const visible = {
+        left: SCREEN_MARGIN,
+        right: size.width - SCREEN_MARGIN,
+        top: headerBottom + SCREEN_MARGIN,
+        bottom: size.height - sheetHeight - SCREEN_MARGIN,
+      };
+      const sides = arrangeBubbles(
+        shown.map((label) => ({
+          point: project(accessPoint(label.access)),
+          ...bubbleSize(label),
+          required: isSameStep(label.step, selectedStep),
         })),
+        {
+          dots: crowded ? [...dots, markerBox(start, DOT_BOX)] : dots,
+          pictures: [
+            ...(crowded ? [] : [markerBox(start, PIN_BOX)]),
+            markerBox(project(itinerary.destination), PIN_BOX),
+            {
+              left: size.width - OVERVIEW_BUTTON.margin - OVERVIEW_BUTTON.size,
+              right: size.width,
+              top: headerBottom,
+              bottom:
+                headerBottom + OVERVIEW_BUTTON.margin + OVERVIEW_BUTTON.size,
+            },
+          ],
+          line: lines.flatMap((line) => sampleLine(line.map(project))),
+          visible,
+        },
       );
-      projected.sort(
-        (a, b) =>
-          Number(
-            `${b.step.kind}:${b.step.index}` ===
-              `${selectedStep?.kind}:${selectedStep?.index}`,
-          ) -
-          Number(
-            `${a.step.kind}:${a.step.index}` ===
-              `${selectedStep?.kind}:${selectedStep?.index}`,
-          ),
+      setBubbleSides(
+        Object.fromEntries(
+          shown.map((label, index) => [label.id, sides[index]]),
+        ),
       );
-      const kept: typeof projected = [];
-      const next: string[] = [];
-      for (const label of projected) {
-        if (
-          kept.some(
-            (other) =>
-              Math.abs(other.p.x - label.p.x) < LABEL_WIDTH &&
-              Math.abs(other.p.y - label.p.y) < LABEL_HEIGHT,
-          )
-        )
-          next.push(label.id);
-        else kept.push(label);
-      }
-      if (version === projectionVersion.current) setHidden(next);
     } catch {
       /* Keep labels usable if native projection is not ready. */
     }
-  }, [labels, selectedStep]);
+  }, [
+    labels,
+    selectedStep,
+    showLabels,
+    itinerary,
+    walkLines,
+    size,
+    headerBottom,
+    sheetHeight,
+  ]);
+  // Labels can change while the camera stays still.
+  useEffect(() => {
+    if (!ready) return;
+    const frame = requestAnimationFrame(() => void reduceOverlap());
+    return () => cancelAnimationFrame(frame);
+  }, [ready, reduceOverlap]);
   return (
     <MapView
       ref={map}
@@ -310,6 +538,8 @@ export default function ExperimentalItineraryMap({
       customMapStyle={
         Platform.OS === "android" ? ANDROID_LIGHT_MAP_STYLE : MAP_STYLE
       }
+      // Appears only when the Explorer already allows location access.
+      showsUserLocation
       showsMyLocationButton={false}
       toolbarEnabled={false}
       style={{ flex: 1 }}
@@ -337,104 +567,78 @@ export default function ExperimentalItineraryMap({
       onMapLoaded={() => setReady(true)}
       onRegionChangeComplete={reduceOverlap}
     >
-      {walks.map(
-        (walk, index) =>
-          walk.from &&
-          walk.to &&
-          validCoordinate(walk.from) &&
-          validCoordinate(walk.to) && (
+      {walkLines.map(
+        (line, index) =>
+          line.length > 0 && (
             <Polyline
               key={`gap:${index}`}
               testID={`geometric-gap-${index}`}
-              coordinates={[walk.from, walk.to]}
+              coordinates={line}
               strokeColor="#6B7280"
-              strokeWidth={3}
+              strokeWidth={line === selectedWalkLine ? 5 : 3}
               lineDashPattern={[2, 5]}
-              zIndex={1}
+              zIndex={2}
             />
           ),
       )}
-      {itinerary.ride_legs.map(
-        (ride, index) =>
-          validItineraryPath(ride.geometry) && (
-            <Polyline
-              key={ride.variant_id}
-              testID={`itinerary-ride-${index}`}
-              coordinates={ride.geometry}
-              strokeColor={RIDE_COLORS[index]}
-              strokeWidth={
-                selectedStep?.kind === "ride" && selectedStep.index === index
-                  ? 10
-                  : 7
-              }
-              lineCap="round"
-              lineJoin="round"
-              zIndex={
-                selectedStep?.kind === "ride" && selectedStep.index === index
-                  ? 4
-                  : 2
-              }
-            />
-          ),
-      )}
-      <Marker
-        testID="explorer-location-marker"
-        coordinate={itinerary.origin}
-        anchor={{ x: 0.5, y: 1 }}
-        title="Starting point"
-      >
-        <View collapsable={false}>
-          <MapMarker
-            variant="explorer"
-            imageUrl={avatarUrl}
-            avatarKey={avatarKey}
-          />
-        </View>
-      </Marker>
+      {itinerary.ride_legs.flatMap((ride, index) => {
+        if (!validItineraryPath(ride.geometry)) return [];
+        const isSelected = ride === selectedRide;
+        const width = isSelected ? ROUTE_LINE.selectedWidth : ROUTE_LINE.width;
+        return [
+          <Polyline
+            key={`${ride.variant_id}:edge`}
+            coordinates={ride.geometry}
+            strokeColor="#FFFFFF"
+            strokeWidth={width + ROUTE_LINE.edge * 2}
+            lineCap="round"
+            lineJoin="round"
+            zIndex={isSelected ? 4 : 1}
+          />,
+          <Polyline
+            key={ride.variant_id}
+            testID={`itinerary-ride-${index}`}
+            coordinates={ride.geometry}
+            strokeColor={RIDE_COLORS[index]}
+            strokeWidth={width}
+            lineCap="round"
+            lineJoin="round"
+            tappable
+            onPress={() => onSelectStep?.({ kind: "ride", index })}
+            zIndex={isSelected ? 5 : 3}
+          />,
+        ];
+      })}
+      <StartMarker coordinate={itinerary.origin} compact={isStartCrowded}>
+        <MapMarker
+          variant="explorer"
+          imageUrl={avatarUrl}
+          avatarKey={avatarKey}
+        />
+      </StartMarker>
       <Marker
         testID="business-destination-marker"
         coordinate={itinerary.destination}
         anchor={{ x: 0.5, y: 1 }}
         title={destinationName}
+        zIndex={MARKER_LAYER.tripEnd}
       >
         <View collapsable={false}>
           <MapMarker variant="destination" imageUrl={destinationPhotoUrl} />
         </View>
       </Marker>
-      {itinerary.ride_legs.map(
-        (ride, index) =>
-          validItineraryPath(ride.geometry) && (
-            <Marker
-              key={`chip:${index}`}
-              coordinate={ride.geometry[Math.floor(ride.geometry.length / 2)]}
-              anchor={{ x: 0.5, y: 0.5 }}
-              zIndex={MARKER_LAYER.routeCode}
-              onPress={() => onSelectStep?.({ kind: "ride", index })}
-            >
-              <View
-                className="flex-row items-center gap-1 rounded-full px-2 py-1"
-                style={{ backgroundColor: RIDE_COLORS[index] }}
-              >
-                <MaterialCommunityIcons
-                  name="bus"
-                  size={12}
-                  color="#FFFFFF"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                />
-                <AppText weight="bold" className="text-xs text-white">
-                  {ride.route_code}
-                </AppText>
-              </View>
-            </Marker>
-          ),
-      )}
+      {arrows.map((arrow, position) => (
+        <DirectionArrow
+          key={`arrow:${selectedStep?.index}:${position}`}
+          {...arrow}
+        />
+      ))}
       {itinerary.ride_legs
         .slice(1)
         .map(
           (ride, index) =>
             ride.boarding.coordinate_status !== "invalid" && (
-              <LabeledPoint
+              <StopDot
                 key={`next:${index}`}
                 coordinate={accessPoint(ride.boarding)}
                 color={RIDE_COLORS[index + 1]}
@@ -444,26 +648,28 @@ export default function ExperimentalItineraryMap({
             ),
         )}
       {labels.map((label) => (
-        <LabeledPoint
-          key={label.id}
+        <StopDot
+          key={`dot:${label.id}`}
           coordinate={accessPoint(label.access)}
           color={label.color}
-          text={
-            (!showLabels || hidden.includes(label.id)) &&
-            !(
-              selectedStep?.kind === label.step.kind &&
-              selectedStep.index === label.step.index
-            )
-              ? undefined
-              : label.text
-          }
-          selected={
-            selectedStep?.kind === label.step.kind &&
-            selectedStep.index === label.step.index
-          }
+          selected={isSameStep(label.step, selectedStep)}
           onPress={() => onSelectStep?.(label.step)}
         />
       ))}
+      {labels.map((label) => {
+        const selected = isSameStep(label.step, selectedStep);
+        const side = bubbleSides[label.id];
+        if (!selected && (!showLabels || side === null)) return null;
+        return (
+          <StopBubble
+            key={`bubble:${label.id}`}
+            label={label}
+            side={side ?? "above"}
+            selected={selected}
+            onPress={() => onSelectStep?.(label.step)}
+          />
+        );
+      })}
     </MapView>
   );
 }

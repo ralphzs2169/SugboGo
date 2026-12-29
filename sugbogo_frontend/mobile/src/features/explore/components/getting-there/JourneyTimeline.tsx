@@ -1,11 +1,8 @@
-import type { ReactNode } from "react";
-import {
-  Linking,
-  Pressable,
-  View,
-  type LayoutChangeEvent,
-} from "react-native";
+import { useRef, type ReactNode } from "react";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Linking, Pressable, View, type LayoutChangeEvent } from "react-native";
 import AppText from "@/shared/components/AppText";
+import { theme } from "@/constants/theme";
 import DottedTimelineConnector from "@/shared/components/DottedTimelineConnector";
 import { RouteBadge, RIDE_COLORS } from "./ItineraryPresentation";
 import {
@@ -16,12 +13,19 @@ import type {
   ItineraryAccess,
   ItineraryDetail,
   ItineraryRide,
+  ItineraryWalk,
 } from "../../types/experimentalItinerary.types";
 import {
   spotContext,
   spotDestination,
   spotPhrase,
 } from "../../utils/itinerarySpot.utils";
+import {
+  formatWalk,
+  isGuidedWalk,
+  journeyWalks,
+  type WalkingPath,
+} from "../../utils/walkingPath.utils";
 import ArrivalLandmarkGuidance from "./ArrivalLandmarkGuidance";
 import type { JourneyMapStep } from "./ExperimentalItineraryMap";
 
@@ -139,17 +143,21 @@ function TimelineRow({
   color,
   solid,
   connector = true,
+  selected,
   testID,
+  onLayout,
   children,
 }: {
   color: string;
   solid?: boolean;
   connector?: boolean;
+  selected?: boolean;
   testID?: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
   return (
-    <View className="flex-row">
+    <View className="flex-row" onLayout={onLayout}>
       <View className="w-5 items-center">
         <View
           style={{
@@ -166,13 +174,57 @@ function TimelineRow({
               className="w-0.5 flex-1"
             />
           ) : (
-            <View testID={testID} className="flex-1">
-              <DottedTimelineConnector className="w-0.5 flex-1" />
+            <View testID={testID} className="w-full flex-1">
+              {/* The dots keep their measured height, so they must not hold the row open. */}
+              <View className="absolute inset-0 items-center">
+                <DottedTimelineConnector className="w-0.5 flex-1" />
+              </View>
             </View>
           ))}
       </View>
-      <View className="min-w-0 flex-1 pb-4 pl-2">{children}</View>
+      <View className="min-w-0 flex-1 pb-4 pl-2">
+        {/* The highlight sits behind the step, so selecting it moves nothing. */}
+        {selected && (
+          <View
+            testID="selected-step"
+            className="absolute -right-2 -top-2 bottom-1.5 left-0 rounded-lg bg-brand/10"
+          />
+        )}
+        {children}
+      </View>
     </View>
+  );
+}
+
+/** Offer live navigation in Google Maps for a walk that is long enough to need it. */
+function DirectionsLink({
+  walk,
+  onOpen,
+}: {
+  walk: ItineraryWalk;
+  onOpen?: (walk: ItineraryWalk) => void;
+}) {
+  if (!onOpen || !isGuidedWalk(walk)) return null;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Walking directions in Google Maps"
+      hitSlop={{ left: 8, right: 12 }}
+      onPress={() => onOpen(walk)}
+      // The padding makes a 44 px tap area without adding space around the text.
+      className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
+    >
+      <AppText weight="bold" className="text-xs leading-5 text-brand">
+        Directions
+      </AppText>
+      <MaterialCommunityIcons
+        name="arrow-top-right"
+        size={14}
+        color={theme.extends.colors.brand}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+    </Pressable>
   );
 }
 
@@ -183,7 +235,10 @@ export function JourneyTimeline({
   onFirstStepLayout,
   onSelectRide,
   onSelectAccess,
+  onOpenDirections,
+  onStepPosition,
   selectedStep,
+  walkingPaths = [],
   renderAccessDetails,
 }: {
   detail: ItineraryDetail;
@@ -191,33 +246,47 @@ export function JourneyTimeline({
   onFirstStepLayout?: (event: LayoutChangeEvent) => void;
   onSelectRide?: (index: number) => void;
   onSelectAccess?: (step: JourneyMapStep) => void;
+  onOpenDirections?: (walk: ItineraryWalk) => void;
+  /** Report where a stop's step starts, so that the sheet can scroll to it. */
+  onStepPosition?: (step: JourneyMapStep, y: number) => void;
   selectedStep?: JourneyMapStep | null;
+  /** Mapped paths in the order of the trip's walks. */
+  walkingPaths?: (WalkingPath | null)[];
   renderAccessDetails?: () => ReactNode;
 }) {
   const first = detail.ride_legs[0];
+  const walks = journeyWalks(detail);
+  // A stop's row is measured inside its ride's group, so its position needs both.
+  const groupTops = useRef<number[]>([]);
+  const rowTops = useRef<number[]>([]);
+  const isSelected = (kind: JourneyMapStep["kind"], index = 0) =>
+    selectedStep?.kind === kind && selectedStep.index === index;
   const accesses = detail.ride_legs.flatMap((ride) => [
     ride.boarding,
     ride.alighting,
   ]);
   return (
     <View>
-      <TimelineRow color="#9CA3AF">
-        <Pressable
-          accessibilityRole="button"
-          onLayout={onFirstStepLayout}
-          onPress={() => onSelectAccess?.({ kind: "access", index: 0 })}
-        >
-          <AppText weight="bold" className="text-sm">
-            Walk to {spotDestination(first.boarding, "the boarding spot")}
-          </AppText>
-          <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-            {joinFacts(
-              `~${formatJourneyDistance(detail.access_walk.straight_line_distance_meters)}`,
-              spotContext(first.boarding),
-            )}
-          </AppText>
-        </Pressable>
-        {selectedStep?.kind === "access" && renderAccessDetails?.()}
+      <TimelineRow color="#9CA3AF" selected={isSelected("access")}>
+        <View onLayout={onFirstStepLayout}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: isSelected("access") }}
+            onPress={() => onSelectAccess?.({ kind: "access", index: 0 })}
+          >
+            <AppText weight="bold" className="text-sm">
+              Walk to {spotDestination(first.boarding, "the boarding spot")}
+            </AppText>
+            <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+              {joinFacts(
+                formatWalk(detail.access_walk, walkingPaths[0]),
+                spotContext(first.boarding),
+              )}
+            </AppText>
+          </Pressable>
+          <DirectionsLink walk={detail.access_walk} onOpen={onOpenDirections} />
+        </View>
+        {isSelected("access") && renderAccessDetails?.()}
       </TimelineRow>
       {detail.ride_legs.map((ride, index) => {
         const next = detail.ride_legs[index + 1];
@@ -231,22 +300,41 @@ export function JourneyTimeline({
             ? ride.alighting
             : next.boarding;
         const codes = rideCodes(ride);
+        const walk = walks[index + 1];
+        const walkText = formatWalk(walk, walkingPaths[index + 1]);
+        const step: JourneyMapStep = {
+          kind: next ? "transfer" : "egress",
+          index: next ? index : 0,
+        };
+        const reportPosition = () =>
+          onStepPosition?.(
+            step,
+            (groupTops.current[index] ?? 0) + (rowTops.current[index] ?? 0),
+          );
         const nextCodes = next ? formatRouteChoices(rideCodes(next)) : "";
-        let afterRide = `Walk ~${formatJourneyDistance(detail.egress_walk.straight_line_distance_meters)}`;
+        let afterRide = walkText;
         if (next)
           afterRide = sameSpot
             ? `Get off and catch ${nextCodes} nearby`
-            : `Walk ~${formatJourneyDistance(gap)} to ${spotDestination(next.boarding, "the next boarding spot")} for ${nextCodes}`;
+            : `${walkText} to ${spotDestination(next.boarding, "the next boarding spot")} for ${nextCodes}`;
         return (
-          <View key={ride.variant_id}>
+          <View
+            key={ride.variant_id}
+            onLayout={(event) => {
+              groupTops.current[index] = event.nativeEvent.layout.y;
+              reportPosition();
+            }}
+          >
             <TimelineRow
               color={RIDE_COLORS[index]}
               solid
+              selected={isSelected("ride", index)}
               testID={`solid-ride-${index}`}
             >
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Ride ${formatRouteChoices(codes)}. Show this ride on the map`}
+                accessibilityState={{ selected: isSelected("ride", index) }}
                 onPress={() => onSelectRide?.(index)}
               >
                 <View className="flex-row flex-wrap items-center gap-2">
@@ -292,16 +380,19 @@ export function JourneyTimeline({
             </TimelineRow>
             <TimelineRow
               color={RIDE_COLORS[index]}
+              selected={isSelected(step.kind, step.index)}
               testID={next ? `dotted-transfer-${index}` : undefined}
+              onLayout={(event) => {
+                rowTops.current[index] = event.nativeEvent.layout.y;
+                reportPosition();
+              }}
             >
               <Pressable
                 accessibilityRole="button"
-                onPress={() =>
-                  onSelectAccess?.({
-                    kind: next ? "transfer" : "egress",
-                    index: next ? index : 0,
-                  })
-                }
+                accessibilityState={{
+                  selected: isSelected(step.kind, step.index),
+                }}
+                onPress={() => onSelectAccess?.(step)}
               >
                 <AppText weight="bold" className="text-sm">
                   {sameSpot ? "Transfer" : "Get off"}{" "}
@@ -311,10 +402,8 @@ export function JourneyTimeline({
                   {joinFacts(spotContext(transferArea), afterRide)}
                 </AppText>
               </Pressable>
-              {((selectedStep?.kind === "transfer" &&
-                selectedStep.index === index) ||
-                (!next && selectedStep?.kind === "egress")) &&
-                renderAccessDetails?.()}
+              <DirectionsLink walk={walk} onOpen={onOpenDirections} />
+              {isSelected(step.kind, step.index) && renderAccessDetails?.()}
             </TimelineRow>
           </View>
         );

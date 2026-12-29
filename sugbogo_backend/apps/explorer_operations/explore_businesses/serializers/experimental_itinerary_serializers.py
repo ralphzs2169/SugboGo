@@ -10,9 +10,11 @@ from apps.explorer_operations.explore_businesses.serializers.direct_journey_seri
     JourneyMapCoordinateSerializer,
 )
 from apps.explorer_operations.explore_businesses.services.experimental_itinerary_service import RouteAlignmentStatus
+from apps.transit.constants import STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
 from apps.transit.services.coordinate_journey_service import MAXIMUM_SUPPORTED_TRANSFERS
 from apps.transit.services.direct_journey_map_service import DirectJourneyMapService
 from apps.shared.services.google_maps_service import GoogleMapsService
+from apps.shared.services.google_routes_service import GoogleWalkingStatus
 
 
 class ItinerarySearchSerializer(DirectJourneyQuerySerializer):
@@ -32,6 +34,12 @@ class ItinerarySelectionSerializer(serializers.Serializer):
     """Accept the signed selection in the request body."""
 
     selection = serializers.CharField(max_length=4096)
+
+
+class ItineraryWalkSerializer(serializers.Serializer):
+    """Accept the signed walk in the request body."""
+
+    walk = serializers.CharField(max_length=1024)
 
 
 def _coordinate(point):
@@ -88,15 +96,18 @@ def _estimated_minutes(journey):
     return max(1, math.ceil(journey.estimated_minutes))
 
 
-def _walk(walk):
+def _walk(walk, path_token):
     """Expose accepted mapped walks and distinguish their estimates and failures."""
     route = walk.route
     return {
         "from": _coordinate(walk.origin),
         "to": _coordinate(walk.destination),
+        "path_token": path_token,
         "status": walk.status,
         "diagnostic_code": walk.diagnostic_code,
         "straight_line_distance_meters": walk.straight_line_distance_meters,
+        # The part of the trip's estimated time that a requested path can replace.
+        "estimated_minutes": walk.straight_line_distance_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
         "mapped_distance_meters": walk.mapped_distance_meters,
         "provider_distance_meters": route.distance_meters if route else None,
         "distance_limit_meters": walk.distance_limit_meters,
@@ -250,11 +261,11 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
 
     def get_access_walk(self, value):
         """Serialize the first walking leg."""
-        return _walk(value["result"].access_walk)
+        return _walk(value["result"].access_walk, value["walk_tokens"][0])
 
     def get_egress_walk(self, value):
         """Serialize the final walking leg."""
-        return _walk(value["result"].egress_walk)
+        return _walk(value["result"].egress_walk, value["walk_tokens"][-1])
 
     def get_ride_legs(self, value):
         """Serialize each directed ride and its two distinct access positions."""
@@ -302,9 +313,13 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "centerline_gap_meters": transfer.connection.straight_line_distance_meters,
                 "alighting_route_fraction": transfer.alighting.route_position.fraction,
                 "boarding_route_fraction": transfer.boarding.route_position.fraction,
-                "walk": _walk(transfer.walking),
+                "walk": _walk(transfer.walking, path_token),
             }
-            for transfer in value["result"].transfers
+            for transfer, path_token in zip(
+                value["result"].transfers,
+                value["walk_tokens"][1:-1],
+                strict=True,
+            )
         ]
 
     def get_totals(self, value):
@@ -318,3 +333,37 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
             "ranking_cost_meters": result.ranking_cost_meters,
             "estimated_minutes": _estimated_minutes(result.journey),
         }
+
+
+class ItineraryWalkingPathSerializer(serializers.Serializer):
+    """Serialize one walking path, leaving its details null when Google has no suitable path."""
+
+    status = serializers.ChoiceField(choices=tuple(GoogleWalkingStatus))
+    distance_meters = serializers.SerializerMethodField()
+    duration_seconds = serializers.SerializerMethodField()
+    encoded_polyline = serializers.SerializerMethodField()
+    warnings = serializers.SerializerMethodField()
+
+    def _path(self, result):
+        """Return the route only when it connects the requested spots."""
+        return result.route if result.status is GoogleWalkingStatus.AVAILABLE else None
+
+    def get_distance_meters(self, result):
+        """Return the distance along the path."""
+        path = self._path(result)
+        return path.distance_meters if path else None
+
+    def get_duration_seconds(self, result):
+        """Return Google's walking time."""
+        path = self._path(result)
+        return path.duration_seconds if path else None
+
+    def get_encoded_polyline(self, result):
+        """Return the path in Google's polyline format."""
+        path = self._path(result)
+        return path.encoded_polyline if path else None
+
+    def get_warnings(self, result):
+        """Return the notices that Google requires beside a walking path."""
+        path = self._path(result)
+        return list(path.warnings) if path else []

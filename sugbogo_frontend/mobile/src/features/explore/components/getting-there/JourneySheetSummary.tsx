@@ -7,21 +7,26 @@ import {
   formatJourneyDistance,
   formatTransferCount,
 } from "../../utils/directJourney.utils";
-import type { ItineraryDetail } from "../../types/experimentalItinerary.types";
+import type {
+  ItineraryDetail,
+  ItineraryTotals,
+} from "../../types/experimentalItinerary.types";
 
 /** Summarize the trip and open or close its steps with one full-width control. */
 export default function JourneySheetSummary({
   detail,
+  totals,
   expanded,
   onToggle,
   onLayout,
 }: {
   detail: ItineraryDetail;
+  totals: ItineraryTotals;
   expanded: boolean;
   onToggle: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
-  const { totals, transfer_count, ride_legs } = detail;
+  const { transfer_count, ride_legs } = detail;
   const ride = `${formatJourneyDistance(totals.ride_distance_meters)} ride`;
   const title = totals.estimated_minutes
     ? `About ${totals.estimated_minutes} min`

@@ -6,6 +6,7 @@ import type {
   ItineraryCoordinate,
   ItineraryDetail,
   ItinerarySearchResult,
+  ItineraryWalkingPath,
   TransferLimit,
 } from "../types/experimentalItinerary.types";
 
@@ -34,6 +35,19 @@ export function getExperimentalItinerary(
       `/explorer/explore/businesses/${businessId}/itineraries/v1/detail/`,
       { selection },
       { timeout: EVALUATION_TIMEOUT_MS },
+    ),
+  );
+}
+
+/** Ask for one walk's path. Google bills each request, so call this only for a selected walk. */
+export function getItineraryWalkingPath(
+  businessId: number,
+  walk: string,
+): Promise<ApiResponse<ItineraryWalkingPath>> {
+  return request(
+    apiClient.post(
+      `/explorer/explore/businesses/${businessId}/itineraries/v1/walk/`,
+      { walk },
     ),
   );
 }

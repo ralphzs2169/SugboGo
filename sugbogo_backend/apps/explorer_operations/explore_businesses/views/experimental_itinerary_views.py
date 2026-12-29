@@ -13,6 +13,8 @@ from apps.explorer_operations.explore_businesses.serializers.experimental_itiner
     ItinerarySearchResultSerializer,
     ItinerarySearchSerializer,
     ItinerarySelectionSerializer,
+    ItineraryWalkingPathSerializer,
+    ItineraryWalkSerializer,
 )
 from apps.explorer_operations.explore_businesses.services.experimental_itinerary_service import ExperimentalItineraryService
 from apps.users.models import User
@@ -81,4 +83,24 @@ class ExperimentalItineraryDetailView(ExperimentalItineraryView):
         return success_response(
             data=ItineraryDetailSerializer(result).data,
             message="Experimental itinerary retrieved successfully.",
+        )
+
+
+class ExperimentalItineraryWalkView(ExperimentalItineraryView):
+    """Return the walking path for one signed walk of an opened itinerary."""
+
+    throttle_scope = "experimental_itinerary_walk"
+
+    def post(self, request, business_id):
+        """Make one Google request for the walk that the Explorer selected."""
+        serializer = ItineraryWalkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = ExperimentalItineraryService.walking_path(
+            business_id=business_id,
+            user_id=request.user.pk,
+            **serializer.validated_data,
+        )
+        return success_response(
+            data=ItineraryWalkingPathSerializer(result).data,
+            message="Walking path evaluated successfully.",
         )

@@ -15,7 +15,7 @@ from django.db import connection
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.shared.services.google_maps_service import GoogleMapsService, valid_latitude_longitude
-from apps.shared.services.google_routes_service import GoogleWalkingStatus
+from apps.shared.services.google_routes_service import GoogleRoutesService, GoogleWalkingStatus
 from apps.transit.constants import STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
 from apps.transit.models import JeepneyRouteVariant
 from apps.transit.services.coordinate_journey_service import (
@@ -68,6 +68,9 @@ logger = logging.getLogger(__name__)
 
 SELECTION_SALT = "explorer.experimental-itinerary.v1"
 SELECTION_MAX_AGE_SECONDS = 600
+WALK_SALT = "explorer.experimental-itinerary-walk.v1"
+# A passenger can ask for the final walk long after choosing the trip.
+WALK_MAX_AGE_SECONDS = 12 * 60 * 60
 EVALUATION_LIMITS = PedestrianEvaluationLimits(provider_request_window_seconds=12)
 # Routes are interchangeable when a passenger can wait at one spot for either.
 SHARED_STOP_METERS = 30.0
@@ -605,6 +608,25 @@ def _spot_names(journey, arrival):
     return names
 
 
+def _walk_token(walk, *, business_id, user_id):
+    """Sign one walk's endpoints so that its path can be requested later, or return None."""
+    if (
+        walk.origin is None
+        or walk.destination is None
+        or walk.status is WalkingEvaluationStatus.PROHIBITED_ACCESS
+    ):
+        return None
+    return signing.dumps(
+        {
+            "user": user_id,
+            "business": business_id,
+            "from": walk.origin.coords,
+            "to": walk.destination.coords,
+        },
+        salt=WALK_SALT,
+    )
+
+
 def _current_selection(payload):
     """Reject geometry, destination, or review changes before using the selected positions."""
     business_id = payload["business"]
@@ -952,6 +974,10 @@ class ExperimentalItineraryService:
             "result": result,
             "variants": variants,
             "spot_names": spot_names,
+            "walk_tokens": [
+                _walk_token(walk, business_id=business_id, user_id=user_id)
+                for walk in result.walks
+            ],
             "arrival_landmark": (
                 DirectJourneyService._serialize_arrival_landmark(arrival) if arrival else None
             ),
@@ -959,3 +985,28 @@ class ExperimentalItineraryService:
             "alternatives": payload.get("alternatives") or [[] for _ in payload["legs"]],
             **_readiness(result, variants),
         }
+
+    @staticmethod
+    def walking_path(
+        *,
+        business_id,
+        user_id,
+        walk,
+    ):
+        """Ask Google for one signed walk without storing the path."""
+        try:
+            payload = signing.loads(walk, salt=WALK_SALT, max_age=WALK_MAX_AGE_SECONDS)
+        except signing.SignatureExpired as error:
+            raise ExpiredItinerary() from error
+        except (signing.BadSignature, ValueError) as error:
+            raise NotFound("Itinerary walk unavailable.") from error
+        if payload["user"] != user_id or payload["business"] != business_id:
+            raise NotFound("Itinerary walk unavailable.")
+        origin_longitude, origin_latitude = payload["from"]
+        destination_longitude, destination_latitude = payload["to"]
+        return GoogleRoutesService.compute_walking_route(
+            origin_latitude=origin_latitude,
+            origin_longitude=origin_longitude,
+            destination_latitude=destination_latitude,
+            destination_longitude=destination_longitude,
+        )

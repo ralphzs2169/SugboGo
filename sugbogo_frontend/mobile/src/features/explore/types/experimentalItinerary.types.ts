@@ -25,7 +25,7 @@ type ItineraryContext = {
   max_transfers: TransferLimit;
 };
 
-type ItineraryTotals = {
+export type ItineraryTotals = {
   mapped_walking_distance_meters: number | null;
   straight_line_walking_distance_meters: number;
   ride_distance_meters: number;
@@ -44,13 +44,14 @@ type ItineraryStatus = {
   has_blocking_evidence: boolean;
 };
 
-export type ItineraryOption = ItineraryStatus & ItineraryTotals & {
-  selection: string;
-  route_sequence: string[];
-  /** Other routes serving the same stops, listed for each ride. */
-  alternative_routes?: string[][];
-  walking_statuses: WalkStatus[];
-};
+export type ItineraryOption = ItineraryStatus &
+  ItineraryTotals & {
+    selection: string;
+    route_sequence: string[];
+    /** Other routes serving the same stops, listed for each ride. */
+    alternative_routes?: string[][];
+    walking_statuses: WalkStatus[];
+  };
 
 export type ItineraryWalkingSuggestion = {
   straight_line_distance_meters: number;
@@ -91,6 +92,10 @@ export type ItinerarySearchResult = ItineraryContext & {
 export type ItineraryWalk = {
   from: ItineraryCoordinate | null;
   to: ItineraryCoordinate | null;
+  /** Requests this walk's path. Missing from servers without walking paths. */
+  path_token?: string | null;
+  /** This walk's share of the trip's estimated time. Older servers do not send it. */
+  estimated_minutes?: number;
   status: WalkStatus;
   diagnostic_code: string | null;
   straight_line_distance_meters: number;
@@ -102,6 +107,14 @@ export type ItineraryWalk = {
   distance_limit_meters?: number | null;
   provider_end: ItineraryCoordinate | null;
   source: "google_routes" | null;
+  warnings: string[];
+};
+
+export type ItineraryWalkingPath = {
+  status: WalkStatus;
+  distance_meters: number | null;
+  duration_seconds: number | null;
+  encoded_polyline: string | null;
   warnings: string[];
 };
 
@@ -152,12 +165,13 @@ type ItineraryTransfer = {
   walk: ItineraryWalk;
 };
 
-export type ItineraryDetail = ItineraryContext & ItineraryStatus & {
-  access_walk: ItineraryWalk;
-  egress_walk: ItineraryWalk;
-  ride_legs: ItineraryRide[];
-  transfers: ItineraryTransfer[];
-  /** Approved arrival point with the merchant's directions to the entrance. */
-  arrival_landmark?: ArrivalLandmark | null;
-  totals: ItineraryTotals;
-};
+export type ItineraryDetail = ItineraryContext &
+  ItineraryStatus & {
+    access_walk: ItineraryWalk;
+    egress_walk: ItineraryWalk;
+    ride_legs: ItineraryRide[];
+    transfers: ItineraryTransfer[];
+    /** Approved arrival point with the merchant's directions to the entrance. */
+    arrival_landmark?: ArrivalLandmark | null;
+    totals: ItineraryTotals;
+  };

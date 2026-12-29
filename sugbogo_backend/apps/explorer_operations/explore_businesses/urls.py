@@ -21,6 +21,7 @@ from apps.explorer_operations.explore_businesses.views.discovery_feed_views impo
 from apps.explorer_operations.explore_businesses.views.experimental_itinerary_views import (
     ExperimentalItineraryDetailView,
     ExperimentalItinerarySearchView,
+    ExperimentalItineraryWalkView,
 )
 from apps.explorer_operations.explore_businesses.views.explore_collection_views import (
     ExploreCollectionView,
@@ -150,6 +151,11 @@ urlpatterns = [
         "businesses/<int:business_id>/itineraries/v1/detail/",
         ExperimentalItineraryDetailView.as_view(),
         name="experimental-itinerary-v1-detail",
+    ),
+    path(
+        "businesses/<int:business_id>/itineraries/v1/walk/",
+        ExperimentalItineraryWalkView.as_view(),
+        name="experimental-itinerary-v1-walk",
     ),
     path(
         "businesses/<int:business_id>/road-route/",

@@ -39,11 +39,12 @@ export default function JeepneyRouteContextCard({
       style={shadows.floating}
     >
       {/* Destination context */}
-      <View className="flex-row items-center px-3 py-3">
+      <View className="flex-row items-center px-3 py-2">
         <Pressable
           onPress={onBack}
           accessibilityRole="button"
           accessibilityLabel={backLabel}
+          hitSlop={4}
           className="mr-1.5 h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full active:bg-surface-secondary"
         >
           <MaterialCommunityIcons
@@ -53,14 +54,15 @@ export default function JeepneyRouteContextCard({
           />
         </Pressable>
 
-        <View
-          className="shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-primary bg-white"
-          style={{
-            width: BUSINESS_THUMBNAIL_SIZE,
-            height: BUSINESS_THUMBNAIL_SIZE,
-          }}
-        >
-          {businessCoverPhotoUrl ? (
+        {/* Without a photo, the name uses the full width. */}
+        {businessCoverPhotoUrl && (
+          <View
+            className="shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border-primary bg-white"
+            style={{
+              width: BUSINESS_THUMBNAIL_SIZE,
+              height: BUSINESS_THUMBNAIL_SIZE,
+            }}
+          >
             <Image
               source={{ uri: businessCoverPhotoUrl }}
               style={{
@@ -70,14 +72,8 @@ export default function JeepneyRouteContextCard({
               contentFit="cover"
               accessibilityLabel={businessName}
             />
-          ) : (
-            <MaterialCommunityIcons
-              name="store-outline"
-              size={18}
-              color={theme.extends.colors.brand}
-            />
-          )}
-        </View>
+          </View>
+        )}
 
         <View className="ml-2 min-w-0 flex-1">
           <AppText

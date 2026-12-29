@@ -18,7 +18,13 @@ from apps.explorer_operations.explore_businesses.services import experimental_it
 from apps.business.models import ServiceableBoundary
 from apps.shared.services.google_maps_service import GoogleMapsService, GoogleNearbyLandmark
 from apps.shared.services.google_routes_service import GoogleWalkingResult, GoogleWalkingRoute, GoogleWalkingStatus
-from apps.transit.constants import RIDE_COST_PER_METER, TRANSFER_PENALTY_METERS
+from apps.transit.constants import (
+    BOARDING_WAIT_MINUTES,
+    RIDE_COST_PER_METER,
+    RIDE_METERS_PER_MINUTE,
+    TRANSFER_MINUTES,
+    TRANSFER_PENALTY_METERS,
+)
 from apps.transit.services.place_name_service import Place, PlaceIndex
 from apps.transit.models import JeepneyRoute, JeepneyRouteVariant, RouteTransitPoint, TransitPoint
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
@@ -54,6 +60,7 @@ class ExperimentalItineraryViewTests(TestCase):
         self.enterContext(patch.object(ScopedRateThrottle, "THROTTLE_RATES", {
             "experimental_itinerary_search": "100/min",
             "experimental_itinerary_detail": "100/min",
+            "experimental_itinerary_walk": "100/min",
         }))
         self.client = APIClient()
         self.client.force_authenticate(self._user())
@@ -147,6 +154,96 @@ class ExperimentalItineraryViewTests(TestCase):
 
     def _detail(self, selection):
         return self.client.post(self.base + "detail/", {"selection": selection}, format="json")
+
+    def _walk(self, token, base=None):
+        return self.client.post((base or self.base) + "walk/", {"walk": token}, format="json")
+
+    def _opened_walks(self):
+        detail = self._detail(self._search().data["data"]["options"][0]["selection"]).data["data"]
+        return [
+            detail["access_walk"],
+            *(transfer["walk"] for transfer in detail["transfers"]),
+            detail["egress_walk"],
+        ]
+
+    def test_walk_estimates_are_part_of_the_trip_time(self):
+        detail = self._detail(self._search().data["data"]["options"][0]["selection"]).data["data"]
+        walks = [detail["access_walk"], *(item["walk"] for item in detail["transfers"]), detail["egress_walk"]]
+        minutes = (
+            sum(walk["estimated_minutes"] for walk in walks)
+            + detail["totals"]["ride_distance_meters"] / RIDE_METERS_PER_MINUTE
+            + len(detail["transfers"]) * TRANSFER_MINUTES
+            + BOARDING_WAIT_MINUTES
+        )
+        self.assertAlmostEqual(detail["totals"]["estimated_minutes"], minutes, delta=1)
+
+    def test_walk_returns_one_google_path_for_the_signed_endpoints(self):
+        walks = self._opened_walks()
+        self.assertEqual(len(walks), 4)
+        self.provider.assert_not_called()
+        for walk in walks:
+            self.provider.reset_mock()
+            response = self._walk(walk["path_token"])
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response.data["data"], {
+                "status": "available",
+                "distance_meters": 100,
+                "duration_seconds": 80,
+                "encoded_polyline": "provider-polyline",
+                "warnings": ["Mocked Google walking warning"],
+            })
+            self.provider.assert_called_once_with(
+                origin_latitude=walk["from"]["latitude"],
+                origin_longitude=walk["from"]["longitude"],
+                destination_latitude=walk["to"]["latitude"],
+                destination_longitude=walk["to"]["longitude"],
+            )
+
+    def test_walk_hides_an_unsuitable_or_failed_path(self):
+        token = self._opened_walks()[-1]["path_token"]
+        route = self._mapped_walk(
+            origin_latitude=10.0,
+            origin_longitude=123.0,
+            destination_latitude=10.1,
+            destination_longitude=123.1,
+        ).route
+        self.provider.side_effect = None
+        for status, path in (
+            (GoogleWalkingStatus.UNSUITABLE_ENDPOINTS, route),
+            (GoogleWalkingStatus.NO_ROUTE, None),
+            (GoogleWalkingStatus.QUOTA_OR_BILLING, None),
+        ):
+            with self.subTest(status=status):
+                self.provider.return_value = GoogleWalkingResult(status, path)
+                response = self._walk(token)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["data"], {
+                    "status": status,
+                    "distance_meters": None,
+                    "duration_seconds": None,
+                    "encoded_polyline": None,
+                    "warnings": [],
+                })
+
+    def test_walk_rejects_foreign_changed_and_expired_tokens_before_calling_google(self):
+        token = self._opened_walks()[0]["path_token"]
+        selection = self._search().data["data"]["options"][0]["selection"]
+        other_business = self.base.replace("/21/", "/22/")
+        self.assertEqual(self._walk(token, base=other_business).status_code, 404)
+        self.assertEqual(self._walk(token + "x").status_code, 404)
+        self.assertEqual(self._walk(selection).status_code, 404)
+        self.assertEqual(self._walk("").status_code, 400)
+        with patch.object(service, "WALK_MAX_AGE_SECONDS", -1):
+            self.assertEqual(self._walk(token).status_code, 410)
+        self.client.force_authenticate(self._user(pk=502))
+        self.assertEqual(self._walk(token).status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self._walk(token).status_code, 401)
+        self.client.force_authenticate(self._user())
+        with override_settings(EXPERIMENTAL_ITINERARIES_ENABLED=False):
+            self.assertEqual(self._walk(token).status_code, 404)
+        self.provider.assert_not_called()
 
     def test_direct_one_and_two_transfer_contracts_use_directional_geometry(self):
         for latitude, longitude, codes in (
