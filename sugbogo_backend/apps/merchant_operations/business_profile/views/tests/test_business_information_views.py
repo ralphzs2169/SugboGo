@@ -73,7 +73,6 @@ class BusinessInformationViewTests(TestCase):
         cases = (
             ("description", "New description for diners", "BUSN_DESCRIPTION"),
             ("contact_number", "+639181234567", "BUSN_CONTACT_NUMBER"),
-            ("business_email", "new@example.com", "BUSN_EMAIL"),
             ("website", "https://new.example.com", "BUSN_WEBSITE"),
             (
                 "access_directions",
@@ -205,16 +204,36 @@ class BusinessInformationViewTests(TestCase):
         self.business.refresh_from_db()
         self.assertEqual(self.business.BUSN_ACCESS_DIRECTIONS, "")
 
-    def test_optional_email_and_website_can_be_cleared(self):
-        response = self.client.patch(
-            self.url,
-            {"business_email": None, "website": ""},
-            format="json",
-        )
+    def test_optional_website_can_be_cleared(self):
+        response = self.client.patch(self.url, {"website": ""}, format="json")
 
         self.assertEqual(response.status_code, 200)
         self.business.refresh_from_db()
-        self.assertIsNone(self.business.BUSN_EMAIL)
+        self.assertEqual(self.business.BUSN_WEBSITE, "")
+
+    def test_email_cannot_be_removed_or_changed_without_a_code(self):
+        for email in (None, "", "new@example.com"):
+            with self.subTest(email=email):
+                response = self.client.patch(
+                    self.url,
+                    {"business_email": email, "website": "https://changed.example.com"},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("business_email", response.data["errors"])
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.BUSN_EMAIL, "original@example.com")
+        self.assertEqual(self.business.BUSN_WEBSITE, "https://example.com")
+
+    def test_resending_the_current_email_does_not_block_other_edits(self):
+        response = self.client.patch(
+            self.url,
+            {"business_email": " original@EXAMPLE.com ", "website": ""},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.BUSN_EMAIL, "original@example.com")
         self.assertEqual(self.business.BUSN_WEBSITE, "")
 
     def test_invalid_information_returns_field_errors(self):

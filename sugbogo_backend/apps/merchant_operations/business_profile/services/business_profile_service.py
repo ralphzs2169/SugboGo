@@ -1,6 +1,11 @@
 from django.db import transaction
 from django.db.models import Case, IntegerField, Prefetch, Value, When
-from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.exceptions import (
+    APIException,
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
 
 from apps.business.models import (
     Business,
@@ -8,6 +13,9 @@ from apps.business.models import (
     BusinessOperatingHours,
     BusinessPhoto,
     BusinessSpecialtyTag,
+)
+from apps.business.services.business_email_verification_service import (
+    BusinessEmailVerificationService,
 )
 from apps.business.services.display_cover_photo import display_cover_photo_expression
 from apps.merchant_application.models import (
@@ -137,6 +145,8 @@ class BusinessProfileService:
                 "Business information cannot be edited while your business is suspended.",
             )
 
+        BusinessProfileService._refuse_unverified_email(business, validated_data)
+
         if not validated_data:
             return business
 
@@ -151,6 +161,23 @@ class BusinessProfileService:
         )
 
         return business
+
+    @staticmethod
+    def _refuse_unverified_email(business, validated_data):
+        """Leave email changes to the code check; accept an unchanged address quietly."""
+        if "BUSN_EMAIL" not in validated_data:
+            return
+        normalize = BusinessEmailVerificationService.normalize
+        submitted = normalize(validated_data.pop("BUSN_EMAIL"))
+        if submitted == normalize(business.BUSN_EMAIL):
+            return
+        raise ValidationError({
+            "business_email": [
+                "Verify this email with a code before changing it."
+                if submitted
+                else "Business email is required."
+            ],
+        })
 
     @staticmethod
     def _operating_day_values(

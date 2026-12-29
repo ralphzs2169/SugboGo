@@ -1,6 +1,9 @@
 from rest_framework import serializers
 
 from apps.business.models import Category, Cluster, SpecialtyTag
+from apps.business.services.business_email_verification_service import (
+    BusinessEmailVerificationService,
+)
 from apps.merchant_application.models import MerchantApplicationIdentity
 from apps.merchant_application.services.application_service import ApplicationService
 
@@ -40,9 +43,12 @@ class ApplicationIdentitySerializer(serializers.ModelSerializer):
     )
     business_email = serializers.EmailField(
         source="MIDN_BUSINESS_EMAIL",
-        required=False,
-        allow_blank=True,
-        allow_null=True,
+        max_length=254,
+        error_messages={
+            "blank": "Business email is required.",
+            "null": "Business email is required.",
+            "required": "Business email is required.",
+        },
     )
     website = serializers.URLField(
         source="MIDN_WEBSITE",
@@ -93,6 +99,10 @@ class ApplicationIdentitySerializer(serializers.ModelSerializer):
             "empty": "Please select exactly 3 specialty tags.",
         },
     )
+
+    def validate_business_email(self, value):
+        """Save the address in the same form that receives the code."""
+        return BusinessEmailVerificationService.normalize(value)
 
     def validate_specialty_tags(self, value):
         """Require three distinct specialty tags before saving identity."""
@@ -145,6 +155,9 @@ class ApplicationIdentityReadSerializer(serializers.ModelSerializer):
     )
     contact_number = serializers.CharField(source="MIDN_CONTACT_NUMBER", read_only=True)
     business_email = serializers.CharField(source="MIDN_BUSINESS_EMAIL", read_only=True)
+    business_email_verified = serializers.BooleanField(
+        source="is_business_email_verified", read_only=True
+    )
     website = serializers.CharField(source="MIDN_WEBSITE", read_only=True)
     representative_name = serializers.CharField(
         source="MIDN_REPRESENTATIVE_NAME", read_only=True
@@ -169,6 +182,7 @@ class ApplicationIdentityReadSerializer(serializers.ModelSerializer):
             "business_description",
             "contact_number",
             "business_email",
+            "business_email_verified",
             "website",
             "representative_name",
             "representative_role",

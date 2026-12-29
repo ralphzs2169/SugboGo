@@ -1,4 +1,9 @@
 from django.urls import path
+from apps.business.views.business_email_views import (
+    ApplicationEmailConfirmView,
+    ApplicationEmailSendCodeView,
+)
+
 from .views.duplicate_views import MerchantDuplicateWarningView
 
 from .views.application_location_views import (
@@ -51,6 +56,16 @@ urlpatterns = [
 
     # Merchant Application Sections
     path("identity/", identity_save_view, name="application-identity"),
+    path(
+        "business-email/send-code/",
+        ApplicationEmailSendCodeView.as_view(),
+        name="application-business-email-send-code",
+    ),
+    path(
+        "business-email/verify/",
+        ApplicationEmailConfirmView.as_view(),
+        name="application-business-email-verify",
+    ),
     path("location/", location_save_view, name="application-location"),
     path("operating-hours/", operating_hours_save_view,name="application-operating-hours",),
     path("photos/",name="application-photos",view=photo_save_view,),

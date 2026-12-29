@@ -1,0 +1,10 @@
+Hi,
+
+Your SugboGo code to verify this business email is:
+
+{{ code }}
+
+The code works for {{ expiry_minutes }} minutes.
+If you did not ask for it, ignore this email.
+
+The SugboGo Team

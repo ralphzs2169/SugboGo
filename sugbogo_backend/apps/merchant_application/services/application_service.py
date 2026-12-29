@@ -213,6 +213,8 @@ class ApplicationService:
             )
             if identity.specialty_tags.count() != 3:
                 errors["specialty_tags"] = "Exactly 3 specialty tags are required."
+            if not identity.is_business_email_verified:
+                errors["business_email"] = "Verify your business email before submitting."
 
 
         # Step 2 — Business Location

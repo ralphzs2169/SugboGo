@@ -1,5 +1,6 @@
 from django.conf import settings
 import resend
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.template.loader import render_to_string
 from typing import Any
 import logging
@@ -89,6 +90,9 @@ class EmailService:
         if text:
             params["text"] = text
 
+        if settings.LOCAL_EMAIL_DIR:
+            return EmailService._save_locally(params)
+
         try:
             if (
                 not settings.RESEND_API_KEY
@@ -107,6 +111,33 @@ class EmailService:
             raise
             
     
+    @staticmethod
+    def _save_locally(params):
+        """Write the message to the local testing folder; nothing leaves the computer."""
+        message = EmailMultiAlternatives(
+            params["subject"],
+            params.get("text", ""),
+            params["from"],
+            params["to"],
+            connection=get_connection(
+                "django.core.mail.backends.filebased.EmailBackend",
+                file_path=settings.LOCAL_EMAIL_DIR,
+            ),
+        )
+        message.attach_alternative(params["html"], "text/html")
+        return message.send()
+
+    @staticmethod
+    def send_business_email_code(recipient, code, expiry_minutes):
+        """Send the code that proves a merchant can read the business email."""
+        return EmailService.send_email(
+            subject="Your SugboGo business email code",
+            recipient=recipient,
+            html_template_name="emails/business_email_code.html",
+            text_template_name="emails/business_email_code.txt",
+            context={"code": code, "expiry_minutes": expiry_minutes},
+        )
+
     @staticmethod
     def send_verification_email(user):
         """

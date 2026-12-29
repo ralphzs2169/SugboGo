@@ -390,6 +390,7 @@ class BusinessProfileResponseSerializer(serializers.ModelSerializer):
     access_directions = serializers.CharField(source="BUSN_ACCESS_DIRECTIONS")
     contact_number = serializers.CharField(source="BUSN_CONTACT_NUMBER")
     business_email = serializers.EmailField(source="BUSN_EMAIL")
+    business_email_verified = serializers.BooleanField(source="is_email_verified")
     website = serializers.URLField(source="BUSN_WEBSITE")
     status = serializers.CharField(source="BUSN_STATUS")
     category = MerchantBusinessCategorySerializer(source="CTGRY_ID")
@@ -422,6 +423,7 @@ class BusinessProfileResponseSerializer(serializers.ModelSerializer):
             "access_directions",
             "contact_number",
             "business_email",
+            "business_email_verified",
             "website",
             "status",
             "category",

@@ -1,3 +1,7 @@
+from apps.business.views.business_email_views import (
+    BusinessEmailConfirmView,
+    BusinessEmailSendCodeView,
+)
 from apps.merchant_operations.business_profile.views.business_status_views import (
     MerchantBusinessStatusView,
 )
@@ -111,6 +115,16 @@ urlpatterns = [
         "information/",
         BusinessInformationView.as_view(),
         name="business-information",
+    ),
+    path(
+        "business-email/send-code/",
+        BusinessEmailSendCodeView.as_view(),
+        name="business-email-send-code",
+    ),
+    path(
+        "business-email/verify/",
+        BusinessEmailConfirmView.as_view(),
+        name="business-email-verify",
     ),
     path("cover-photo/", BusinessCoverPhotoView.as_view(), name="business-cover-photo",),
     path(

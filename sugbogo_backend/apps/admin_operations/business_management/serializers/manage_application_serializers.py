@@ -73,6 +73,10 @@ class AdminApplicationIdentitySerializer(serializers.ModelSerializer):
         source="MIDN_BUSINESS_EMAIL",
         read_only=True,
     )
+    business_email_verified = serializers.BooleanField(
+        source="is_business_email_verified",
+        read_only=True,
+    )
     website = serializers.CharField(
         source="MIDN_WEBSITE",
         read_only=True,
@@ -120,6 +124,7 @@ class AdminApplicationIdentitySerializer(serializers.ModelSerializer):
             "business_description",
             "contact_number",
             "business_email",
+            "business_email_verified",
             "website",
             "representative_name",
             "representative_role",

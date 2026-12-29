@@ -231,6 +231,8 @@ class MerchantApplicationIdentity(models.Model):
     MIDN_BUSINESS_DESCRIPTION = models.TextField(blank=True, null=True)
     MIDN_CONTACT_NUMBER = models.CharField(max_length=20)
     MIDN_BUSINESS_EMAIL = models.EmailField(blank=True, null=True)
+    # Empty until a code sent to MIDN_BUSINESS_EMAIL is entered correctly.
+    MIDN_BUSINESS_EMAIL_VERIFIED_AT = models.DateTimeField(blank=True, null=True)
     MIDN_WEBSITE = models.URLField(blank=True, null=True)
     MIDN_REPRESENTATIVE_NAME = models.CharField(max_length=150)
     MIDN_REPRESENTATIVE_ROLE = models.CharField(
@@ -258,6 +260,11 @@ class MerchantApplicationIdentity(models.Model):
 
     class Meta:
         db_table = 'MERCHANT_APPLICATION_IDENTITY'
+
+    @property
+    def is_business_email_verified(self):
+        """Tell whether the saved business email was proven with a code."""
+        return bool(self.MIDN_BUSINESS_EMAIL and self.MIDN_BUSINESS_EMAIL_VERIFIED_AT)
 
     def __str__(self):
         return self.MIDN_BUSINESS_NAME

@@ -1,5 +1,8 @@
 from django.db import transaction
 
+from apps.business.services.business_email_verification_service import (
+    BusinessEmailVerificationService,
+)
 from apps.merchant_application.models import (
     MerchantApplication,
     MerchantApplicationIdentity,
@@ -36,6 +39,15 @@ class IdentityService:
         ApplicationService.validate_application_editable(application)
 
         identity = getattr(application, "identity", None)
+
+        if "MIDN_BUSINESS_EMAIL" in validated_data:
+            email = validated_data["MIDN_BUSINESS_EMAIL"]
+            saved = identity.MIDN_BUSINESS_EMAIL if identity else None
+            # A different address starts unverified unless its own code was just accepted.
+            if BusinessEmailVerificationService.normalize(saved) != email:
+                validated_data["MIDN_BUSINESS_EMAIL_VERIFIED_AT"] = (
+                    BusinessEmailVerificationService.use_application_proof(locked_user, email)
+                )
 
         if identity is None:
             # First save for this application.
