@@ -847,6 +847,32 @@ class ExperimentalItineraryViewTests(TestCase):
         self.assertTrue(result["walking"]["recommended"])
         self.assertEqual(result["walking"]["estimated_minutes"], 2)
 
+    def test_transfers_to_a_ride_short_enough_to_walk_are_hidden(self):
+        # The A route ends 111 or 443 meters before the destination, which is beside the B route.
+        for latitude, expected in (
+            (10.311, [["A"]]),
+            (10.314, [["A"], ["A", "B"]]),
+        ):
+            with self.subTest(latitude=latitude):
+                self.destination.return_value = (Point(123.920, latitude, srid=4326), 100)
+                options = self._search(max_transfers=1).data["data"]["options"]
+                self.assertEqual([option["route_sequence"] for option in options], expected)
+
+    def test_a_short_ride_stays_when_no_other_trip_reaches_the_destination(self):
+        # Only the B route passes within 500 meters, 221 meters after the transfer.
+        self.destination.return_value = (Point(123.9245, 10.312, srid=4326), 100)
+        (option,) = self._search(max_transfers=1).data["data"]["options"]
+        self.assertEqual(option["route_sequence"], ["A", "B"])
+        rides = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertLess(rides[1]["ride_distance_meters"], service.WORTHWHILE_RIDE_METERS)
+
+    def test_a_ride_shortened_by_moving_its_spot_is_checked_again(self):
+        self.destination.return_value = (Point(123.920, 10.314, srid=4326), 100)
+        # The final spot moves about 70 meters back, which leaves a ride of about 372 meters.
+        use_places(self, corners=[(123.920, 10.31336, "Fixture St. corner Sample St.")])
+        options = self._search(max_transfers=1).data["data"]["options"]
+        self.assertEqual([option["route_sequence"] for option in options], [["A"]])
+
     def test_spots_move_to_corners_and_details_name_them(self):
         self.origin = Point(123.9012, 10.3105, srid=4326)
         self.destination.return_value = (Point(123.920, 10.328, srid=4326), 100)

@@ -138,7 +138,7 @@ class IndexedExperimentalItineraryViewTests(TestCase):
         self.assertIn(["D"], [option["route_sequence"] for option in direct["options"]])
 
     def test_direct_ride_ranks_above_a_transfer_that_saves_little_walking(self):
-        self.destination.return_value = (Point(123.920, 10.312, srid=4326), 100)
+        self.destination.return_value = (Point(123.920, 10.314, srid=4326), 100)
         result = self._search(max_transfers=1).data["data"]
         direct, transfer = result["options"]
         self.assertEqual(direct["route_sequence"], ["A"])

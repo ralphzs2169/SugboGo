@@ -16,7 +16,10 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.shared.services.google_maps_service import GoogleMapsService, valid_latitude_longitude
 from apps.shared.services.google_routes_service import GoogleRoutesService, GoogleWalkingStatus
-from apps.transit.constants import STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
+from apps.transit.constants import (
+    STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
+    WALKING_METERS_PER_MINUTE,
+)
 from apps.transit.models import JeepneyRouteVariant
 from apps.transit.services.coordinate_journey_service import (
     CoordinateJeepneyJourney,
@@ -78,6 +81,8 @@ SHARED_RIDE_TOLERANCE = 0.1
 MAXIMUM_WALKING_SUGGESTION_MINUTES = 20.0
 # Within this walk, hide rides that require at least as much walking as the whole trip.
 SHORT_WALK_MINUTES = 5.0
+# A shorter ride does not justify the wait for another jeepney. Rides already follow the streets.
+WORTHWHILE_RIDE_METERS = SHORT_WALK_MINUTES * WALKING_METERS_PER_MINUTE
 WALKING_PROVIDER_FAILURES = (
     GoogleWalkingStatus.TIMEOUT,
     GoogleWalkingStatus.QUOTA_OR_BILLING,
@@ -320,6 +325,25 @@ def _route_choices(journeys, *, variants, evidence):
         ):
             choices.append(_RouteChoice(journey, tuple({} for _ in journey.ride_legs)))
     return choices
+
+
+def _without_short_rides(journeys):
+    """Hide transfer trips with a ride short enough to walk, unless one is the fastest trip."""
+    def is_worthwhile(journey):
+        return not journey.transfers or all(
+            leg.ride_distance_meters >= WORTHWHILE_RIDE_METERS
+            for leg in journey.ride_legs
+        )
+
+    fastest = min(
+        (journey.ranking_cost_meters for journey in journeys if is_worthwhile(journey)),
+        default=math.inf,
+    )
+    return [
+        journey
+        for journey in journeys
+        if is_worthwhile(journey) or journey.ranking_cost_meters < fastest
+    ]
 
 
 def _walking_suggestion(distance_meters, options):
@@ -852,10 +876,12 @@ class ExperimentalItineraryService:
             _journey_key(after): alternatives[_journey_key(before)]
             for before, after in zip(selected, named, strict=True)
         }
-        # Moving a spot changes its walk slightly, so rank the final positions.
+        # Moving a spot changes its ride and walk slightly, so check and rank the final positions.
+        # Hidden trips are not replaced, because the next candidates are usually much slower.
+        final = _without_short_rides(named)
         evaluated = shortlist(
-            [journey for journey in named if not journey.transfers],
-            [journey for journey in named if journey.transfers],
+            [journey for journey in final if not journey.transfers],
+            [journey for journey in final if journey.transfers],
         )
         options = []
         for rank, result in enumerate(evaluated, start=1):
