@@ -257,6 +257,11 @@ class BusinessLocationChangeViewTests(TestCase):
         self.assertEqual(
             data["proposed"]["landmarks"][0]["access_directions"], "Take the alley.",
         )
+        public_url = f"/api/explorer/explore/businesses/{self.business.pk}/"
+        pending = self.client.get(public_url).data["data"]["landmarks"]
+        self.assertEqual(
+            [item["access_directions"] for item in pending], ["Take the stairs."],
+        )
         self.assertEqual(self._approve(data["id"]).status_code, 200)
         self.business.refresh_from_db()
         landmark = self.business.LOCT_ID.landmarks.get()
