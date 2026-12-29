@@ -45,6 +45,13 @@ before(async () => {
     window: dom.window,
     Event: dom.window.Event,
     CustomEvent: dom.window.CustomEvent,
+    MutationObserver: dom.window.MutationObserver,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    ResizeObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -131,6 +138,9 @@ after(async () => {
   globalThis.FormData = originalFormData;
   globalThis.Event = originalEvent;
   globalThis.CustomEvent = originalCustomEvent;
+  delete globalThis.MutationObserver;
+  delete globalThis.getComputedStyle;
+  delete globalThis.ResizeObserver;
   for (const key of [
     "window",
     "document",
@@ -795,7 +805,8 @@ test("late filter responses are cancelled and cannot replace the current results
 test("drawer Escape and Tab retain modal focus behavior", async () => {
   await render("/admin-panel/reviews?review_id=41");
   await until(() => button("View review photo 2"));
-  const last = button("View review photo 2");
+  // The Reports info icon is the last control in the drawer.
+  const last = button("About Reports");
   last.focus();
   await act(async () =>
     document.dispatchEvent(
