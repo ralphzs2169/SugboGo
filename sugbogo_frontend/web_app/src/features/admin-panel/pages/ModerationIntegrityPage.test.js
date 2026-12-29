@@ -1060,7 +1060,7 @@ test("selected Suspicious detail separates detection evidence and live activity"
   assert.match(html, /Suspicious Activity Signals/);
   assert.match(html, /Reliability Check: <!-- -->Completed/);
   assert.match(html, /Why This Review Was Flagged/);
-  assert.match(html, /Stored evidence from when each suspicious activity signal was detected/);
+  assert.match(html, /Evidence saved when each suspicious activity signal was detected/);
   assert.equal((html.match(/Detected during review submission/g) ?? []).length, 2);
   assert.match(html, /The same normalized review text was detected in previous reviews/);
   assert.match(html, /Prior matches/);

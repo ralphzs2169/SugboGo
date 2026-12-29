@@ -10,6 +10,7 @@ import useDebounce from "@/shared/hooks/useDebounce";
 import { formatDateTime } from "@/shared/utils/dateUtils";
 import SortMenu from "../../components/data-table/SortMenu";
 import ModerationQueueSkeleton from "../../moderation/components/ModerationQueueSkeleton";
+import InfoTooltip from "../../components/InfoTooltip";
 import {
   fetchSuspiciousVouch,
   fetchSuspiciousVouches,
@@ -119,8 +120,15 @@ function VouchDetail({ vouchId, onStale }) {
         </p>
       </section>
       <section className="space-y-3 border-t border-stroke pt-5" aria-label="Related vouch submissions">
-        <h3 className="font-semibold text-text-primary">Current Related Activity</h3>
-        <p className="text-xs text-text-secondary">Retained submissions in the original observation window. Current state may differ from the detection snapshot.</p>
+        <div className="flex items-center gap-1">
+          <h3 className="font-semibold text-text-primary">Current Related Activity</h3>
+          <InfoTooltip
+            size="sm"
+            title="Current Related Activity"
+            text="Vouches submitted within the original detection window."
+          />
+        </div>
+        <p className="text-xs text-text-secondary">Current state may differ from the detection snapshot.</p>
         {activity?.window_unavailable ? (
           <p className="text-sm text-text-secondary">The original detection window is unavailable.</p>
         ) : activity?.items?.length ? (
@@ -219,11 +227,16 @@ export default function SuspiciousVouchWorkspace() {
     <div className="grid min-h-[620px] overflow-hidden rounded-xl border border-stroke bg-background lg:grid-cols-[minmax(320px,38%)_minmax(0,1fr)]">
       <aside aria-label="Suspicious vouch list" className="min-w-0 border-b border-stroke lg:border-b-0 lg:border-r">
         <div className="space-y-3 border-b border-stroke p-4">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
-            <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Suspicious Vouches
-          </h2>
-          <p className="text-sm text-text-secondary">Flagged submissions, including withdrawn and invalid evidence.</p>
+          <div className="flex items-center gap-1">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
+              <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Suspicious Vouches
+            </h2>
+            <InfoTooltip
+              title="Suspicious Vouches"
+              text="Flagged vouches, including withdrawn and invalid ones."
+            />
+          </div>
           <label className="block">
             <span className="sr-only">Search suspicious vouches</span>
             <input type="search" value={search} onChange={(event) => changeFilter(setSearch, event.target.value)} placeholder="Search accounts, businesses, specialties" className="w-full rounded-lg border border-stroke bg-background px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus:border-stroke-active" />

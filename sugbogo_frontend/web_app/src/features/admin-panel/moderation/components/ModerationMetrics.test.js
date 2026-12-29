@@ -68,8 +68,10 @@ test("four shared cards keep visible section headings and active-tab scope", () 
   assert.match(html, /Oldest Pending: 2 days\. Open the oldest case/);
   assert.match(html, /Aging Cases: 3\. Show aging cases/);
   assert.match(html, /48\+ elapsed hours/);
-  assert.match(html, /Decisions since midnight · Philippine time/);
-  assert.match(html, /independent of queue filters/);
+  assert.match(html, /Decisions since midnight · PHT/);
+  // The explanation now sits in the info icon beside the heading.
+  assert.match(html, /aria-label="About Moderation Overview"/);
+  assert.match(html, /queue filters do not change them/);
 });
 
 test("empty queues preserve real zeros without an actionable oldest case", () => {

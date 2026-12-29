@@ -13,6 +13,7 @@ import {
   SIGNAL_LABELS,
 } from "../utils/suspiciousReviewPresentation";
 import { focusMatchingReview } from "../utils/relatedReviewNavigation";
+import InfoTooltip from "../../components/InfoTooltip";
 
 function detectionContext(item) {
   if (item.detected_during === "edit") {
@@ -172,11 +173,12 @@ function DetectionEvidence({ review }) {
         <h3 className="text-base font-semibold text-text-primary">
           Why This Review Was Flagged
         </h3>
+        <InfoTooltip
+          size="sm"
+          title="Why This Review Was Flagged"
+          text="Evidence saved when each suspicious activity signal was detected."
+        />
       </div>
-
-      <p className="mt-1 text-sm text-text-secondary">
-        Stored evidence from when each suspicious activity signal was detected.
-      </p>
 
       <div className="mt-4 space-y-3">
         {review.reasons.map((reason) => {
