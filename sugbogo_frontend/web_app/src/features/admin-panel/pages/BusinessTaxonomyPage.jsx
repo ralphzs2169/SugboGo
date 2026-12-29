@@ -3,6 +3,7 @@ import { Layers, List } from "lucide-react";
 
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import PageHeader from "../components/PageHeader";
+import SectionHeading from "../components/SectionHeading";
 import TaxonomyManagementWorkspace from "../taxonomy/components/TaxonomyManagementWorkspace";
 import TaxonomyOverview from "../taxonomy/components/TaxonomyOverview";
 
@@ -19,31 +20,25 @@ export default function BusinessTaxonomyPage() {
           { label: "Business Taxonomy" },
         ]}
         title="Business Taxonomy Management"
+        information="The business clusters, categories, and specialty tags used across SugboGo, and the discovery shortcuts shown to Explorers."
       />
-      <p className="mb-6 text-sm text-text-secondary">
-        Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers.
-      </p>
 
       <PageLoadScope>
         <section className="mb-6" aria-labelledby="taxonomy-overview-heading">
-          <h2
+          <SectionHeading
             id="taxonomy-overview-heading"
-            className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary"
-          >
-            <Layers aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Taxonomy Overview
-          </h2>
+            icon={Layers}
+            title="Taxonomy Overview"
+          />
           <TaxonomyOverview />
         </section>
 
         <section aria-labelledby="taxonomy-management-heading">
-          <h2
+          <SectionHeading
             id="taxonomy-management-heading"
-            className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary"
-          >
-            <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Taxonomy Management
-          </h2>
+            icon={List}
+            title="Taxonomy Management"
+          />
           <TaxonomyManagementWorkspace />
         </section>
       </PageLoadScope>
