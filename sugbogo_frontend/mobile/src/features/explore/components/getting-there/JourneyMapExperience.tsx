@@ -208,6 +208,7 @@ export default function JourneyMapExperience({
         selectedStep={step}
         onSelectStep={selectOnMap}
         walkingPaths={walkingPaths}
+        loadingWalks={walks.map(({ isLoading }) => isLoading)}
         overviewVersion={overview}
         showLabels={index === 0}
       />
@@ -296,8 +297,9 @@ export default function JourneyMapExperience({
           <View className="mt-4">
             <InfoBanner title="Before you ride">
               <AppText className="text-sm leading-5 text-text-secondary">
-                Spots, walking distances and times are approximate. Make sure a
-                spot is safe before you wait or cross.
+                Spots, walking distances and times are approximate. Times do not
+                include traffic. Make sure a spot is safe before you wait or
+                cross.
               </AppText>
               <ItineraryCoverageNotice result={search} compact />
             </InfoBanner>

@@ -123,9 +123,20 @@ function LandmarkCredit({ accesses }: { accesses: ItineraryAccess[] }) {
   );
 }
 
-/** Credit the map data behind street corner and landmark names. */
-function SpotNameCredit({ accesses }: { accesses: ItineraryAccess[] }) {
-  if (!accesses.some((access) => access.spot_name)) return null;
+/** Credit the map data behind spot names and the walking paths sent with the trip. */
+function OpenStreetMapCredit({
+  accesses,
+  walks,
+}: {
+  accesses: ItineraryAccess[];
+  walks: ItineraryWalk[];
+}) {
+  const uses = [
+    accesses.some((access) => access.spot_name) && "place names",
+    walks.some((walk) => walk.path) && "walking paths",
+  ].filter((use) => typeof use === "string");
+  if (!uses.length) return null;
+  const label = uses.join(" and ");
   return (
     <AppText
       className="mt-1 text-[10px] text-text-secondary"
@@ -134,7 +145,7 @@ function SpotNameCredit({ accesses }: { accesses: ItineraryAccess[] }) {
         void Linking.openURL(OPENSTREETMAP_COPYRIGHT).catch(() => {});
       }}
     >
-      Place names © OpenStreetMap contributors
+      {label[0].toUpperCase() + label.slice(1)} © OpenStreetMap contributors
     </AppText>
   );
 }
@@ -450,7 +461,7 @@ export function JourneyTimeline({
         )}
       </TimelineRow>
       <LandmarkCredit accesses={accesses} />
-      <SpotNameCredit accesses={accesses} />
+      <OpenStreetMapCredit accesses={accesses} walks={walks} />
     </View>
   );
 }

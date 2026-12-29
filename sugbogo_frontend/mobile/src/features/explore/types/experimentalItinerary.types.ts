@@ -28,6 +28,8 @@ type ItineraryContext = {
 export type ItineraryTotals = {
   mapped_walking_distance_meters: number | null;
   straight_line_walking_distance_meters: number;
+  /** Distance along streets, or an estimate of it. Older servers do not send it. */
+  walking_distance_meters?: number;
   ride_distance_meters: number;
   transfer_penalty_meters: number;
   ranking_cost_meters: number;
@@ -55,6 +57,8 @@ export type ItineraryOption = ItineraryStatus &
 
 export type ItineraryWalkingSuggestion = {
   straight_line_distance_meters: number;
+  /** Distance along streets, or an estimate of it. Older servers do not send it. */
+  walking_distance_meters?: number;
   estimated_minutes: number;
   recommended: boolean;
 };
@@ -94,11 +98,15 @@ export type ItineraryWalk = {
   to: ItineraryCoordinate | null;
   /** Requests this walk's path. Missing from servers without walking paths. */
   path_token?: string | null;
+  /** The path from OpenStreetMap, when it has one. Older servers do not send it. */
+  path?: ItineraryWalkingPath | null;
   /** This walk's share of the trip's estimated time. Older servers do not send it. */
   estimated_minutes?: number;
   status: WalkStatus;
   diagnostic_code: string | null;
   straight_line_distance_meters: number;
+  /** Distance along streets, or an estimate of it. Older servers do not send it. */
+  walking_distance_meters?: number;
   mapped_distance_meters: number | null;
   duration_seconds: number | null;
   encoded_polyline: string | null;

@@ -6,11 +6,10 @@ import { RouteBadge } from "./ItineraryPresentation";
 import {
   formatJourneyDistance,
   formatTransferCount,
+  formatTripTime,
 } from "../../utils/directJourney.utils";
-import type {
-  ItineraryDetail,
-  ItineraryTotals,
-} from "../../types/experimentalItinerary.types";
+import type { totalsWithPaths } from "../../utils/walkingPath.utils";
+import type { ItineraryDetail } from "../../types/experimentalItinerary.types";
 
 /** Summarize the trip and open or close its steps with one full-width control. */
 export default function JourneySheetSummary({
@@ -21,7 +20,7 @@ export default function JourneySheetSummary({
   onLayout,
 }: {
   detail: ItineraryDetail;
-  totals: ItineraryTotals;
+  totals: ReturnType<typeof totalsWithPaths>;
   expanded: boolean;
   onToggle: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
@@ -29,12 +28,12 @@ export default function JourneySheetSummary({
   const { transfer_count, ride_legs } = detail;
   const ride = `${formatJourneyDistance(totals.ride_distance_meters)} ride`;
   const title = totals.estimated_minutes
-    ? `About ${totals.estimated_minutes} min`
+    ? `About ${formatTripTime(totals.estimated_minutes)}`
     : ride;
   const facts = [
     formatTransferCount(transfer_count),
     ...(totals.estimated_minutes ? [ride] : []),
-    `~${formatJourneyDistance(totals.straight_line_walking_distance_meters)} walk`,
+    `~${formatJourneyDistance(totals.walking_distance_meters)} walk`,
   ].join(" · ");
   const routes = ride_legs.map((leg) => leg.route_code).join(" then ");
 
@@ -48,7 +47,7 @@ export default function JourneySheetSummary({
       className="cursor-pointer border-b border-border-primary px-5 pb-3"
     >
       <View className="flex-row items-center justify-between gap-3">
-        <AppText weight="extrabold" className="min-w-0 flex-1 text-lg">
+        <AppText weight="bold" className="min-w-0 flex-1 text-base">
           {title}
         </AppText>
         <MaterialCommunityIcons

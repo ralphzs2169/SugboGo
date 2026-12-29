@@ -24,7 +24,9 @@ import {
   formatJourneyDistance,
   formatRouteChoices,
   formatTransferCount,
+  formatTripTime,
 } from "../utils/directJourney.utils";
+import { totalWalkingMeters } from "../utils/walkingPath.utils";
 import type {
   ItineraryOption,
   ItinerarySearchResult,
@@ -204,9 +206,9 @@ export default function ExperimentalItineraryScreen({
             className="mb-3 cursor-pointer rounded-3xl border border-border-primary bg-white p-4 active:bg-surface-secondary"
           >
             <View className="mb-3 flex-row items-center justify-between gap-3">
-              <AppText weight="bold" className="text-base">
+              <AppText weight="bold" className="text-sm">
                 {option.estimated_minutes
-                  ? `About ${option.estimated_minutes} min`
+                  ? `About ${formatTripTime(option.estimated_minutes)}`
                   : `${formatJourneyDistance(option.ride_distance_meters)} ride`}
               </AppText>
               <AppText className="text-xs text-text-secondary">
@@ -241,11 +243,7 @@ export default function ExperimentalItineraryScreen({
               {option.estimated_minutes
                 ? `${formatJourneyDistance(option.ride_distance_meters)} ride · `
                 : ""}
-              ~
-              {formatJourneyDistance(
-                option.straight_line_walking_distance_meters,
-              )}{" "}
-              walk
+              ~{formatJourneyDistance(totalWalkingMeters(option))} walk
             </AppText>
             {option.has_blocking_evidence && (
               <AppText className="mt-2 text-xs text-text-error">
@@ -258,12 +256,17 @@ export default function ExperimentalItineraryScreen({
         {result &&
           result.options.length === 0 &&
           !(result.walking && result.reason === "walking_is_shorter") && (
-          <GettingThereEmptyState
-            reason={null}
-            content={emptySearchContent(result)}
-            onRetry={runSearch}
-            isLoading={search.isPending}
-          />
+            <GettingThereEmptyState
+              reason={null}
+              content={emptySearchContent(result)}
+              onRetry={runSearch}
+              isLoading={search.isPending}
+            />
+          )}
+        {result && result.options.length > 0 && (
+          <AppText className="mb-1 text-center text-xs leading-5 text-text-secondary">
+            Times are estimates and do not include traffic.
+          </AppText>
         )}
         {result && result.reason !== "walking_is_shorter" && (
           <ItineraryCoverageNotice result={result} />

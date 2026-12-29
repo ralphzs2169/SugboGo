@@ -79,17 +79,10 @@ export function ItineraryCoverageNotice({
     partial || c.incomplete_reason || c.alternatives_unchecked,
   );
   const messages = [];
-  if (compact) {
-    if (incomplete) messages.push("Other routes may also be available.");
-  } else {
-    if (partial)
-      messages.push("Some routes are not included in this preview.");
-    if (c.incomplete_reason === "candidate_budget")
-      messages.push("The search ended early before checking all options.");
-    else if (c.incomplete_reason === "connection_budget" && !partial)
-      messages.push("The search could not check every connection.");
-    if (incomplete) messages.push("More options may be available.");
-  }
+  if (partial && !compact)
+    messages.push("Some routes are not included in this preview.");
+  // Reaching a search limit is normal, so do not present it as a problem.
+  if (incomplete) messages.push("Other routes may also be available.");
   return messages.length ? (
     <AppText
       testID="itinerary-search-coverage"
