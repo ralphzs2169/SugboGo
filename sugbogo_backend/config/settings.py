@@ -768,4 +768,3 @@ DEFAULT_FROM_EMAIL = os.getenv(
 
 # Local testing only: save emails as files in this folder instead of sending them.
 LOCAL_EMAIL_DIR = os.getenv("LOCAL_EMAIL_DIR", "").strip() if DEBUG else ""
-
