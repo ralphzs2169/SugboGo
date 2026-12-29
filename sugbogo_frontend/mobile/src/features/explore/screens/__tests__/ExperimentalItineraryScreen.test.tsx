@@ -71,7 +71,13 @@ jest.mock("react-native-maps", () => {
 });
 jest.mock("@/shared/hooks/useUserLocation", () => ({
   __esModule: true,
-  default: () => ({ status: "available", ...mockDeviceLocation }),
+  default: () => ({
+    status: mockLocationStatus,
+    ...(mockLocationStatus === "available"
+      ? mockDeviceLocation
+      : { latitude: null, longitude: null }),
+    refreshLocation: mockRefreshLocation,
+  }),
 }));
 jest.mock("@/shared/components/AppText", () => require("react-native").Text);
 jest.mock("@/shared/components/MapMarker", () => () => null);
@@ -112,6 +118,8 @@ jest.mock("@gorhom/bottom-sheet", () => {
 
 const origin = { latitude: 10.31, longitude: 123.9 };
 let mockDeviceLocation = origin;
+let mockLocationStatus = "available";
+const mockRefreshLocation = jest.fn();
 const destination = { latitude: 10.32, longitude: 123.95 };
 const walk: ItineraryWalk = {
   from: origin,
@@ -240,6 +248,7 @@ function renderRoute() {
 const previousFlag = process.env.EXPO_PUBLIC_EXPERIMENTAL_ITINERARIES_ENABLED;
 beforeEach(() => {
   mockDeviceLocation = origin;
+  mockLocationStatus = "available";
   // Resetting mocks after each test also clears the React Native defaults that skeletons read.
   jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
   jest
@@ -829,6 +838,30 @@ it.each(["shared", "distinct", "conflicting landmark", "reported gap"])(
     expect(sharesTransferArea(from, to, kind === "reported gap" ? 10 : 0)).toBe(
       kind === "shared",
     );
+  },
+);
+
+it("shows the skeleton from the first frame while the phone finds the location", async () => {
+  mockLocationStatus = "loading";
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockReturnValue(new Promise(() => {}));
+  const screen = await renderRoute();
+  expect(screen.getByTestId("journey-cards-loading")).toBeTruthy();
+  expect(screen.getByText("Finding your location…")).toBeTruthy();
+  expect(searchExperimentalItineraries).not.toHaveBeenCalled();
+});
+
+it.each(["denied", "unavailable"])(
+  "offers a way forward when the location is %s",
+  async (status) => {
+    mockLocationStatus = status;
+    const screen = await renderRoute();
+    expect(screen.queryByTestId("journey-cards-loading")).toBeNull();
+    expect(screen.getByText("Location needed")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Try Again"));
+    expect(mockRefreshLocation).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Choose starting point")).toBeTruthy();
   },
 );
 

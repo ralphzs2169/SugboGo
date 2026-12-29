@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import GettingThereEmptyState from "../components/getting-there/GettingThereEmptyState";
+import LocationUnavailableState from "../components/getting-there/LocationUnavailableState";
 import ErrorState from "@/shared/components/ErrorState";
 import useUserLocation from "@/shared/hooks/useUserLocation";
 import useBusinessDetailSource from "../hooks/useBusinessDetailSource";
@@ -95,7 +96,18 @@ export default function ExperimentalItineraryScreen({
   }
   useEffect(() => {
     if (origin && started.current !== key) runSearch();
-  }, [key, origin?.latitude, origin?.longitude]);
+  }, [key, origin?.latitude, origin?.longitude, search.isPending]);
+  const isLocating = !origin && location.status === "loading";
+  // Locating the user and starting the search come before the request, so they count as loading too.
+  const isLoading =
+    isLocating ||
+    search.isPending ||
+    (origin !== null && started.current !== key);
+  const openStartingPointPicker = () =>
+    router.push({
+      pathname: "/(explorer)/business/[businessId]/jeepney-starting-point",
+      params: { businessId },
+    });
   const result =
     search.data &&
     search.data.business_id === businessId &&
@@ -125,18 +137,15 @@ export default function ExperimentalItineraryScreen({
               style={{ borderColor: "#2693FF" }}
             />
             <AppText className="flex-1 text-sm" numberOfLines={2}>
-              {origin?.label ?? "Choose a starting point"}
+              {origin?.label ??
+                (isLocating
+                  ? "Finding your location…"
+                  : "Choose a starting point")}
             </AppText>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Change starting point"
-              onPress={() =>
-                router.push({
-                  pathname:
-                    "/(explorer)/business/[businessId]/jeepney-starting-point",
-                  params: { businessId },
-                })
-              }
+              onPress={openStartingPointPicker}
               className="min-h-12 cursor-pointer justify-center"
             >
               <AppText weight="bold" className="text-sm text-brand">
@@ -175,8 +184,16 @@ export default function ExperimentalItineraryScreen({
             </AppText>
           )}
         </View>
-        {search.isPending && <JourneyCardsSkeleton />}
-        {search.error && (
+        {isLoading && <JourneyCardsSkeleton />}
+        {!origin && !isLoading && (
+          <LocationUnavailableState
+            status={location.status === "denied" ? "denied" : "unavailable"}
+            isRetrying={location.isRefreshingLocation}
+            onRetry={() => void location.refreshLocation()}
+            onChooseStartingPoint={openStartingPointPicker}
+          />
+        )}
+        {search.error && !isLoading && (
           <ErrorState
             size="section"
             title="Could not search journeys"
