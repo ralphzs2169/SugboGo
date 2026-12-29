@@ -70,6 +70,7 @@ class MapDiscoveryViewTests(
                     },
                     "location": {
                         "address": "Map Street",
+                        "barangay": "",
                         "city": "Cebu City",
                         "province": "Cebu",
                         "latitude": 10.3,

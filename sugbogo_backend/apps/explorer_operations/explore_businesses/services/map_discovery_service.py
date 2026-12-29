@@ -71,6 +71,7 @@ class MapDiscoveryService:
                 "CTGRY_ID__CLUS_ID__CLUS_ICON",
                 "LOCT_ID__LOCT_ID",
                 "LOCT_ID__LOCT_ADDRESS",
+                "LOCT_ID__LOCT_BARANGAY",
                 "LOCT_ID__LOCT_CITY",
                 "LOCT_ID__LOCT_PROVINCE",
                 "LOCT_ID__LOCT_POINT",
