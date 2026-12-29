@@ -16,7 +16,7 @@ Send `latitude`, `longitude`, and optional integer `max_transfers` from 0 to 2, 
 
 The `data` object contains `business_id`, `origin`, `destination`, `max_transfers`, `options`, nullable `walking`, `reason`, `validation_stage`, and `coverage`. Coordinate objects use `latitude` and `longitude`. Each option contains `selection`, `rank`, ordered `route_sequence`, `alternative_routes`, `transfer_count`, `route_alignment_status`, `passenger_access_verified`, `passenger_ready`, `has_blocking_evidence`, ordered `walking_statuses`, and the distance and ranking fields listed below.
 
-`alternative_routes` holds one list for each ride, with the other route codes a passenger can take for that ride. `walking` describes walking the whole trip, with `straight_line_distance_meters`, `estimated_minutes`, and `recommended`. It is null when the walk is estimated to take more than 20 minutes. `recommended` is true when no suggested ride is estimated to be faster.
+`alternative_routes` holds one list for each ride, with the other route codes a passenger can take for that ride. `walking` describes walking the whole trip, with `straight_line_distance_meters`, `walking_distance_meters`, `estimated_minutes`, `recommended`, and a nullable `path` with the same fields as the `path` of a detail walk. It is null when the walk is estimated to take more than 20 minutes. `recommended` is true when no suggested ride is estimated to be faster.
 
 An empty search returns one of `no_route_near_origin`, `no_route_near_destination`, `no_forward_journey`, `candidate_excluded_by_validation`, `search_incomplete`, or `walking_is_shorter`. The last one means that rides exist, but the trip is at most a five-minute walk and every ride needs at least as much walking. `no_route_near_origin` and `no_route_near_destination` indicate a missing nearby projected endpoint. A validation exclusion carries `validation_stage` equal to `minimum_ride_distance` or `spatial`. Spatial diagnostics report a nearby endpoint available only on excluded geometry, or a forward direct ride on an excluded line. Those lines never become options. An interrupted search with completed options returns them and records the interruption under `coverage`.
 
@@ -34,7 +34,7 @@ Search retains the best geometric representative of each route sequence, so the 
 
 ### Walking network
 
-`apps/transit/data/metro_cebu_walkways.bin.gz` holds the public streets, alleys and footpaths of Metro Cebu from OpenStreetMap, under the ODbL. Clients must credit OpenStreetMap contributors wherever they show its paths. Private ways, driveways and closed gates are excluded, and isolated pieces shorter than 1 km are dropped. The server loads it once per process. Run `python manage.py generate_walking_network` to refresh the file, then check a few known walks and commit it. The command does not use the database.
+`apps/transit/data/metro_cebu_walkways.bin.gz` holds the public streets, alleys and footpaths of Metro Cebu from OpenStreetMap, under the ODbL. Clients must credit OpenStreetMap contributors wherever they show its paths. Private ways, driveways and closed gates are excluded, and isolated pieces shorter than 1 km are dropped. The file marks footpaths that are not sidewalks or crossings. The server loads it once per process. Run `python manage.py generate_walking_network` to refresh the file, then check a few known walks and commit it. The command does not use the database.
 
 Search finds routes within 500 straight-line meters of each end of the trip. It then compares places every 25 meters along the first and last route, refined to 5 meters, and moves the first boarding spot and the final drop-off to the place with the shortest walking and riding time. A move keeps at least 375 meters of the ride, or the current length of a shorter ride. A spot stays when reviewed evidence covers it, when the drop-off is within 75 meters of the merchant's approved arrival landmark, or when no mapped street is within 100 meters of that end of the trip. Transfer spots do not move here.
 
@@ -72,7 +72,7 @@ The existing error envelope carries invalid inputs as 400, unauthenticated reque
 
 Detail enriches boarding and alighting areas for each selected ride, including both sides of transfers, through the existing Google Places service. Up to six exact-coordinate lookups share the existing 12-second provider scheduling window. Duplicate coordinates reuse request-local results. Missing landmarks and Places failures leave the itinerary available. No provider content is retained between requests.
 
-Walks use the bundled OpenStreetMap network described under Walking network. `path` has the same fields as the Walk response and is null when the walk is shorter than 50 meters, longer than 2,000 meters, or not on the network. The app then asks the Walk endpoint, which uses Google.
+Walks use the bundled OpenStreetMap network described under Walking network. `path` has the same fields as the Walk response and is null when the walk is shorter than 50 meters, longer than 2,000 meters, or not on the network. It also has `uses_footpaths`, which is true when at least 20 meters are on footpaths away from streets. Google Maps can miss those, so its route can be much longer, and the app must say so wherever it links to Google Maps. Without a path, the app asks the Walk endpoint, which uses Google.
 
 ### Walk
 

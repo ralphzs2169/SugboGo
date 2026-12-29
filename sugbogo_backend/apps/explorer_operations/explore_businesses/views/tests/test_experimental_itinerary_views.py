@@ -250,7 +250,7 @@ class ExperimentalItineraryViewTests(TestCase):
             self.assertEqual(self._walk(token).status_code, 404)
         self.provider.assert_not_called()
 
-    def _use_streets(self, *lines):
+    def _use_streets(self, *lines, highway="residential"):
         """Replace the bundled walking network with these streets, which join at equal points."""
         self.network.return_value = build_network([
             {
@@ -258,7 +258,7 @@ class ExperimentalItineraryViewTests(TestCase):
                 "id": index,
                 "nodes": [hash(point) for point in line],
                 "geometry": [{"lon": longitude, "lat": latitude} for longitude, latitude in line],
-                "tags": {"highway": "residential"},
+                "tags": {"highway": highway},
             }
             for index, line in enumerate(lines)
         ])
@@ -334,10 +334,17 @@ class ExperimentalItineraryViewTests(TestCase):
         self.destination.return_value = (Point(*destination, srid=4326), 100)
         walking = self._search().data["data"]["walking"]
         self.assertEqual(walking["estimated_minutes"], 11)
-        self._use_streets([origin, (123.908, 10.308), (123.908, 10.3135), destination])
-        walking = self._search().data["data"]["walking"]
-        self.assertAlmostEqual(walking["walking_distance_meters"], 1487, delta=5)
-        self.assertEqual(walking["estimated_minutes"], 20)
+        self.assertIsNone(walking["path"])
+        line = [origin, (123.908, 10.308), (123.908, 10.3135), destination]
+        for highway, uses_footpaths in (("residential", False), ("footway", True)):
+            with self.subTest(highway=highway):
+                self._use_streets(line, highway=highway)
+                walking = self._search().data["data"]["walking"]
+                self.assertAlmostEqual(walking["walking_distance_meters"], 1487, delta=5)
+                self.assertEqual(walking["estimated_minutes"], 20)
+                # The app draws the same path that the time was measured on.
+                self.assertEqual(walking["path"]["encoded_polyline"], encode_polyline(line))
+                self.assertIs(walking["path"]["uses_footpaths"], uses_footpaths)
 
     def test_direct_one_and_two_transfer_contracts_use_directional_geometry(self):
         for latitude, longitude, codes in (
