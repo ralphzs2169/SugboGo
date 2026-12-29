@@ -28,7 +28,11 @@ export default function LandmarkNoteField({
   return (
     <View className="mt-3 border-t border-border-primary/60 pt-3">
       <FormTextArea
-        label="Directions from this landmark"
+        label={
+          landmark.is_arrival_point
+            ? "Directions from this landmark"
+            : "Directions from this landmark (optional)"
+        }
         accessibilityLabel={`Directions from ${landmark.name}`}
         placeholder="Example: Facing the church, take the alley on the left. Look for the green gate."
         value={note}
