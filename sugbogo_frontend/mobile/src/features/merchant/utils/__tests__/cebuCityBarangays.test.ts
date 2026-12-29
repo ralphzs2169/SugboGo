@@ -9,6 +9,90 @@ import {
 } from "../locationChange.utils";
 import { merchantRegistrationSchema } from "../../validation/merchantRegistration.schema";
 
+// Checked against the PSA list so a missing or renamed barangay fails the test.
+const OFFICIAL_NAMES = [
+  "Adlaon",
+  "Agsungot",
+  "Apas",
+  "Babag",
+  "Basak Pardo",
+  "Bacayan",
+  "Banilad",
+  "Basak San Nicolas",
+  "Binaliw",
+  "Bonbon",
+  "Budla-an",
+  "Buhisan",
+  "Bulacao",
+  "Buot-Taup Pardo",
+  "Busay",
+  "Calamba",
+  "Cambinocot",
+  "Capitol Site",
+  "Carreta",
+  "Central",
+  "Cogon Ramos",
+  "Cogon Pardo",
+  "Day-as",
+  "Duljo",
+  "Ermita",
+  "Guadalupe",
+  "Guba",
+  "Hippodromo",
+  "Inayawan",
+  "Kalubihan",
+  "Kalunasan",
+  "Kamagayan",
+  "Camputhaw",
+  "Kasambagan",
+  "Kinasang-an Pardo",
+  "Labangon",
+  "Lahug",
+  "Lorega",
+  "Lusaran",
+  "Luz",
+  "Mabini",
+  "Mabolo",
+  "Malubog",
+  "Mambaling",
+  "Pahina Central",
+  "Pahina San Nicolas",
+  "Pamutan",
+  "Pardo",
+  "Pari-an",
+  "Paril",
+  "Pasil",
+  "Pit-os",
+  "Pulangbato",
+  "Pung-ol-Sibugay",
+  "Punta Princesa",
+  "Quiot Pardo",
+  "Sambag I",
+  "Sambag II",
+  "San Antonio",
+  "San Jose",
+  "San Nicolas Central",
+  "San Roque",
+  "Santa Cruz",
+  "Sawang Calero",
+  "Sinsin",
+  "Sirao",
+  "Suba Pob.",
+  "Sudlon I",
+  "Sapangdaku",
+  "T. Padilla",
+  "Tabunan",
+  "Tagbao",
+  "Talamban",
+  "Taptap",
+  "Tejero",
+  "Tinago",
+  "Tisa",
+  "To-ong Pardo",
+  "Zapatera",
+  "Sudlon II",
+];
+
 describe("Cebu City PSA barangay reference", () => {
   it("contains exactly 80 unique official names and string codes in alphabetical order", () => {
     const all = searchCebuCityBarangays("");
@@ -26,6 +110,44 @@ describe("Cebu City PSA barangay reference", () => {
     expect(all.find((row) => row.name === "Lahug")?.psgc_code).toBe(
       "0730600041",
     );
+  });
+
+  it("offers every official barangay exactly once", () => {
+    expect(OFFICIAL_NAMES).toHaveLength(80);
+    expect(searchCebuCityBarangays("").map((row) => row.name)).toEqual(
+      [...OFFICIAL_NAMES].sort(),
+    );
+  });
+
+  it.each([
+    ["Kamputhaw", "Camputhaw"],
+    ["hipodromo", "Hippodromo"],
+    ["Budlaan", "Budla-an"],
+    ["Tagba-o", "Tagbao"],
+    ["Duljo Fatima", "Duljo"],
+    ["Lorega San Miguel", "Lorega"],
+    ["San Nicolas Proper", "San Nicolas Central"],
+    ["Poblacion Pardo", "Pardo"],
+    ["Villa Gonzalo", "Tejero"],
+    ["Santo Ni\u00f1o", "Central"],
+    ["Sto. Nino", "Central"],
+    ["STO NI\u00d1O", "Central"],
+    ["Toong", "To-ong Pardo"],
+    ["Buot", "Buot-Taup Pardo"],
+    ["pit os", "Pit-os"],
+    ["Parian", "Pari-an"],
+    ["Sta. Cruz", "Santa Cruz"],
+    ["Suba (Pob.)", "Suba Pob."],
+    ["T Padilla", "T. Padilla"],
+  ])("finds %s as the official %s", (query, official) => {
+    expect(searchCebuCityBarangays(query).map((row) => row.name)).toEqual([
+      official,
+    ]);
+  });
+
+  it("does not accept a local name as the saved value", () => {
+    expect(isCebuCityBarangay("Kamputhaw")).toBe(false);
+    expect(searchCebuCityBarangays("...")).toEqual([]);
   });
 
   it("searches by trimmed case-insensitive substring and accepts only official values", () => {

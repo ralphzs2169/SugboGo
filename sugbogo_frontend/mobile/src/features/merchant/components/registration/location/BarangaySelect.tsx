@@ -16,6 +16,7 @@ import FormSelect from "@/shared/components/form/FormSelect";
 import useBottomSheetBackHandler from "@/shared/hooks/useBottomSheetBackHandler";
 import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
 import {
+  getBarangayLocalName,
   isCebuCityBarangay,
   searchCebuCityBarangays,
 } from "../../../utils/cebuCityBarangays";
@@ -166,12 +167,19 @@ export default function BarangaySelect({
                 sheetRef.current?.dismiss();
               }}
             >
-              <AppText
-                weight={value === item.name ? "semibold" : "medium"}
-                className={`min-w-0 flex-1 text-base ${value === item.name ? "text-brand" : "text-text-primary"}`}
-              >
-                {item.name}
-              </AppText>
+              <View className="min-w-0 flex-1">
+                <AppText
+                  weight={value === item.name ? "semibold" : "medium"}
+                  className={`text-base ${value === item.name ? "text-brand" : "text-text-primary"}`}
+                >
+                  {item.name}
+                </AppText>
+                {getBarangayLocalName(item.name) ? (
+                  <AppText className="text-xs text-text-secondary">
+                    Also called {getBarangayLocalName(item.name)}
+                  </AppText>
+                ) : null}
+              </View>
               <MaterialCommunityIcons
                 name={
                   value === item.name ? "radiobox-marked" : "radiobox-blank"
