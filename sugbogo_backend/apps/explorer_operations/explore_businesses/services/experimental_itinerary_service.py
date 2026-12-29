@@ -18,6 +18,7 @@ from apps.shared.services.google_maps_service import GoogleMapsService, valid_la
 from apps.shared.services.google_routes_service import GoogleRoutesService, GoogleWalkingStatus
 from apps.transit.constants import (
     STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
+    WALKING_DETOUR_FACTOR,
     WALKING_METERS_PER_MINUTE,
 )
 from apps.transit.models import JeepneyRouteVariant
@@ -61,6 +62,8 @@ from apps.transit.services.route_connection_service import (
 )
 from apps.transit.services.transfer_graph_publication_service import publication_enabled
 from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
+from apps.transit.services.walkable_spot_service import RouteLine, WalkableSpots
+from apps.transit.services.walking_network_service import WalkingPath, walking_network
 from apps.transit.transfer_graph_models import TransferGraphActiveRevision
 from apps.explorer_operations.explore_businesses.services.experimental_connection_graph_service import (
     ItineraryGraphUnavailable,
@@ -83,6 +86,10 @@ MAXIMUM_WALKING_SUGGESTION_MINUTES = 20.0
 SHORT_WALK_MINUTES = 5.0
 # A shorter ride does not justify the wait for another jeepney. Rides already follow the streets.
 WORTHWHILE_RIDE_METERS = SHORT_WALK_MINUTES * WALKING_METERS_PER_MINUTE
+# Shorter walks end within sight of the spot. The app uses the same limit.
+GUIDED_WALK_METERS = 50.0
+# Longer walks are not worth measuring, because a trip would not suggest them.
+MAXIMUM_WALK_METERS = 2000.0
 WALKING_PROVIDER_FAILURES = (
     GoogleWalkingStatus.TIMEOUT,
     GoogleWalkingStatus.QUOTA_OR_BILLING,
@@ -236,6 +243,61 @@ def _readiness(result, variants):
     }
 
 
+@dataclass(frozen=True)
+class _Walk:
+    """The expected length of one walk, and its mapped path when it is long enough to need one."""
+
+    meters: float
+    path: WalkingPath | None = None
+
+
+class _Walks:
+    """Measure one request's walks on the street network, or estimate them where it has no path."""
+
+    def __init__(self, origin, destination):
+        self.origin = origin
+        self.destination = destination
+        self._network = walking_network()
+        self._reaches = {}
+
+    def reach(self, point):
+        """Return every walk from a point, or None when no mapped street is close."""
+        if point.coords not in self._reaches:
+            self._reaches[point.coords] = self._network.reach(*point.coords, MAXIMUM_WALK_METERS)
+        return self._reaches[point.coords]
+
+    def _closest_reach(self, start, end):
+        """Reuse one measurement around each end of the trip, because streets are walkable both ways."""
+        if end == self.destination:
+            return self.reach(end), start
+        return self.reach(start), end
+
+    def meters(self, start, end, straight_meters):
+        """Return the walking distance used for trip times."""
+        estimate = straight_meters * WALKING_DETOUR_FACTOR
+        if start is None or end is None:
+            return estimate
+        if start != self.origin and end != self.destination and straight_meters < GUIDED_WALK_METERS:
+            # Both spots of a transfer are usually at one corner, where mapped lines add false detours.
+            return estimate
+        reach, other = self._closest_reach(start, end)
+        meters = reach.meters_to(*other.coords) if reach else None
+        if meters is None:
+            return estimate
+        return max(MAXIMUM_WALK_METERS, estimate) if meters == math.inf else meters
+
+    def walk(self, start, end, straight_meters):
+        """Return the distance with the path to draw. The app asks Google when there is no path."""
+        meters = self.meters(start, end, straight_meters)
+        if start is None or end is None or meters < GUIDED_WALK_METERS:
+            return _Walk(meters)
+        reach, other = self._closest_reach(start, end)
+        path = reach.path_to(*other.coords) if reach else None
+        if path and other == start:
+            path = replace(path, points=path.points[::-1])
+        return _Walk(meters, path)
+
+
 def _route_representatives(journeys):
     """Keep the best-ranked candidate for each passenger-visible route sequence."""
     representatives = {}
@@ -346,13 +408,14 @@ def _without_short_rides(journeys):
     ]
 
 
-def _walking_suggestion(distance_meters, options):
+def _walking_suggestion(distance_meters, walking_meters, options):
     """Offer a short walk and recommend it when no suggested ride is estimated to be faster."""
-    minutes = distance_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
+    minutes = walking_meters / WALKING_METERS_PER_MINUTE
     if minutes > MAXIMUM_WALKING_SUGGESTION_MINUTES:
         return None
     return {
         "straight_line_distance_meters": distance_meters,
+        "walking_distance_meters": walking_meters,
         "estimated_minutes": max(1, math.ceil(minutes)),
         "recommended": all(
             minutes <= option["result"].journey.estimated_minutes
@@ -462,8 +525,7 @@ def _build_journeys(
     *,
     itineraries,
     variants,
-    origin,
-    destination,
+    walks,
     limits,
 ):
     """Measure itineraries at exact ride positions, or return None for one with an unusable ride."""
@@ -480,20 +542,13 @@ def _build_journeys(
         for keys in itineraries
     ]
     pairs = [
-        [
-            (origin, legs[0].boarding_position.point),
-            *[
-                (before.alighting_position.point, after.boarding_position.point)
-                for before, after in pairwise(legs)
-            ],
-            (legs[-1].alighting_position.point, destination),
-        ]
+        _walk_ends(legs, walks.origin, walks.destination)
         for legs in rides
         if legs is not None
     ]
     gaps = iter(_geographic_distances([pair for group in pairs for pair in group]) if pairs else ())
     return [
-        _assemble_journey(legs, list(islice(gaps, len(legs) + 1)), limits) if legs is not None else None
+        _assemble_journey(legs, list(islice(gaps, len(legs) + 1)), walks, limits) if legs is not None else None
         for legs in rides
     ]
 
@@ -515,8 +570,18 @@ def _build_legs(keys, measurements, variants):
     return legs
 
 
-def _assemble_journey(legs, gaps, limits):
-    """Combine measured rides and walking gaps using the search costs."""
+def _walk_ends(legs, origin, destination):
+    """Pair the start and end of every walk in travel order."""
+    spots = [
+        position.point
+        for leg in legs
+        for position in (leg.boarding_position, leg.alighting_position)
+    ]
+    return list(zip([origin, *spots[1::2]], [*spots[::2], destination], strict=True))
+
+
+def _assemble_journey(legs, gaps, walks, limits):
+    """Combine measured rides with the real walks, keeping the straight-line gaps as evidence."""
     transfers = [
         RouteConnection(
             from_variant_id=before.variant_id,
@@ -532,6 +597,10 @@ def _assemble_journey(legs, gaps, limits):
     egress = gaps[-1]
     transfer_distance = sum(link.straight_line_distance_meters for link in transfers)
     walking = access + transfer_distance + egress
+    walking_meters = sum(
+        walks.meters(start, end, gap)
+        for (start, end), gap in zip(_walk_ends(legs, walks.origin, walks.destination), gaps, strict=True)
+    )
     penalty = limits.transfer_penalty_meters * len(transfers)
     ride_distance = sum(leg.ride_distance_meters for leg in legs)
     return CoordinateJeepneyJourney(
@@ -544,7 +613,8 @@ def _assemble_journey(legs, gaps, limits):
         total_ride_distance_meters=ride_distance,
         transfer_penalty_meters=penalty,
         ranking_cost_meters=journey_ranking_cost_meters(
-            walking_distance_meters=walking,
+            # Ranking costs are expressed in straight-line walking meters.
+            walking_distance_meters=walking_meters / WALKING_DETOUR_FACTOR,
             ride_distance_meters=ride_distance,
             transfer_penalty_meters=penalty,
         ),
@@ -555,20 +625,67 @@ def _restore_journey(
     *,
     payload,
     variants,
-    origin,
-    destination,
+    walks,
 ):
     """Rebuild only the signed rides and transitions using current checked geometry."""
     (journey,) = _build_journeys(
         itineraries=[[tuple(leg) for leg in payload["legs"]]],
         variants=variants,
-        origin=origin,
-        destination=destination,
+        walks=walks,
         limits=CoordinateJourneySearchLimits(max_transfers=payload["max_transfers"]),
     )
     if journey is None:
         raise StaleItinerary()
     return journey
+
+
+def _at_walkable_spots(journeys, *, variants, evidence, walks, arrival, limits):
+    """Move the first and last spots to the places with the shortest walk and ride.
+
+    Search finds routes by straight-line distance, so a spot can look close and still be a long walk
+    away. A spot stays when reviewed evidence covers it, or when the merchant chose the drop-off.
+    """
+    ends = {
+        use: WalkableSpots(reach, *center.coords, radius)
+        for use, center, radius in (
+            (AccessUse.BOARDING, walks.origin, limits.maximum_access_distance_meters),
+            (AccessUse.ALIGHTING, walks.destination, limits.maximum_egress_distance_meters),
+        )
+        if (reach := walks.reach(center))
+    }
+    lines = {
+        variant_id: RouteLine(variants[variant_id].geometry)
+        for journey in journeys
+        for variant_id in (journey.ride_legs[0].variant_id, journey.ride_legs[-1].variant_id)
+    }
+    itineraries = []
+    for journey in journeys:
+        rides = [list(key) for key in _journey_key(journey)]
+        for use, index in ((AccessUse.BOARDING, 0), (AccessUse.ALIGHTING, -1)):
+            leg = journey.ride_legs[index]
+            is_boarding = use is AccessUse.BOARDING
+            position = leg.boarding_position if is_boarding else leg.alighting_position
+            if (
+                use not in ends
+                or access_location_key(leg.variant_id, position, use) in evidence
+                or not is_boarding
+                and arrival
+                and _distance(position.point, arrival.BLMK_POINT) <= LANDMARK_RADIUS_METERS
+            ):
+                continue
+            moving, staying = (1, 2) if is_boarding else (2, 1)
+            fraction = ends[use].best_fraction(
+                leg.variant_id,
+                lines[leg.variant_id],
+                spot=rides[index][moving],
+                other=rides[index][staying],
+                minimum_ride_meters=min(WORTHWHILE_RIDE_METERS, leg.ride_distance_meters),
+            )
+            if fraction is not None:
+                rides[index][moving] = fraction
+        itineraries.append([tuple(ride) for ride in rides])
+    moved = _build_journeys(itineraries=itineraries, variants=variants, walks=walks, limits=limits)
+    return [replacement or journey for journey, replacement in zip(journeys, moved, strict=True)]
 
 
 def _at_named_spots(
@@ -577,8 +694,7 @@ def _at_named_spots(
     alternatives,
     variants,
     evidence,
-    origin,
-    destination,
+    walks,
     arrival,
     limits,
 ):
@@ -590,8 +706,8 @@ def _at_named_spots(
             geometries=geometries,
             alternatives=[list(routes.values()) for routes in alternatives[_journey_key(journey)]],
             evidence=evidence,
-            origin=origin,
-            destination=destination,
+            origin=walks.origin,
+            destination=walks.destination,
             maximum_access_meters=limits.maximum_access_distance_meters,
             maximum_egress_meters=limits.maximum_egress_distance_meters,
             arrival_point=arrival.BLMK_POINT if arrival else None,
@@ -601,8 +717,7 @@ def _at_named_spots(
     moved = _build_journeys(
         itineraries=itineraries,
         variants=variants,
-        origin=origin,
-        destination=destination,
+        walks=walks,
         limits=limits,
     )
     return [
@@ -833,6 +948,16 @@ class ExperimentalItineraryService:
                 for journey in geometric
                 if journey.approximate_total_walking_distance_meters < walking_distance
             ]
+        walks = _Walks(origin, destination)
+        arrival = DirectJourneyService._get_arrival_landmark(location_id) if geometric else None
+        geometric = _at_walkable_spots(
+            geometric,
+            variants=variants,
+            evidence=evidence,
+            walks=walks,
+            arrival=arrival,
+            limits=limits,
+        )
         choices = _route_choices(
             _route_representatives(geometric),
             variants=variants,
@@ -867,9 +992,8 @@ class ExperimentalItineraryService:
             alternatives=alternatives,
             variants=variants,
             evidence=evidence,
-            origin=origin,
-            destination=destination,
-            arrival=DirectJourneyService._get_arrival_landmark(location_id) if selected else None,
+            walks=walks,
+            arrival=arrival,
             limits=limits,
         )
         alternatives = {
@@ -913,6 +1037,10 @@ class ExperimentalItineraryService:
                 "rank": rank,
                 "alternative_routes": [list(routes) for routes in leg_alternatives],
                 "result": result,
+                "walking_distance_meters": sum(
+                    walks.meters(walk.origin, walk.destination, walk.straight_line_distance_meters)
+                    for walk in result.walks
+                ),
                 **_readiness(result, variants),
             })
         reason = validation_stage = None
@@ -932,7 +1060,11 @@ class ExperimentalItineraryService:
             "destination": destination,
             "max_transfers": max_transfers,
             "options": options,
-            "walking": _walking_suggestion(walking_distance, options),
+            "walking": _walking_suggestion(
+                walking_distance,
+                walks.meters(origin, destination, walking_distance),
+                options,
+            ),
             "reason": reason,
             "validation_stage": validation_stage,
             "coverage": {
@@ -980,7 +1112,8 @@ class ExperimentalItineraryService:
             raise NotFound("Itinerary selection unavailable.")
         destination, location_id, variants, evidence = _current_selection(payload)
         origin = Point(*payload["origin"], srid=4326)
-        journey = _restore_journey(payload=payload, variants=variants, origin=origin, destination=destination)
+        walks = _Walks(origin, destination)
+        journey = _restore_journey(payload=payload, variants=variants, walks=walks)
         arrival = DirectJourneyService._get_arrival_landmark(location_id)
         spot_names = _spot_names(journey, arrival)
         (result,) = PedestrianJourneyService.evaluate_candidates(
@@ -1009,6 +1142,10 @@ class ExperimentalItineraryService:
             "arrival_landmark": (
                 DirectJourneyService._serialize_arrival_landmark(arrival) if arrival else None
             ),
+            "walks": [
+                walks.walk(walk.origin, walk.destination, walk.straight_line_distance_meters)
+                for walk in result.walks
+            ],
             # Selections signed before this field was added remain valid until they expire.
             "alternatives": payload.get("alternatives") or [[] for _ in payload["legs"]],
             **_readiness(result, variants),

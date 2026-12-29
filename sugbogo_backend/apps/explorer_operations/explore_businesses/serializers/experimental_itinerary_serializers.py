@@ -10,10 +10,11 @@ from apps.explorer_operations.explore_businesses.serializers.direct_journey_seri
     JourneyMapCoordinateSerializer,
 )
 from apps.explorer_operations.explore_businesses.services.experimental_itinerary_service import RouteAlignmentStatus
-from apps.transit.constants import STRAIGHT_LINE_WALKING_METERS_PER_MINUTE
+from apps.transit.constants import WALKING_METERS_PER_MINUTE
 from apps.transit.services.coordinate_journey_service import MAXIMUM_SUPPORTED_TRANSFERS
 from apps.transit.services.direct_journey_map_service import DirectJourneyMapService
 from apps.shared.services.google_maps_service import GoogleMapsService
+from apps.shared.services.google_polyline import encode_polyline
 from apps.shared.services.google_routes_service import GoogleWalkingStatus
 
 
@@ -96,18 +97,33 @@ def _estimated_minutes(journey):
     return max(1, math.ceil(journey.estimated_minutes))
 
 
-def _walk(walk, path_token):
+def _walk_path(path):
+    """Describe a mapped path with the fields of the Walk response."""
+    if path is None:
+        return None
+    return {
+        "status": GoogleWalkingStatus.AVAILABLE,
+        "distance_meters": round(path.meters),
+        "duration_seconds": round(path.meters / WALKING_METERS_PER_MINUTE * 60),
+        "encoded_polyline": encode_polyline(path.points),
+        "warnings": [],
+    }
+
+
+def _walk(walk, path_token, measured):
     """Expose accepted mapped walks and distinguish their estimates and failures."""
     route = walk.route
     return {
         "from": _coordinate(walk.origin),
         "to": _coordinate(walk.destination),
         "path_token": path_token,
+        "path": _walk_path(measured.path),
         "status": walk.status,
         "diagnostic_code": walk.diagnostic_code,
         "straight_line_distance_meters": walk.straight_line_distance_meters,
+        "walking_distance_meters": measured.meters,
         # The part of the trip's estimated time that a requested path can replace.
-        "estimated_minutes": walk.straight_line_distance_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
+        "estimated_minutes": measured.meters / WALKING_METERS_PER_MINUTE,
         "mapped_distance_meters": walk.mapped_distance_meters,
         "provider_distance_meters": route.distance_meters if route else None,
         "distance_limit_meters": walk.distance_limit_meters,
@@ -147,6 +163,7 @@ class ItineraryOptionSerializer(serializers.Serializer):
         allow_null=True,
     )
     straight_line_walking_distance_meters = serializers.SerializerMethodField()
+    walking_distance_meters = serializers.FloatField()
     ride_distance_meters = serializers.FloatField(source="result.journey.total_ride_distance_meters")
     transfer_penalty_meters = serializers.FloatField(source="result.journey.transfer_penalty_meters")
     ranking_cost_meters = serializers.FloatField(source="result.ranking_cost_meters")
@@ -216,6 +233,7 @@ class ItineraryWalkingSuggestionSerializer(serializers.Serializer):
     """Describe walking the whole trip using a straight-line estimate."""
 
     straight_line_distance_meters = serializers.FloatField()
+    walking_distance_meters = serializers.FloatField()
     estimated_minutes = serializers.IntegerField()
     recommended = serializers.BooleanField()
 
@@ -261,11 +279,11 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
 
     def get_access_walk(self, value):
         """Serialize the first walking leg."""
-        return _walk(value["result"].access_walk, value["walk_tokens"][0])
+        return _walk(value["result"].access_walk, value["walk_tokens"][0], value["walks"][0])
 
     def get_egress_walk(self, value):
         """Serialize the final walking leg."""
-        return _walk(value["result"].egress_walk, value["walk_tokens"][-1])
+        return _walk(value["result"].egress_walk, value["walk_tokens"][-1], value["walks"][-1])
 
     def get_ride_legs(self, value):
         """Serialize each directed ride and its two distinct access positions."""
@@ -313,11 +331,12 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "centerline_gap_meters": transfer.connection.straight_line_distance_meters,
                 "alighting_route_fraction": transfer.alighting.route_position.fraction,
                 "boarding_route_fraction": transfer.boarding.route_position.fraction,
-                "walk": _walk(transfer.walking, path_token),
+                "walk": _walk(transfer.walking, path_token, measured),
             }
-            for transfer, path_token in zip(
+            for transfer, path_token, measured in zip(
                 value["result"].transfers,
                 value["walk_tokens"][1:-1],
+                value["walks"][1:-1],
                 strict=True,
             )
         ]
@@ -328,6 +347,7 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
         return {
             "mapped_walking_distance_meters": result.mapped_walking_distance_meters,
             "straight_line_walking_distance_meters": sum(walk.straight_line_distance_meters for walk in result.walks),
+            "walking_distance_meters": sum(walk.meters for walk in value["walks"]),
             "ride_distance_meters": result.journey.total_ride_distance_meters,
             "transfer_penalty_meters": result.journey.transfer_penalty_meters,
             "ranking_cost_meters": result.ranking_cost_meters,

@@ -22,6 +22,25 @@ MINIMUM_CORNERS = 1000
 MINIMUM_LANDMARKS = 200
 
 
+def download_openstreetmap(query):
+    """Return a complete Overpass answer."""
+    try:
+        response = requests.post(
+            OVERPASS_URL,
+            data={"data": query},
+            headers={"User-Agent": "place-name-generator/1.0"},
+            timeout=150,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError) as error:
+        raise CommandError(f"OpenStreetMap download failed: {error}") from error
+    # Overpass reports timeouts as a remark in a successful response.
+    if "remark" in result:
+        raise CommandError(f"OpenStreetMap download was incomplete: {result['remark']}")
+    return result
+
+
 class Command(BaseCommand):
     """Write a new data file for review without touching the database."""
 
@@ -33,8 +52,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         """Replace the file only after both downloads look complete."""
-        landmarks_response = self._download(landmark_query(METRO_CEBU_BOUNDS))
-        roads_response = self._download(road_query(METRO_CEBU_BOUNDS))
+        landmarks_response = download_openstreetmap(landmark_query(METRO_CEBU_BOUNDS))
+        roads_response = download_openstreetmap(road_query(METRO_CEBU_BOUNDS))
         corners = build_corners(roads_response["elements"])
         landmarks = build_landmarks(landmarks_response["elements"])
         if len(corners) < MINIMUM_CORNERS or len(landmarks) < MINIMUM_LANDMARKS:
@@ -57,22 +76,3 @@ class Command(BaseCommand):
         json.loads(content)
         options["output"].write_text(content, encoding="utf-8", newline="\n")
         self.stdout.write(f"Saved {len(corners)} corners and {len(landmarks)} landmarks.")
-
-    @staticmethod
-    def _download(query):
-        """Return a complete Overpass answer."""
-        try:
-            response = requests.post(
-                OVERPASS_URL,
-                data={"data": query},
-                headers={"User-Agent": "place-name-generator/1.0"},
-                timeout=90,
-            )
-            response.raise_for_status()
-            result = response.json()
-        except (requests.RequestException, ValueError) as error:
-            raise CommandError(f"OpenStreetMap download failed: {error}") from error
-        # Overpass reports timeouts as a remark in a successful response.
-        if "remark" in result:
-            raise CommandError(f"OpenStreetMap download was incomplete: {result['remark']}")
-        return result
