@@ -3,8 +3,11 @@
 from contextlib import closing
 from dataclasses import dataclass
 
+from django.db.models import F, FloatField, Func
+
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
 from apps.transit.services.route_connection_service import RouteConnection, TransferValidationStatus
+from apps.transit.services.stored_route_position_service import StoredRoutePosition
 from apps.transit.services.transfer_graph_logical_budget import LOGICAL_BYTE_VERSION
 from apps.transit.services.transfer_graph_storage_service import geometry_fingerprint
 from apps.transit.transfer_graph_models import (
@@ -56,6 +59,11 @@ def stored_connection(
         straight_line_distance_meters=record.TGCO_DISTANCE_METERS,
         validation_status=TransferValidationStatus(record.TGCO_VALIDATION_STATUS),
     )
+
+
+def _coordinate(function: str, field: str):
+    """Select one exact coordinate of a stored point."""
+    return Func(F(field), function=function, output_field=FloatField())
 
 
 def directed_summaries(revision_id: int):
@@ -155,12 +163,38 @@ class PostgreSQLConnectionGraphReader:
             alighting_bound=alighting_bound,
             boarding_bound=boarding_bound,
         )
-        with closing(rows.iterator(chunk_size=CONNECTION_FETCH_SIZE)) as records:
-            for row in records:
+        # Plain numbers avoid building map points for connections that the search discards.
+        values = rows.values_list(
+            "TGCO_ALIGHT_FRACTION",
+            _coordinate("ST_X", "TGCO_ALIGHT_POINT"),
+            _coordinate("ST_Y", "TGCO_ALIGHT_POINT"),
+            "TGCO_BOARD_FRACTION",
+            _coordinate("ST_X", "TGCO_BOARD_POINT"),
+            _coordinate("ST_Y", "TGCO_BOARD_POINT"),
+            "TGCO_DISTANCE_METERS",
+            "TGCO_VALIDATION_STATUS",
+        )
+        with closing(values.iterator(chunk_size=CONNECTION_FETCH_SIZE)) as records:
+            for (
+                alighting, alighting_x, alighting_y, boarding, boarding_x, boarding_y, distance, status,
+            ) in records:
                 if (
-                    alighting_bound is not None and round(row.TGCO_ALIGHT_FRACTION, 12) < alighting_bound
+                    alighting_bound is not None and round(alighting, 12) < alighting_bound
                 ) or (
-                    boarding_bound is not None and round(row.TGCO_BOARD_FRACTION, 12) > boarding_bound
+                    boarding_bound is not None and round(boarding, 12) > boarding_bound
                 ):
                     continue
-                yield stored_connection(row, from_variant_id, to_variant_id)
+                if None in (alighting_x, alighting_y, boarding_x, boarding_y):
+                    raise ValueError("Database graph has an empty connection point.")
+                yield RouteConnection(
+                    from_variant_id=from_variant_id,
+                    to_variant_id=to_variant_id,
+                    alighting_position=StoredRoutePosition.from_coordinates(
+                        alighting_x, alighting_y, alighting,
+                    ),
+                    boarding_position=StoredRoutePosition.from_coordinates(
+                        boarding_x, boarding_y, boarding,
+                    ),
+                    straight_line_distance_meters=distance,
+                    validation_status=TransferValidationStatus(status),
+                )

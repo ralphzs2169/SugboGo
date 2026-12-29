@@ -19,8 +19,24 @@ import {
   ItineraryCoverageNotice,
 } from "../components/getting-there/ItineraryPresentation";
 import { getBusinessAddressDisplay } from "../utils/businessLocation.utils";
-import { formatJourneyDistance } from "../utils/directJourney.utils";
-import type { ItinerarySearchResult } from "../types/experimentalItinerary.types";
+import WalkingSuggestionCard from "../components/getting-there/WalkingSuggestionCard";
+import {
+  formatJourneyDistance,
+  formatRouteChoices,
+  formatTransferCount,
+} from "../utils/directJourney.utils";
+import type {
+  ItineraryOption,
+  ItinerarySearchResult,
+} from "../types/experimentalItinerary.types";
+
+/** List every route a passenger can take for each ride. */
+function rideChoices(option: ItineraryOption) {
+  return option.route_sequence.map((code, leg) => [
+    code,
+    ...(option.alternative_routes?.[leg] ?? []),
+  ]);
+}
 
 function emptySearchContent(result: ItinerarySearchResult) {
   const incomplete =
@@ -87,6 +103,13 @@ export default function ExperimentalItineraryScreen({
         search.variables?.origin.longitude === choice.longitude))
       ? search.data
       : null;
+  const walkingCard = result?.walking ? (
+    <WalkingSuggestionCard
+      walking={result.walking}
+      origin={result.origin}
+      destination={result.destination}
+    />
+  ) : null;
 
   return (
     <SafeAreaView className="flex-1 bg-white">
@@ -146,7 +169,7 @@ export default function ExperimentalItineraryScreen({
           </AppText>
           {result && (
             <AppText className="text-xs text-text-secondary">
-              {result.options.length} found
+              {result.options.length + (result.walking ? 1 : 0)} found
             </AppText>
           )}
         </View>
@@ -160,11 +183,12 @@ export default function ExperimentalItineraryScreen({
             onPrimaryAction={runSearch}
           />
         )}
+        {result?.walking?.recommended && walkingCard}
         {result?.options.map((option) => (
           <Pressable
             key={option.selection}
             accessibilityRole="button"
-            accessibilityLabel={`Open ${option.route_sequence.join(" then ")} itinerary`}
+            accessibilityLabel={`Open ${rideChoices(option).map(formatRouteChoices).join(" then ")} itinerary`}
             onPress={() => {
               useItinerarySelectionStore.getState().select({
                 businessId,
@@ -179,12 +203,14 @@ export default function ExperimentalItineraryScreen({
             }}
             className="mb-3 cursor-pointer rounded-3xl border border-border-primary bg-white p-4 active:bg-surface-secondary"
           >
-            <View className="mb-3 flex-row items-center justify-between">
-              <View />
+            <View className="mb-3 flex-row items-center justify-between gap-3">
+              <AppText weight="bold" className="text-base">
+                {option.estimated_minutes
+                  ? `About ${option.estimated_minutes} min`
+                  : `${formatJourneyDistance(option.ride_distance_meters)} ride`}
+              </AppText>
               <AppText className="text-xs text-text-secondary">
-                {option.transfer_count === 0
-                  ? "Direct"
-                  : `${option.transfer_count} ${option.transfer_count === 1 ? "transfer" : "transfers"}`}
+                {formatTransferCount(option.transfer_count)}
               </AppText>
             </View>
             <View className="flex-row flex-wrap items-center gap-2">
@@ -199,25 +225,39 @@ export default function ExperimentalItineraryScreen({
                   <RouteBadge code={code} index={leg} />
                 </View>
               ))}
-              <AppText weight="bold" className="ml-auto text-base">
-                {formatJourneyDistance(option.ride_distance_meters)} ride
-              </AppText>
             </View>
+            {rideChoices(option).map((codes, leg) =>
+              codes.length > 1 ? (
+                <AppText
+                  key={`choices-${leg}`}
+                  className="mt-3 text-xs text-text-secondary"
+                >
+                  {leg > 0 ? "Then take" : "Take"} {formatRouteChoices(codes)},
+                  whichever comes first
+                </AppText>
+              ) : null,
+            )}
             <AppText className="mt-3 text-xs text-text-secondary">
+              {option.estimated_minutes
+                ? `${formatJourneyDistance(option.ride_distance_meters)} ride · `
+                : ""}
               ~
               {formatJourneyDistance(
                 option.straight_line_walking_distance_meters,
               )}{" "}
-              walking estimate
+              walk
             </AppText>
             {option.has_blocking_evidence && (
-              <AppText className="mt-2 text-xs text-error">
+              <AppText className="mt-2 text-xs text-text-error">
                 Suggested access needs review
               </AppText>
             )}
           </Pressable>
         ))}
-        {result && result.options.length === 0 && (
+        {result?.walking && !result.walking.recommended && walkingCard}
+        {result &&
+          result.options.length === 0 &&
+          !(result.walking && result.reason === "walking_is_shorter") && (
           <GettingThereEmptyState
             reason={null}
             content={emptySearchContent(result)}
@@ -225,7 +265,9 @@ export default function ExperimentalItineraryScreen({
             isLoading={search.isPending}
           />
         )}
-        {result && <ItineraryCoverageNotice result={result} />}
+        {result && result.reason !== "walking_is_shorter" && (
+          <ItineraryCoverageNotice result={result} />
+        )}
       </ScrollView>
     </SafeAreaView>
   );

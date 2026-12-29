@@ -3,18 +3,24 @@
 import math
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 from heapq import nsmallest
-from itertools import batched
+from itertools import accumulate, batched, pairwise
 from typing import TYPE_CHECKING
 
 from django.contrib.gis.geos import LineString, Point
 from django.db import OperationalError, transaction
 from rest_framework.exceptions import ValidationError
 
-from apps.transit.constants import DIRECT_ROUTE_SEARCH_RADIUS_METERS
+from apps.transit.constants import (
+    BOARDING_WAIT_MINUTES,
+    DIRECT_ROUTE_SEARCH_RADIUS_METERS,
+    RIDE_COST_PER_METER,
+    STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
+    TRANSFER_PENALTY_METERS,
+)
 from apps.transit.services.coordinate_ride_measurement_service import (
     RIDE_MEASUREMENT_BATCH_SIZE,
     measure_journey_rides,
@@ -36,6 +42,7 @@ from apps.transit.services.directional_transfer_search import (
     DirectionalSearchProgress,
     DirectionalTransferSearch,
 )
+from apps.transit.services.stored_route_position_service import line_coordinates
 from apps.transit.services.route_connection_service import (
     MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
     RouteConnection,
@@ -77,7 +84,7 @@ class CoordinateJourneySearchLimits:
     maximum_egress_distance_meters: float = DIRECT_ROUTE_SEARCH_RADIUS_METERS
     maximum_provisional_transfer_distance_meters: float = MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS
     minimum_ride_distance_meters: float = MINIMUM_COORDINATE_RIDE_DISTANCE_METERS
-    transfer_penalty_meters: float = 100.0
+    transfer_penalty_meters: float = TRANSFER_PENALTY_METERS
     maximum_journeys: int = 20
     maximum_search_work: int = 20_000
 
@@ -152,6 +159,29 @@ class CoordinateJeepneyJourney:
             for transfer in self.transfers
         )
 
+    @property
+    def estimated_minutes(self) -> float:
+        """Estimate door-to-door time, including the first wait, for comparison only."""
+        return self.ranking_cost_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE + BOARDING_WAIT_MINUTES
+
+
+def journey_ranking_cost_meters(
+    *,
+    walking_distance_meters: float,
+    ride_distance_meters: float,
+    transfer_penalty_meters: float,
+) -> float:
+    """Combine walking, riding and transfers as equivalent walking meters."""
+    return (
+        walking_distance_meters
+        + ride_distance_meters * RIDE_COST_PER_METER
+        + transfer_penalty_meters
+    )
+
+
+# About one millimeter, which absorbs rounding but not a different position.
+POSITION_TOLERANCE_DEGREES = 1e-8
+
 
 @dataclass(frozen=True)
 class _RideRequest:
@@ -188,21 +218,57 @@ class _JourneyRequest:
     egress_distance_meters: float
 
 
-def _position_matches_geometry(
-    position: RoutePosition,
-    geometry: LineString,
-) -> bool:
-    """Discard supplied positions that disagree with their current line and fraction."""
-    if (
-        not 0 <= position.fraction <= 1
-        or not isinstance(position.point, Point)
-        or position.point.srid != 4326
-        or position.point.empty
-        or position.point.hasz
-    ):
-        return False
-    expected = geometry.interpolate_normalized(position.fraction)
-    return expected.equals_exact(position.point, tolerance=1e-8)
+class _RouteChecks:
+    """Check connections against their routes, reading each geometry once per search."""
+
+    def __init__(self, routes: Mapping[int, LineString]):
+        self.routes = routes
+        self._measures = {}
+        self._same = {}
+
+    def same_geometry(self, source: int, target: int) -> bool:
+        """Compare a pair of routes once instead of once for each connection."""
+        pair = (source, target)
+        if pair not in self._same:
+            self._same[pair] = self.routes[source].equals_exact(self.routes[target])
+        return self._same[pair]
+
+    def _expected(self, variant_id: int, fraction: float) -> tuple[float, float]:
+        """Interpolate along the planar length, as GEOS and PostGIS do for WGS84 lines."""
+        if variant_id not in self._measures:
+            coordinates = line_coordinates(self.routes[variant_id])
+            self._measures[variant_id] = coordinates, list(accumulate(
+                (math.dist(start, end) for start, end in pairwise(coordinates)),
+                initial=0.0,
+            ))
+        coordinates, lengths = self._measures[variant_id]
+        target = fraction * lengths[-1]
+        index = bisect_right(lengths, target)
+        if index == len(lengths):
+            return coordinates[-1]
+        start, end = coordinates[index - 1], coordinates[index]
+        share = (target - lengths[index - 1]) / (lengths[index] - lengths[index - 1])
+        return (
+            start[0] + (end[0] - start[0]) * share,
+            start[1] + (end[1] - start[1]) * share,
+        )
+
+    def matches(self, position: RoutePosition, variant_id: int) -> bool:
+        """Discard supplied positions that disagree with their current line and fraction."""
+        if not 0 <= position.fraction <= 1:
+            return False
+        coordinates = getattr(position, "coordinates", None)
+        if coordinates is None:
+            point = position.point
+            if (
+                not isinstance(point, Point)
+                or point.srid != 4326
+                or point.empty
+                or point.hasz
+            ):
+                return False
+            coordinates = point.coords
+        return math.dist(coordinates, self._expected(variant_id, position.fraction)) <= POSITION_TOLERANCE_DEGREES
 
 
 def _eligible_connections(
@@ -212,8 +278,11 @@ def _eligible_connections(
     route_codes: Mapping[int, str],
     limits: CoordinateJourneySearchLimits,
     allow_provisional_transfers: bool,
+    checks: _RouteChecks | None = None,
 ) -> dict[int, list[RouteConnection]]:
     """Resolve duplicate evidence and index usable directed connections by source."""
+    if checks is None:
+        checks = _RouteChecks(routes)
     status_priority = {
         TransferValidationStatus.PROVISIONAL: 0,
         TransferValidationStatus.PEDESTRIAN_VALIDATED: 1,
@@ -228,14 +297,14 @@ def _eligible_connections(
             source not in routes
             or target not in routes
             or route_codes[source] == route_codes[target]
-            or routes[source].equals_exact(routes[target])
+            or checks.same_geometry(source, target)
             or not isinstance(candidate.validation_status, TransferValidationStatus)
             or not math.isfinite(distance)
             or distance < 0
             or not 0 < candidate.alighting_position.fraction <= 1
             or not 0 <= candidate.boarding_position.fraction < 1
-            or not _position_matches_geometry(candidate.alighting_position, routes[source])
-            or not _position_matches_geometry(candidate.boarding_position, routes[target])
+            or not checks.matches(candidate.alighting_position, source)
+            or not checks.matches(candidate.boarding_position, target)
         ):
             continue
 
@@ -406,6 +475,7 @@ def _indexed_transfer_requests(
 ):
     """Read each relevant pair once and construct requests from forward paths."""
     stats = progress.directional
+    checks = _RouteChecks(routes)
 
     def read_pair(
         source,
@@ -435,6 +505,7 @@ def _indexed_transfer_requests(
             route_codes=route_codes,
             limits=limits,
             allow_provisional_transfers=allow_provisional_transfers,
+            checks=checks,
         )
         usable = outgoing.get(source, [])
         stats.eligible_connections += len(usable)
@@ -495,6 +566,7 @@ def _measured_journeys(
             + request.egress_distance_meters
         )
         transfer_penalty = transfer_penalty_meters * len(request.transfers)
+        ride_distance = sum(leg.ride_distance_meters for leg in legs)
         yield CoordinateJeepneyJourney(
             ride_legs=legs,
             transfers=request.transfers,
@@ -502,9 +574,13 @@ def _measured_journeys(
             transfer_distance_meters=transfer_distance,
             egress_distance_meters=request.egress_distance_meters,
             approximate_total_walking_distance_meters=walking_distance,
-            total_ride_distance_meters=sum(leg.ride_distance_meters for leg in legs),
+            total_ride_distance_meters=ride_distance,
             transfer_penalty_meters=transfer_penalty,
-            ranking_cost_meters=walking_distance + transfer_penalty,
+            ranking_cost_meters=journey_ranking_cost_meters(
+                walking_distance_meters=walking_distance,
+                ride_distance_meters=ride_distance,
+                transfer_penalty_meters=transfer_penalty,
+            ),
         )
 
 
@@ -513,7 +589,7 @@ def coordinate_journey_rank(
     *,
     ranking_cost_meters: float | None = None,
 ):
-    """Order complete candidates by penalized access cost, ride meters, and positional identity."""
+    """Order complete candidates by travel cost, ride meters, and positional identity."""
     return (
         journey.ranking_cost_meters if ranking_cost_meters is None else ranking_cost_meters,
         journey.total_ride_distance_meters,
@@ -536,19 +612,25 @@ def coordinate_journey_corridor(journey: CoordinateJeepneyJourney):
     )
 
 
+def journey_route_sequence(journey: CoordinateJeepneyJourney) -> tuple[str, ...]:
+    """Identify an itinerary by the route codes that a passenger sees."""
+    return tuple(leg.jeepney_route_code for leg in journey.ride_legs)
+
+
 def _diverse_journeys(
     ranked: Iterable[CoordinateJeepneyJourney],
     limit: int,
+    group: Callable[[CoordinateJeepneyJourney], Hashable],
 ) -> list[CoordinateJeepneyJourney]:
-    """Keep a representative per corridor before filling remaining result slots."""
+    """Keep a representative per group before filling remaining result slots."""
     representatives = {}
     alternatives = []
     for journey in ranked:
-        corridor = coordinate_journey_corridor(journey)
-        if corridor in representatives:
+        key = group(journey)
+        if key in representatives:
             alternatives.append(journey)
         else:
-            representatives[corridor] = journey
+            representatives[key] = journey
             if len(representatives) == limit:
                 return list(representatives.values())
     return [*representatives.values(), *alternatives][:limit]
@@ -561,15 +643,27 @@ def _shortlist(
     diversify_corridors,
     separate_direct_journeys,
 ):
-    """Apply the existing ranking and per-pool corridor selection."""
+    """Rank journeys and keep distinct route sequences in the separate direct and transfer pools."""
     if separate_direct_journeys:
         ranked = sorted(journeys, key=coordinate_journey_rank)
         return [
-            *_diverse_journeys((journey for journey in ranked if not journey.transfers), limit),
-            *_diverse_journeys((journey for journey in ranked if journey.transfers), limit),
+            *_diverse_journeys(
+                (journey for journey in ranked if not journey.transfers),
+                limit,
+                journey_route_sequence,
+            ),
+            *_diverse_journeys(
+                (journey for journey in ranked if journey.transfers),
+                limit,
+                journey_route_sequence,
+            ),
         ]
     if diversify_corridors:
-        return _diverse_journeys(sorted(journeys, key=coordinate_journey_rank), limit)
+        return _diverse_journeys(
+            sorted(journeys, key=coordinate_journey_rank),
+            limit,
+            coordinate_journey_corridor,
+        )
     return nsmallest(limit, journeys, key=coordinate_journey_rank)
 
 

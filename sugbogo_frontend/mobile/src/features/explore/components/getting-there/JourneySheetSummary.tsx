@@ -1,0 +1,73 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import AppText from "@/shared/components/AppText";
+import { theme } from "@/constants/theme";
+import { RouteBadge } from "./ItineraryPresentation";
+import {
+  formatJourneyDistance,
+  formatTransferCount,
+} from "../../utils/directJourney.utils";
+import type {
+  ItineraryDetail,
+  ItineraryTotals,
+} from "../../types/experimentalItinerary.types";
+
+/** Summarize the trip and open or close its steps with one full-width control. */
+export default function JourneySheetSummary({
+  detail,
+  totals,
+  expanded,
+  onToggle,
+  onLayout,
+}: {
+  detail: ItineraryDetail;
+  totals: ItineraryTotals;
+  expanded: boolean;
+  onToggle: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
+  const { transfer_count, ride_legs } = detail;
+  const ride = `${formatJourneyDistance(totals.ride_distance_meters)} ride`;
+  const title = totals.estimated_minutes
+    ? `About ${totals.estimated_minutes} min`
+    : ride;
+  const facts = [
+    formatTransferCount(transfer_count),
+    ...(totals.estimated_minutes ? [ride] : []),
+    `~${formatJourneyDistance(totals.straight_line_walking_distance_meters)} walk`,
+  ].join(" · ");
+  const routes = ride_legs.map((leg) => leg.route_code).join(" then ");
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${routes}. ${facts}. ${expanded ? "Hide" : "Show"} journey steps`}
+      accessibilityState={{ expanded }}
+      onPress={onToggle}
+      onLayout={onLayout}
+      className="cursor-pointer border-b border-border-primary px-5 pb-3"
+    >
+      <View className="flex-row items-center justify-between gap-3">
+        <AppText weight="extrabold" className="min-w-0 flex-1 text-lg">
+          {title}
+        </AppText>
+        <MaterialCommunityIcons
+          name={expanded ? "chevron-down" : "chevron-up"}
+          size={24}
+          color={theme.extends.colors.text.secondary}
+        />
+      </View>
+      <View className="mt-1 flex-row flex-wrap items-center gap-1">
+        {ride_legs.map((leg, index) => (
+          <View key={leg.variant_id} className="flex-row items-center gap-1">
+            {index > 0 && (
+              <AppText className="text-xs text-text-secondary">→</AppText>
+            )}
+            <RouteBadge code={leg.route_code} index={index} compact />
+          </View>
+        ))}
+      </View>
+      <AppText className="mt-2 text-xs text-text-secondary">{facts}</AppText>
+    </Pressable>
+  );
+}

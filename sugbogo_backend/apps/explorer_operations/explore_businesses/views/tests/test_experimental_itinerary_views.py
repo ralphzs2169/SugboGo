@@ -1,4 +1,5 @@
 import json
+import math
 import requests
 from dataclasses import replace
 from types import SimpleNamespace
@@ -6,6 +7,7 @@ from unittest.mock import patch
 
 from django.contrib.gis.geos import LineString, MultiPolygon, Point, Polygon
 from django.core import signing
+from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -16,12 +18,33 @@ from apps.explorer_operations.explore_businesses.services import experimental_it
 from apps.business.models import ServiceableBoundary
 from apps.shared.services.google_maps_service import GoogleMapsService, GoogleNearbyLandmark
 from apps.shared.services.google_routes_service import GoogleWalkingResult, GoogleWalkingRoute, GoogleWalkingStatus
+from apps.transit.constants import (
+    BOARDING_WAIT_MINUTES,
+    RIDE_COST_PER_METER,
+    RIDE_METERS_PER_MINUTE,
+    TRANSFER_MINUTES,
+    TRANSFER_PENALTY_METERS,
+)
+from apps.transit.services.place_name_service import Place, PlaceIndex
 from apps.transit.models import JeepneyRoute, JeepneyRouteVariant, RouteTransitPoint, TransitPoint
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
 from apps.transit.services.direct_journey_service import DirectJourneyService
 from apps.transit.services.pedestrian_access_service import AccessUse
 from apps.transit.services.route_connection_service import RouteConnectionBudgetExceeded, RouteConnectionService
 from apps.users.models import User
+
+
+def use_places(test, *, corners=(), landmarks=()):
+    """Replace the bundled street corners and landmarks for one test."""
+    indexes = tuple(
+        PlaceIndex(Place(*row) for row in rows)
+        for rows in (corners, landmarks)
+    )
+    for module in ("place_name_service", "named_spot_service"):
+        test.enterContext(patch(
+            f"apps.transit.services.{module}.place_indexes",
+            return_value=indexes,
+        ))
 
 
 @override_settings(
@@ -32,9 +55,12 @@ from apps.users.models import User
 )
 class ExperimentalItineraryViewTests(TestCase):
     def setUp(self):
+        # Request counts are kept between tests and would reach the general rate limit.
+        cache.clear()
         self.enterContext(patch.object(ScopedRateThrottle, "THROTTLE_RATES", {
             "experimental_itinerary_search": "100/min",
             "experimental_itinerary_detail": "100/min",
+            "experimental_itinerary_walk": "100/min",
         }))
         self.client = APIClient()
         self.client.force_authenticate(self._user())
@@ -68,6 +94,8 @@ class ExperimentalItineraryViewTests(TestCase):
                 attributions=(("Fixture provider", "https://example.com/provider"),),
             ),
         ))
+        # Fixture routes cross real Cebu streets, so tests choose their own places.
+        use_places(self)
         self.enterContext(patch("requests.Session.request", side_effect=AssertionError("Network requests are forbidden.")))
         self.enterContext(patch.object(
             service,
@@ -126,6 +154,96 @@ class ExperimentalItineraryViewTests(TestCase):
 
     def _detail(self, selection):
         return self.client.post(self.base + "detail/", {"selection": selection}, format="json")
+
+    def _walk(self, token, base=None):
+        return self.client.post((base or self.base) + "walk/", {"walk": token}, format="json")
+
+    def _opened_walks(self):
+        detail = self._detail(self._search().data["data"]["options"][0]["selection"]).data["data"]
+        return [
+            detail["access_walk"],
+            *(transfer["walk"] for transfer in detail["transfers"]),
+            detail["egress_walk"],
+        ]
+
+    def test_walk_estimates_are_part_of_the_trip_time(self):
+        detail = self._detail(self._search().data["data"]["options"][0]["selection"]).data["data"]
+        walks = [detail["access_walk"], *(item["walk"] for item in detail["transfers"]), detail["egress_walk"]]
+        minutes = (
+            sum(walk["estimated_minutes"] for walk in walks)
+            + detail["totals"]["ride_distance_meters"] / RIDE_METERS_PER_MINUTE
+            + len(detail["transfers"]) * TRANSFER_MINUTES
+            + BOARDING_WAIT_MINUTES
+        )
+        self.assertAlmostEqual(detail["totals"]["estimated_minutes"], minutes, delta=1)
+
+    def test_walk_returns_one_google_path_for_the_signed_endpoints(self):
+        walks = self._opened_walks()
+        self.assertEqual(len(walks), 4)
+        self.provider.assert_not_called()
+        for walk in walks:
+            self.provider.reset_mock()
+            response = self._walk(walk["path_token"])
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response.data["data"], {
+                "status": "available",
+                "distance_meters": 100,
+                "duration_seconds": 80,
+                "encoded_polyline": "provider-polyline",
+                "warnings": ["Mocked Google walking warning"],
+            })
+            self.provider.assert_called_once_with(
+                origin_latitude=walk["from"]["latitude"],
+                origin_longitude=walk["from"]["longitude"],
+                destination_latitude=walk["to"]["latitude"],
+                destination_longitude=walk["to"]["longitude"],
+            )
+
+    def test_walk_hides_an_unsuitable_or_failed_path(self):
+        token = self._opened_walks()[-1]["path_token"]
+        route = self._mapped_walk(
+            origin_latitude=10.0,
+            origin_longitude=123.0,
+            destination_latitude=10.1,
+            destination_longitude=123.1,
+        ).route
+        self.provider.side_effect = None
+        for status, path in (
+            (GoogleWalkingStatus.UNSUITABLE_ENDPOINTS, route),
+            (GoogleWalkingStatus.NO_ROUTE, None),
+            (GoogleWalkingStatus.QUOTA_OR_BILLING, None),
+        ):
+            with self.subTest(status=status):
+                self.provider.return_value = GoogleWalkingResult(status, path)
+                response = self._walk(token)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["data"], {
+                    "status": status,
+                    "distance_meters": None,
+                    "duration_seconds": None,
+                    "encoded_polyline": None,
+                    "warnings": [],
+                })
+
+    def test_walk_rejects_foreign_changed_and_expired_tokens_before_calling_google(self):
+        token = self._opened_walks()[0]["path_token"]
+        selection = self._search().data["data"]["options"][0]["selection"]
+        other_business = self.base.replace("/21/", "/22/")
+        self.assertEqual(self._walk(token, base=other_business).status_code, 404)
+        self.assertEqual(self._walk(token + "x").status_code, 404)
+        self.assertEqual(self._walk(selection).status_code, 404)
+        self.assertEqual(self._walk("").status_code, 400)
+        with patch.object(service, "WALK_MAX_AGE_SECONDS", -1):
+            self.assertEqual(self._walk(token).status_code, 410)
+        self.client.force_authenticate(self._user(pk=502))
+        self.assertEqual(self._walk(token).status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self._walk(token).status_code, 401)
+        self.client.force_authenticate(self._user())
+        with override_settings(EXPERIMENTAL_ITINERARIES_ENABLED=False):
+            self.assertEqual(self._walk(token).status_code, 404)
+        self.provider.assert_not_called()
 
     def test_direct_one_and_two_transfer_contracts_use_directional_geometry(self):
         for latitude, longitude, codes in (
@@ -368,9 +486,18 @@ class ExperimentalItineraryViewTests(TestCase):
                     detail["totals"]["ride_distance_meters"],
                     option["ride_distance_meters"],
                 )
+                # The estimate is the ranking cost at walking speed, plus the first wait.
                 self.assertEqual(
+                    option["estimated_minutes"],
+                    math.ceil(option["ranking_cost_meters"] / (75 / 1.3) + 5),
+                )
+                self.assertEqual(
+                    detail["totals"]["estimated_minutes"],
+                    option["estimated_minutes"],
+                )
+                self.assertAlmostEqual(
                     detail["totals"]["transfer_penalty_meters"],
-                    depth * 100,
+                    depth * TRANSFER_PENALTY_METERS,
                 )
                 for signed, leg in zip(payload["legs"], detail["ride_legs"], strict=True):
                     self.assertEqual(leg["variant_id"], signed[0])
@@ -405,7 +532,7 @@ class ExperimentalItineraryViewTests(TestCase):
                         walk["to"]["longitude"],
                     )
                     for walk in walks
-                ) + depth * 100
+                ) + option["ride_distance_meters"] * RIDE_COST_PER_METER + depth * TRANSFER_PENALTY_METERS
                 self.assertNotAlmostEqual(
                     spherical_cost,
                     option["ranking_cost_meters"],
@@ -622,36 +749,187 @@ class ExperimentalItineraryViewTests(TestCase):
         self.provider.assert_not_called()
         self.places.assert_not_called()
 
-    def test_geometric_preview_retains_distinct_transfer_areas(self):
-        result = self._search().data["data"]
-        details = [
-            self._detail(option["selection"]).data["data"]
-            for option in result["options"]
-        ]
-        for index, first in enumerate(details):
-            for second in details[index + 1:]:
-                if [ride["variant_id"] for ride in first["ride_legs"]] != [
-                    ride["variant_id"] for ride in second["ride_legs"]
-                ]:
-                    continue
-                gaps = [
-                    service._distance(
-                        Point(
-                            before[action]["route_position"]["longitude"],
-                            before[action]["route_position"]["latitude"],
-                            srid=4326,
-                        ),
-                        Point(
-                            after[action]["route_position"]["longitude"],
-                            after[action]["route_position"]["latitude"],
-                            srid=4326,
-                        ),
-                    )
-                    for before, after in zip(first["ride_legs"], second["ride_legs"], strict=True)
-                    for action in ("boarding", "alighting")
-                ]
-                self.assertGreater(max(gaps), service.CONNECTION_AREA_METERS)
+    def test_each_route_sequence_appears_once_across_transfer_areas(self):
+        # B meets A at two separate places, so one sequence has two transfer areas.
+        JeepneyRouteVariant.objects.filter(pk=self.variants[1].pk).update(
+            JRV_GEOMETRY=LineString(
+                (123.910, 10.310), (123.910, 10.313), (123.920, 10.313), (123.920, 10.330), srid=4326,
+            ),
+        )
+        self._variant("E", (123.920, 10.310), (123.920, 10.313))
+        self.destination.return_value = (Point(123.920, 10.328, srid=4326), 100)
+        options = self._search().data["data"]["options"]
+        sequences = [tuple(option["route_sequence"]) for option in options]
+        self.assertIn(("A", "B"), sequences)
+        self.assertEqual(len(set(sequences)), len(sequences))
         self.provider.assert_not_called()
+
+    def test_routes_sharing_stops_merge_and_reach_detail(self):
+        self._variant("A2", (123.900, 10.3101), (123.920, 10.3101))
+        self._variant("FAR", (123.900, 10.312), (123.920, 10.312))
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        options = self._search(max_transfers=0).data["data"]["options"]
+        self.assertEqual(
+            [(option["route_sequence"], option["alternative_routes"]) for option in options],
+            [(["A"], [["A2"]]), (["FAR"], [[]])],
+        )
+        selection = options[0]["selection"]
+        (ride,) = self._detail(selection).data["data"]["ride_legs"]
+        self.assertEqual(ride["route_code"], "A")
+        self.assertEqual(ride["alternative_route_codes"], ["A2"])
+
+        # An alternative that changes can no longer be promised to the passenger.
+        JeepneyRouteVariant.objects.filter(JRT_ID__JRT_CODE="A2").update(
+            JRV_GEOMETRY=LineString((123.900, 10.320), (123.920, 10.320), srid=4326),
+        )
+        self.assertEqual(self._detail(selection).status_code, 409)
+
+    def test_transfer_alternatives_stay_with_their_own_ride(self):
+        self._variant("B2", (123.920, 10.310), (123.920, 10.330))
+        self.destination.return_value = (Point(123.920, 10.328, srid=4326), 100)
+        options = self._search(max_transfers=1).data["data"]["options"]
+        self.assertEqual(options[0]["route_sequence"], ["A", "B"])
+        self.assertEqual(options[0]["alternative_routes"], [[], ["B2"]])
+        detail = self._detail(options[0]["selection"]).data["data"]
+        self.assertEqual(
+            [ride["alternative_route_codes"] for ride in detail["ride_legs"]],
+            [[], ["B2"]],
+        )
+
+    def test_a_disputed_route_is_not_merged_with_an_unreviewed_one(self):
+        other = self._variant("A2", (123.900, 10.310), (123.920, 10.310))
+        other.refresh_from_db()
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        evidence = json.dumps([{
+            "variant_id": other.pk,
+            "geometry_revision": service._variants([other.pk])[other.pk].revision,
+            "alignment_status": "disputed",
+        }])
+        with override_settings(EXPERIMENTAL_ITINERARY_ROUTE_EVIDENCE=evidence):
+            options = self._search(max_transfers=0).data["data"]["options"]
+        self.assertEqual(
+            sorted(option["route_sequence"] for option in options),
+            [["A"], ["A2"]],
+        )
+        self.assertTrue(all(option["alternative_routes"] == [[]] for option in options))
+
+    def test_selection_signed_before_alternatives_still_opens(self):
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        payload = signing.loads(option["selection"], salt=service.SELECTION_SALT)
+        del payload["alternatives"]
+        response = self._detail(signing.dumps(payload, salt=service.SELECTION_SALT, compress=True))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["data"]["ride_legs"][0]["alternative_route_codes"], [])
+
+    def test_walking_is_offered_only_for_trips_short_enough_to_walk(self):
+        # The A route runs beside each trip, so its rides need little walking.
+        for longitude, offered, recommended in (
+            (123.903, True, True),
+            (123.910, True, False),
+            (123.917, False, None),
+        ):
+            with self.subTest(longitude=longitude):
+                self.destination.return_value = (Point(longitude, 10.310, srid=4326), 100)
+                result = self._search(max_transfers=0).data["data"]
+                self.assertEqual(result["options"][0]["route_sequence"], ["A"])
+                self.assertEqual(result["walking"] is not None, offered)
+                if offered:
+                    self.assertIs(result["walking"]["recommended"], recommended)
+                    self.assertGreaterEqual(result["walking"]["estimated_minutes"], 1)
+
+    def test_rides_needing_as_much_walking_as_a_short_trip_are_hidden(self):
+        self.origin = Point(123.901, 10.3115, srid=4326)
+        self.destination.return_value = (Point(123.902, 10.3115, srid=4326), 100)
+        result = self._search(max_transfers=0).data["data"]
+        self.assertEqual(result["options"], [])
+        self.assertEqual(result["reason"], "walking_is_shorter")
+        self.assertTrue(result["walking"]["recommended"])
+        self.assertEqual(result["walking"]["estimated_minutes"], 2)
+
+    def test_transfers_to_a_ride_short_enough_to_walk_are_hidden(self):
+        # The A route ends 111 or 443 meters before the destination, which is beside the B route.
+        for latitude, expected in (
+            (10.311, [["A"]]),
+            (10.314, [["A"], ["A", "B"]]),
+        ):
+            with self.subTest(latitude=latitude):
+                self.destination.return_value = (Point(123.920, latitude, srid=4326), 100)
+                options = self._search(max_transfers=1).data["data"]["options"]
+                self.assertEqual([option["route_sequence"] for option in options], expected)
+
+    def test_a_short_ride_stays_when_no_other_trip_reaches_the_destination(self):
+        # Only the B route passes within 500 meters, 221 meters after the transfer.
+        self.destination.return_value = (Point(123.9245, 10.312, srid=4326), 100)
+        (option,) = self._search(max_transfers=1).data["data"]["options"]
+        self.assertEqual(option["route_sequence"], ["A", "B"])
+        rides = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertLess(rides[1]["ride_distance_meters"], service.WORTHWHILE_RIDE_METERS)
+
+    def test_a_ride_shortened_by_moving_its_spot_is_checked_again(self):
+        self.destination.return_value = (Point(123.920, 10.314, srid=4326), 100)
+        # The final spot moves about 70 meters back, which leaves a ride of about 372 meters.
+        use_places(self, corners=[(123.920, 10.31336, "Fixture St. corner Sample St.")])
+        options = self._search(max_transfers=1).data["data"]["options"]
+        self.assertEqual([option["route_sequence"] for option in options], [["A"]])
+
+    def test_spots_move_to_corners_and_details_name_them(self):
+        self.origin = Point(123.9012, 10.3105, srid=4326)
+        self.destination.return_value = (Point(123.920, 10.328, srid=4326), 100)
+        before = self._search().data["data"]["options"][0]
+        use_places(
+            self,
+            corners=[
+                (123.9015, 10.3101, "First St. corner Main St."),
+                (123.920, 10.3101, "Main St. corner North Rd."),
+                (123.9201, 10.3278, "Last St. corner North Rd."),
+            ],
+            landmarks=[(123.9016, 10.3102, "Town Market")],
+        )
+        option = self._search().data["data"]["options"][0]
+        detail = self._detail(option["selection"]).data["data"]
+        first, second = detail["ride_legs"]
+        self.assertEqual(
+            first["boarding"]["spot_name"],
+            {"corner": "First St. corner Main St.", "landmark": "Town Market"},
+        )
+        self.assertAlmostEqual(first["boarding"]["route_position"]["longitude"], 123.9015, places=5)
+        for access in (first["alighting"], second["boarding"]):
+            self.assertEqual(access["spot_name"], {"corner": "Main St. corner North Rd.", "landmark": None})
+        self.assertAlmostEqual(second["alighting"]["route_position"]["latitude"], 10.3278, places=5)
+        # The list and the details describe the same moved spots.
+        self.assertNotAlmostEqual(option["ride_distance_meters"], before["ride_distance_meters"], places=0)
+        for field in ("ride_distance_meters", "straight_line_walking_distance_meters", "ranking_cost_meters"):
+            self.assertAlmostEqual(detail["totals"][field], option[field], places=6)
+        # Named spots make the Google lookup unnecessary.
+        self.places.assert_not_called()
+
+    def test_only_unnamed_spots_ask_google_for_a_landmark(self):
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        use_places(self, corners=[(self.origin.x, self.origin.y, "First St. corner Main St.")])
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        (ride,) = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertIsNone(ride["boarding"]["landmark"])
+        self.assertIsNone(ride["alighting"]["spot_name"])
+        self.assertEqual(ride["alighting"]["landmark"]["name"], "Synthetic landmark")
+        self.assertEqual(self.places.call_count, 1)
+
+    def test_merchant_arrival_landmark_sets_the_drop_off(self):
+        self.destination.return_value = (Point(123.917, 10.3105, srid=4326), 100)
+        use_places(self, corners=[(123.917, 10.310, "Main St. corner Side St.")])
+        arrival = SimpleNamespace(
+            BLMK_ID=7,
+            BLMK_NAME="Blue gate",
+            BLMK_POINT=Point(123.9174, 10.3102, srid=4326),
+            BLMK_ACCESS_DIRECTIONS="Enter beside the bakery.",
+        )
+        with patch.object(service.DirectJourneyService, "_get_arrival_landmark", return_value=arrival):
+            option = self._search(max_transfers=0).data["data"]["options"][0]
+            detail = self._detail(option["selection"]).data["data"]
+        alighting = detail["ride_legs"][0]["alighting"]
+        self.assertAlmostEqual(alighting["route_position"]["longitude"], 123.9174, places=5)
+        self.assertEqual(alighting["spot_name"]["landmark"], "Blue gate")
+        self.assertEqual(detail["arrival_landmark"]["access_directions"], "Enter beside the bakery.")
 
     def test_places_absence_or_failure_preserves_geometry_and_coordinates(self):
         option = self._search().data["data"]["options"][0]

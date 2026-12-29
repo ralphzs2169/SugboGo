@@ -504,6 +504,7 @@ REST_FRAMEWORK = {
         "nearby_landmarks": "3/min",
         "experimental_itinerary_search": "3/min",
         "experimental_itinerary_detail": "6/min",
+        "experimental_itinerary_walk": "10/min",
 
         # Merhcant Operations
         "business_cover_photo_update": "3/day",

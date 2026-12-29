@@ -7,9 +7,11 @@ import {
 } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import BottomSheet, {
+  BottomSheetScrollView,
+  type BottomSheetScrollViewMethods,
+} from "@gorhom/bottom-sheet";
 import AppText from "@/shared/components/AppText";
-import Button from "@/shared/components/Button";
 import InfoBanner from "@/shared/components/InfoBanner";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -17,14 +19,61 @@ import ExperimentalItineraryMap, {
   type JourneyMapStep,
 } from "./ExperimentalItineraryMap";
 import { JourneyTimeline } from "./JourneyTimeline";
-import { RouteBadge, ItineraryCoverageNotice } from "./ItineraryPresentation";
+import { ItineraryCoverageNotice } from "./ItineraryPresentation";
+import JourneySheetSummary from "./JourneySheetSummary";
 import JeepneyRouteContextCard from "./jeepney-guidance/jeep-guide-map/JeepneyRouteContextCard";
+import useWalkingPaths from "../../hooks/useWalkingPaths";
+import { totalsWithPaths } from "../../utils/walkingPath.utils";
 import { openGoogleMapsWalkingDirections } from "../../services/googleMapsHandoff.service";
-import { formatJourneyDistance } from "../../utils/directJourney.utils";
 import type {
   ItineraryDetail,
   ItinerarySearchResult,
+  ItineraryWalk,
 } from "../../types/experimentalItinerary.types";
+
+const SHEET_HANDLE_HEIGHT = 24;
+const STEPS_TOP_PADDING = 16;
+/** Used until the summary and first step are measured. */
+const INITIAL_SUMMARY_HEIGHT = 96;
+const INITIAL_FIRST_STEP_HEIGHT = 48;
+
+function stepKey({ kind, index }: JourneyMapStep) {
+  return `${kind}:${index}`;
+}
+
+/** Explain what the map shows for the selected walk. */
+function WalkingPathNote({
+  walk,
+  path,
+  isLoading,
+  isUnavailable,
+}: ReturnType<typeof useWalkingPaths>[number]) {
+  if (walk.status === "prohibited_access")
+    return (
+      <AppText className="mt-1 text-xs text-text-error">
+        Passenger access is prohibited here.
+      </AppText>
+    );
+  const notes = isLoading
+    ? ["Finding the walking path…"]
+    : isUnavailable
+      ? ["Exact path unavailable. Line shows direction only."]
+      : (path?.warnings ?? []);
+  // The notes sit over the tap area of the Directions link above them.
+  return (
+    <View pointerEvents="none">
+      {notes.map((note) => (
+        <AppText
+          key={note}
+          accessibilityLiveRegion="polite"
+          className="mt-1 text-xs leading-5 text-text-secondary"
+        >
+          {note}
+        </AppText>
+      ))}
+    </View>
+  );
+}
 
 /** Pair a persistent, initially collapsed sheet with the selected geographic journey. */
 export default function JourneyMapExperience({
@@ -42,38 +91,92 @@ export default function JourneyMapExperience({
   const { height } = useWindowDimensions();
   const focused = useIsFocused();
   const sheet = useRef<BottomSheet>(null);
+  const steps = useRef<BottomSheetScrollViewMethods>(null);
   const [headerHeight, setHeaderHeight] = useState(112);
   const headerBottom = insets.top + 12 + headerHeight;
-  const snaps = useMemo(
-    () => [
-      Math.min(184 + insets.bottom, (height - headerBottom) * 0.45),
-      (height - headerBottom) * 0.65,
-      height - headerBottom - 8,
-    ],
-    [height, headerBottom, insets.bottom],
+  const [summaryHeight, setSummaryHeight] = useState(INITIAL_SUMMARY_HEIGHT);
+  const [firstStepHeight, setFirstStepHeight] = useState(
+    INITIAL_FIRST_STEP_HEIGHT,
   );
+  // The collapsed sheet ends after the first step, whatever its length or text size.
+  const collapsedHeight =
+    SHEET_HANDLE_HEIGHT +
+    summaryHeight +
+    STEPS_TOP_PADDING +
+    firstStepHeight +
+    Math.max(insets.bottom, 12);
+  const snaps = useMemo(() => {
+    const available = height - headerBottom;
+    // The open sheet leaves half the screen for the step shown on the map.
+    return [
+      Math.min(collapsedHeight, available * 0.5),
+      Math.min(height * 0.5, available * 0.65),
+    ];
+  }, [height, headerBottom, collapsedHeight]);
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState<JourneyMapStep | null>(null);
   const [overview, setOverview] = useState(0);
-  const [opening, setOpening] = useState(false);
-  const [handoffError, setHandoffError] = useState(false);
-  const changeSheet = useCallback((next: number) => {
-    setIndex(next);
-    if (next === 0) {
-      setStep(null);
-      setOverview((v) => v + 1);
+  const isOpening = useRef(false);
+  const [failedDirections, setFailedDirections] =
+    useState<ItineraryWalk | null>(null);
+  const stepPositions = useRef<Record<string, number>>({});
+  /** A stop or ride chosen on the map, waiting for the sheet to open before scrolling. */
+  const pendingStep = useRef<JourneyMapStep | null>(null);
+  const selectedWalk =
+    step?.kind === "access"
+      ? 0
+      : step?.kind === "transfer"
+        ? step.index + 1
+        : step?.kind === "egress"
+          ? detail.transfers.length + 1
+          : null;
+  const walks = useWalkingPaths(detail, selectedWalk);
+  const walkingPaths = walks.map(({ path }) => path);
+  const scrollToPending = useCallback(() => {
+    const target = pendingStep.current;
+    pendingStep.current = null;
+    if (!target) return;
+    const y =
+      target.kind === "access" ? 0 : stepPositions.current[stepKey(target)];
+    if (y !== undefined) steps.current?.scrollTo({ y, animated: true });
+  }, []);
+  const changeSheet = useCallback(
+    (next: number) => {
+      setIndex(next);
+      if (next === 0) {
+        pendingStep.current = null;
+        steps.current?.scrollTo({ y: 0, animated: false });
+        setStep(null);
+        setOverview((v) => v + 1);
+      } else scrollToPending();
+    },
+    [scrollToPending],
+  );
+  const select = useCallback((value: JourneyMapStep) => {
+    setStep(value);
+    sheet.current?.snapToIndex(1);
+    setIndex(1);
+    setFailedDirections(null);
+  }, []);
+  const selectOnMap = useCallback(
+    (value: JourneyMapStep) => {
+      pendingStep.current = value;
+      // The sheet can only scroll once it is open.
+      if (index > 0) scrollToPending();
+      select(value);
+    },
+    [index, scrollToPending, select],
+  );
+  const openDirections = useCallback(async (walk: ItineraryWalk) => {
+    if (!walk.from || !walk.to || isOpening.current) return;
+    isOpening.current = true;
+    try {
+      const result = await openGoogleMapsWalkingDirections(walk.from, walk.to);
+      setFailedDirections(result === "opened" ? null : walk);
+    } finally {
+      isOpening.current = false;
     }
   }, []);
-  const select = useCallback(
-    (value: JourneyMapStep) => {
-      setStep(value);
-      const next = Math.max(index, 1);
-      sheet.current?.snapToIndex(next);
-      setIndex(next);
-      setHandoffError(false);
-    },
-    [index],
-  );
   useEffect(() => {
     if (!focused) return;
     const subscription = BackHandler.addEventListener(
@@ -93,14 +196,7 @@ export default function JourneyMapExperience({
     );
     return () => subscription.remove();
   }, [focused, step, index, changeSheet]);
-  const walk =
-    step?.kind === "access"
-      ? detail.access_walk
-      : step?.kind === "egress"
-        ? detail.egress_walk
-        : step?.kind === "transfer"
-          ? detail.transfers[step.index]?.walk
-          : null;
+  const current = selectedWalk === null ? null : walks[selectedWalk];
   return (
     <View className="flex-1 bg-white">
       <ExperimentalItineraryMap
@@ -110,8 +206,10 @@ export default function JourneyMapExperience({
         sheetHeight={snaps[index]}
         headerBottom={headerBottom}
         selectedStep={step}
-        onSelectStep={select}
+        onSelectStep={selectOnMap}
+        walkingPaths={walkingPaths}
         overviewVersion={overview}
+        showLabels={index === 0}
       />
       {/* Reuse the working guide's destination context, with one back action. */}
       <View
@@ -138,7 +236,7 @@ export default function JourneyMapExperience({
         style={{ top: headerBottom + 12 }}
       >
         <MaterialCommunityIcons
-          name="navigation-variant-outline"
+          name="map-marker-path"
           size={22}
           color="#6B7280"
         />
@@ -154,133 +252,56 @@ export default function JourneyMapExperience({
         handleIndicatorStyle={{ width: 40, backgroundColor: "#D1D5DB" }}
         backgroundStyle={{ backgroundColor: "white", borderRadius: 24 }}
       >
+        <JourneySheetSummary
+          detail={detail}
+          totals={totalsWithPaths(detail, walkingPaths)}
+          expanded={index > 0}
+          onLayout={(event) =>
+            setSummaryHeight(event.nativeEvent.layout.height)
+          }
+          onToggle={() => {
+            const next = index === 0 ? 1 : 0;
+            sheet.current?.snapToIndex(next);
+            changeSheet(next);
+          }}
+        />
         <BottomSheetScrollView
+          ref={steps}
           contentContainerStyle={{
             paddingHorizontal: 20,
+            paddingTop: STEPS_TOP_PADDING,
             paddingBottom: Math.max(insets.bottom, 24),
           }}
           testID="journey-sheet"
         >
-          <View className="flex-row items-center gap-3 border-b border-border-primary pb-3">
-            <View className="flex-row items-center gap-1">
-              {detail.ride_legs.map((ride, i) => (
-                <View
-                  key={ride.variant_id}
-                  className="flex-row items-center gap-1"
-                >
-                  {i > 0 && (
-                    <AppText className="text-xs text-text-secondary">→</AppText>
-                  )}
-                  <RouteBadge code={ride.route_code} index={i} compact />
-                </View>
-              ))}
-            </View>
-            <View className="min-w-0 flex-1">
-              <AppText weight="bold" className="text-xs">
-                {detail.transfer_count
-                  ? detail.transfer_count +
-                    " " +
-                    (detail.transfer_count === 1 ? "transfer" : "transfers")
-                  : "Direct"}
-                {" · "}
-                {formatJourneyDistance(detail.totals.ride_distance_meters)} ride
-              </AppText>
-              <AppText className="mt-1 text-xs text-text-secondary">
-                Suggested jeepney journey
-              </AppText>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              index === 0
-                ? "Show journey steps"
-                : index === 1
-                  ? "Show full instructions"
-                  : "Collapse journey steps"
+          <JourneyTimeline
+            detail={detail}
+            destinationName={destinationName}
+            onFirstStepLayout={(event) =>
+              setFirstStepHeight(event.nativeEvent.layout.height)
             }
-            onPress={() => {
-              const next = (index + 1) % 3;
-              sheet.current?.snapToIndex(next);
-              changeSheet(next);
+            onSelectRide={(i) => select({ kind: "ride", index: i })}
+            onSelectAccess={select}
+            selectedStep={step}
+            onOpenDirections={openDirections}
+            failedDirections={failedDirections}
+            onStepPosition={(target, y) => {
+              stepPositions.current[stepKey(target)] = y;
             }}
-            className="min-h-10 cursor-pointer justify-center"
-          >
-            <AppText weight="semibold" className="text-xs text-brand">
-              {index === 0
-                ? "Show steps"
-                : index === 1
-                  ? "Full instructions"
-                  : "Collapse"}
-            </AppText>
-          </Pressable>
-          <ItineraryCoverageNotice result={search} compact />
-          {index > 0 && (
-            <View className="mt-3">
-              <JourneyTimeline
-                detail={detail}
-                destinationName={destinationName}
-                compact={index === 1}
-                onSelectRide={(i) => select({ kind: "ride", index: i })}
-                onSelectAccess={select}
-                selectedStep={step}
-                renderAccessDetails={() =>
-                  index === 2
-                    ? walk && (
-                        <View className="gap-2 rounded-xl bg-surface-muted p-3">
-                          {walk.status === "prohibited_access" ? (
-                            <AppText className="text-xs text-error">
-                              Passenger access is prohibited here.
-                            </AppText>
-                          ) : (
-                            walk.from &&
-                            walk.to &&
-                            walk.straight_line_distance_meters >= 1 && (
-                              <Button
-                                title="Walking directions in Google Maps"
-                                variant="outline"
-                                loading={opening}
-                                disabled={opening}
-                                onPress={async () => {
-                                  if (!walk.from || !walk.to) return;
-                                  setOpening(true);
-                                  try {
-                                    setHandoffError(
-                                      (await openGoogleMapsWalkingDirections(
-                                        walk.from,
-                                        walk.to,
-                                      )) !== "opened",
-                                    );
-                                  } finally {
-                                    setOpening(false);
-                                  }
-                                }}
-                              />
-                            )
-                          )}
-                          {handoffError && (
-                            <AppText
-                              accessibilityLiveRegion="polite"
-                              className="text-xs"
-                            >
-                              Could not open Google Maps. Try again.
-                            </AppText>
-                          )}
-                        </View>
-                      )
-                    : null
-                }
-              />
-              <View className="mt-2">
-                <InfoBanner title="Before you ride">
-                  <AppText className="text-sm leading-5 text-text-secondary">
-                    Boarding and alighting areas are approximate. Confirm safe
-                    passenger access. Actual walking routes may differ.
-                  </AppText>
-                </InfoBanner>
-              </View>
-            </View>
-          )}
+            walkingPaths={walkingPaths}
+            renderAccessDetails={() =>
+              current && <WalkingPathNote {...current} />
+            }
+          />
+          <View className="mt-4">
+            <InfoBanner title="Before you ride">
+              <AppText className="text-sm leading-5 text-text-secondary">
+                Spots, walking distances and times are approximate. Make sure a
+                spot is safe before you wait or cross.
+              </AppText>
+              <ItineraryCoverageNotice result={search} compact />
+            </InfoBanner>
+          </View>
         </BottomSheetScrollView>
       </BottomSheet>
     </View>

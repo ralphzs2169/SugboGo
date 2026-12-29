@@ -13,6 +13,7 @@ from django.test import LiveServerTestCase, TestCase, override_settings
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.explorer_operations.explore_businesses.views.tests import test_experimental_itinerary_views as existing
+from apps.transit.constants import RIDE_COST_PER_METER, TRANSFER_PENALTY_METERS
 from apps.transit.models import JeepneyRouteVariant, TransitPoint
 from apps.transit.services import configured_development_connection_graph as graph_loader
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
@@ -136,17 +137,23 @@ class IndexedExperimentalItineraryViewTests(TestCase):
         self.assertIsNone(direct["coverage"]["incomplete_reason"])
         self.assertIn(["D"], [option["route_sequence"] for option in direct["options"]])
 
-    def test_existing_ranking_places_less_access_transfer_above_direct(self):
-        self.destination.return_value = (Point(123.920, 10.312, srid=4326), 100)
+    def test_direct_ride_ranks_above_a_transfer_that_saves_little_walking(self):
+        self.destination.return_value = (Point(123.920, 10.314, srid=4326), 100)
         result = self._search(max_transfers=1).data["data"]
-        self.assertEqual(result["options"][0]["route_sequence"], ["A", "B"])
-        direct = next(option for option in result["options"] if option["transfer_count"] == 0)
-        transfer = result["options"][0]
-        self.assertLess(transfer["ranking_cost_meters"], direct["ranking_cost_meters"])
+        direct, transfer = result["options"]
+        self.assertEqual(direct["route_sequence"], ["A"])
+        self.assertEqual(transfer["route_sequence"], ["A", "B"])
+        self.assertLess(
+            transfer["straight_line_walking_distance_meters"],
+            direct["straight_line_walking_distance_meters"],
+        )
+        self.assertLess(direct["ranking_cost_meters"], transfer["ranking_cost_meters"])
         for option in (transfer, direct):
             self.assertAlmostEqual(
                 option["ranking_cost_meters"],
-                option["straight_line_walking_distance_meters"] + 100 * option["transfer_count"],
+                option["straight_line_walking_distance_meters"]
+                + option["ride_distance_meters"] * RIDE_COST_PER_METER
+                + TRANSFER_PENALTY_METERS * option["transfer_count"],
             )
 
     def test_disabled_switch_keeps_legacy_discovery_and_response_contract(self):

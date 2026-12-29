@@ -7,6 +7,10 @@ from django.contrib.gis.geos import LineString, Point
 from django.test import TestCase, override_settings
 
 from apps.shared.services.google_routes_service import GoogleRoutesService, GoogleWalkingStatus
+from apps.transit.constants import (
+    RIDE_COST_PER_METER,
+    TRANSFER_PENALTY_METERS,
+)
 from apps.transit.services.coordinate_journey_service import (
     CoordinateJourneySearchLimits,
     CoordinateJourneyService,
@@ -221,7 +225,10 @@ class PedestrianJourneyServiceTests(TestCase):
 
         self.assertTrue(result.passenger_ready)
         self.assertEqual(result.mapped_walking_distance_meters, 180)
-        self.assertAlmostEqual(result.ranking_cost_meters, 280)
+        self.assertAlmostEqual(
+            result.ranking_cost_meters,
+            180 + result.journey.total_ride_distance_meters * RIDE_COST_PER_METER + TRANSFER_PENALTY_METERS,
+        )
         self.assertEqual(len(self.walk_requests), 3)
         self.assertEqual(result.journey, geometric[0])
         self.assertEqual(result.transfers[0].connection.validation_status, TransferValidationStatus.PEDESTRIAN_VALIDATED)
@@ -248,7 +255,10 @@ class PedestrianJourneyServiceTests(TestCase):
         self.assertEqual(len(result.walks), 4)
         self.assertEqual(len(self.walk_requests), 4)
         self.assertEqual(result.mapped_walking_distance_meters, 240)
-        self.assertEqual(result.ranking_cost_meters, 440)
+        self.assertAlmostEqual(
+            result.ranking_cost_meters,
+            240 + result.journey.total_ride_distance_meters * RIDE_COST_PER_METER + 2 * TRANSFER_PENALTY_METERS,
+        )
         self.assertTrue(all(transfer.passenger_ready for transfer in result.transfers))
         self.assertLess(
             result.journey.ride_legs[1].boarding_position.fraction,
@@ -372,7 +382,8 @@ class PedestrianJourneyServiceTests(TestCase):
     def test_network_distances_rerank_distinct_corridors_and_deduplicate_shared_walks(self):
         routes = {
             1: self.routes[1],
-            2: _line((0.003, -0.005), (0.003, 0.005), (0.007, 0.005), (0.007, -0.005)),
+            # Keep the ride lengths close so that mapped walking decides the order.
+            2: _line((0.003, -0.005), (0.003, 0.001), (0.007, 0.001), (0.007, -0.005)),
         }
         connections = RouteConnectionService.discover(
             route_geometries=routes,

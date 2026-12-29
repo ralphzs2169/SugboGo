@@ -10,7 +10,7 @@ import { useItinerarySelectionStore } from "../../stores/itinerarySelection.stor
 import { router } from "expo-router";
 import JourneyRoute from "@/app/(explorer)/business/[businessId]/journey-map";
 import BusinessLayout from "@/app/(explorer)/business/[businessId]/_layout";
-import { BackHandler } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler } from "react-native";
 import {
   journeyLabels,
   accessPoint,
@@ -20,6 +20,7 @@ import { useJourneyOriginStore } from "../../stores/journeyOrigin.store";
 
 import {
   getExperimentalItinerary,
+  getItineraryWalkingPath,
   searchExperimentalItineraries,
 } from "../../api/experimentalItinerary.service";
 import type {
@@ -92,6 +93,7 @@ jest.mock("../../services/googleMapsHandoff.service", () => ({
 }));
 
 const mockFit = jest.fn();
+const mockScrollTo = jest.fn();
 jest.mock("@gorhom/bottom-sheet", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -101,7 +103,10 @@ jest.mock("@gorhom/bottom-sheet", () => {
       React.useImperativeHandle(ref, () => ({ snapToIndex: jest.fn() }));
       return <View {...props} testID="persistent-sheet" />;
     }),
-    BottomSheetScrollView: View,
+    BottomSheetScrollView: React.forwardRef((props: any, ref: any) => {
+      React.useImperativeHandle(ref, () => ({ scrollTo: mockScrollTo }));
+      return <View {...props} />;
+    }),
   };
 });
 
@@ -144,6 +149,7 @@ const totals = {
   ride_distance_meters: 3000,
   transfer_penalty_meters: 200,
   ranking_cost_meters: 520,
+  estimated_minutes: 38,
 };
 
 function detailFor(transferCount: TransferLimit): ItineraryDetail {
@@ -234,6 +240,14 @@ function renderRoute() {
 const previousFlag = process.env.EXPO_PUBLIC_EXPERIMENTAL_ITINERARIES_ENABLED;
 beforeEach(() => {
   mockDeviceLocation = origin;
+  // Resetting mocks after each test also clears the React Native defaults that skeletons read.
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(true);
+  jest
+    .mocked(AccessibilityInfo.addEventListener)
+    .mockReturnValue({ remove: jest.fn() } as never);
+  jest
+    .mocked(AppState.addEventListener)
+    .mockReturnValue({ remove: jest.fn() } as never);
   process.env.EXPO_PUBLIC_EXPERIMENTAL_ITINERARIES_ENABLED = "true";
   process.env.EXPO_PUBLIC_EXPERIMENTAL_IOS_MAPS_API_KEY = "test";
   useJourneyOriginStore.getState().clearOrigin();
@@ -288,10 +302,17 @@ it.each([0, 1, 2] as const)(
       expect(screen.getByTestId("itinerary-ride-1").props.strokeColor).toBe(
         "#2693FF",
       );
+    expect(map.props.showsUserLocation).toBe(true);
+    // Arrows wait until a ride is selected.
+    expect(screen.queryAllByTestId("ride-direction-arrow")).toHaveLength(0);
     const sheet = screen.getByTestId("persistent-sheet");
     expect(sheet.props.enableDynamicSizing).toBe(false);
-    expect(sheet.props.snapPoints).toHaveLength(3);
-    expect(screen.queryByTestId("solid-ride-0")).toBeNull();
+    expect(sheet.props.snapPoints).toHaveLength(2);
+    expect(screen.getByText("About 38 min")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Show journey steps/ }).props
+        .accessibilityState,
+    ).toEqual({ expanded: false });
     expect(screen.getByTestId("itinerary-search-coverage")).toBeTruthy();
     expect(screen.getByText("Going to")).toBeTruthy();
     expect(screen.getByText("Fixture business")).toBeTruthy();
@@ -319,23 +340,22 @@ it.each([0, 1, 2] as const)(
     await fireEvent(map, "onRegionChangeComplete");
     expect(mockFit).toHaveBeenCalledTimes(fitCount);
     await fireEvent.press(
-      screen.getByRole("button", { name: "Show journey steps" }),
+      screen.getByRole("button", { name: /Show journey steps/ }),
     );
     expect(screen.getAllByTestId(/^solid-ride-/)).toHaveLength(count + 1);
     expect(screen.queryAllByTestId(/^dotted-transfer-/)).toHaveLength(count);
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Focus ride J1" }),
-    );
-    expect(screen.getByTestId("itinerary-ride-0").props.strokeWidth).toBe(10);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    expect(screen.getByTestId("itinerary-ride-0").props.strokeWidth).toBe(12);
+    expect(screen.getAllByTestId("ride-direction-arrow")).toHaveLength(4);
     await waitFor(() => expect(mockFit).toHaveBeenCalled());
+    expect(screen.getByText(/times are approximate/)).toBeTruthy();
     await fireEvent.press(
-      screen.getByRole("button", { name: "Show full instructions" }),
+      screen.getByRole("button", { name: /Hide journey steps/ }),
     );
-    expect(screen.getByText(/Actual walking routes may differ/)).toBeTruthy();
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Collapse journey steps" }),
-    );
-    expect(screen.queryByTestId("solid-ride-0")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Show journey steps/ }),
+    ).toBeTruthy();
+    expect(mockScrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
     await fireEvent.press(
       screen.getByRole("button", { name: "Back to journeys" }),
     );
@@ -355,11 +375,13 @@ it("anchors bubble context to access points and supplies missing-landmark fallba
     ride.boarding = { ...ride.boarding, landmark: null };
     ride.alighting = { ...ride.alighting, landmark: null };
   });
-  expect(journeyLabels(detail).map((label) => label.text)).toEqual([
-    "Suggested boarding area",
-    "Suggested transfer area",
-    "Suggested transfer area",
-    "Suggested alighting area",
+  expect(
+    journeyLabels(detail).map(({ action, routeCode }) => [action, routeCode]),
+  ).toEqual([
+    ["Board", "J1"],
+    ["Transfer to", "J2"],
+    ["Transfer to", "J3"],
+    ["Get off", null],
   ]);
 });
 it("handles a stale signed selection without another search", async () => {
@@ -393,7 +415,7 @@ it("retains reviewed labels and renders missing landmarks safely", async () => {
   });
   const screen = await renderDetail();
   await screen.findByText("Toward End 1");
-  expect(screen.getByText("Head to boarding area")).toBeTruthy();
+  expect(screen.getByText("Walk to the boarding spot")).toBeTruthy();
   expect(getExperimentalItinerary).not.toHaveBeenCalled();
 });
 
@@ -432,9 +454,9 @@ it("consumes Android Back for selection, then sheet expansion, before leaving", 
   });
   const screen = await renderDetail(true);
   await fireEvent.press(
-    screen.getByRole("button", { name: "Show journey steps" }),
+    screen.getByRole("button", { name: /Show journey steps/ }),
   );
-  await fireEvent.press(screen.getByRole("button", { name: "Focus ride J1" }));
+  await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
   await act(() => {
     expect(handleBack()).toBe(true);
   });
@@ -442,7 +464,9 @@ it("consumes Android Back for selection, then sheet expansion, before leaving", 
   await act(() => {
     expect(handleBack()).toBe(true);
   });
-  expect(screen.queryByTestId("solid-ride-0")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /Show journey steps/ }),
+  ).toBeTruthy();
   expect(handleBack()).toBe(false);
   subscription.mockRestore();
 });
@@ -459,34 +483,177 @@ it("disables automatic headers only for screens with their own guide navigation"
     "Jeepney Guide",
   );
 });
-it("keeps access actions contextual and preserves the selected request coordinates", async () => {
-  const detail = detailFor(1);
-  jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("opened");
-  useItinerarySelectionStore.getState().select({
-    businessId: 12,
-    search: resultsFor(detail),
-    token: "access",
-    destinationName: "Fixture",
-    detail,
+describe("walking paths", () => {
+  const longWalk = {
+    ...walk,
+    straight_line_distance_meters: 225,
+    estimated_minutes: 3.9,
+  };
+  function openJourney(change: (detail: ItineraryDetail) => void = () => {}) {
+    const detail = detailFor(1);
+    detail.access_walk = { ...longWalk, path_token: "access-token" };
+    detail.egress_walk = { ...longWalk, path_token: "egress-token" };
+    change(detail);
+    useItinerarySelectionStore.getState().select({
+      businessId: 12,
+      search: resultsFor(detail),
+      token: "walks",
+      destinationName: "Fixture",
+      detail,
+    });
+    return renderDetail(true);
+  }
+  const path = {
+    status: "available" as const,
+    distance_meters: 332,
+    duration_seconds: 354,
+    // Google's documented example, which decodes to three points.
+    encoded_polyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+    warnings: ["Use caution"],
+  };
+  const lastStep = "Get off near Sample hall";
+
+  it("offers directions only for walks long enough to need them", async () => {
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("opened");
+    // The transfer walk is 10 m, so only the first and last walks have a link.
+    const screen = await openJourney();
+    const links = screen.getAllByRole("link", {
+      name: "Walking directions in Google Maps",
+    });
+    expect(links).toHaveLength(2);
+    await fireEvent.press(links[0]);
+    expect(openGoogleMapsWalkingDirections).toHaveBeenCalledWith(
+      walk.from,
+      walk.to,
+    );
+    expect(getItineraryWalkingPath).not.toHaveBeenCalled();
+    expect(screen.getAllByText("Local source")).toHaveLength(1);
   });
-  const screen = await renderDetail(true);
-  expect(screen.queryByText("Walking directions in Google Maps")).toBeNull();
-  await fireEvent.press(
-    screen.getByRole("button", { name: "Show journey steps" }),
-  );
-  await fireEvent.press(screen.getByRole("button", { name: "Focus ride J1" }));
-  await fireEvent.press(
-    screen.getByRole("button", { name: "Show full instructions" }),
-  );
-  expect(screen.queryByText("Walking directions in Google Maps")).toBeNull();
-  await fireEvent.press(screen.getByText("Head to boarding area"));
-  await fireEvent.press(screen.getByText("Walking directions in Google Maps"));
-  expect(openGoogleMapsWalkingDirections).toHaveBeenCalledWith(
-    walk.from,
-    walk.to,
-  );
-  expect(screen.queryByText(/Nearby landmark.*Sample hall/)).toBeNull();
-  expect(screen.getAllByText("Local source")).toHaveLength(1);
+
+  it("requests a path once, after its walk is selected, and draws it", async () => {
+    jest
+      .mocked(getItineraryWalkingPath)
+      .mockResolvedValue({ success: true, message: "", data: path });
+    const screen = await openJourney();
+    const line = () =>
+      screen.getByTestId("geometric-gap-2").props.coordinates as unknown[];
+    expect(line()).toEqual([walk.from, walk.to]);
+    expect(getItineraryWalkingPath).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("selected-step")).toBeNull();
+    expect(screen.getByText("About 38 min")).toBeTruthy();
+    expect(screen.getByText(/~90 m walk/)).toBeTruthy();
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Walk 332 m \(6 min\)/)).toBeTruthy();
+    expect(getItineraryWalkingPath).toHaveBeenCalledWith(12, "egress-token");
+    expect(line()).toHaveLength(5);
+    expect(line()[0]).toEqual(walk.from);
+    expect(line()[4]).toEqual(walk.to);
+    expect(screen.getByText("Use caution")).toBeTruthy();
+    expect(screen.getAllByTestId("selected-step")).toHaveLength(1);
+    // The path adds 107 m and 2 minutes to the estimates it replaces.
+    expect(screen.getByText("About 40 min")).toBeTruthy();
+    expect(screen.getByText(/~197 m walk/)).toBeTruthy();
+    // Another step keeps the loaded path, and returning does not request it again.
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    expect(line()).toHaveLength(5);
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "no suitable path",
+      { ...path, status: "no_route", encoded_polyline: null },
+    ],
+    ["a failed request", null],
+  ])("keeps the straight line after %s", async (_, data) => {
+    jest
+      .mocked(getItineraryWalkingPath)
+      .mockResolvedValue(
+        (data
+          ? { success: true, message: "", data }
+          : { success: false, message: "Unavailable", code: "ERROR" }) as never,
+      );
+    const screen = await openJourney();
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Exact path unavailable/)).toBeTruthy();
+    expect(screen.getByTestId("geometric-gap-2").props.coordinates).toEqual([
+      walk.from,
+      walk.to,
+    ]);
+    expect(screen.getAllByText("Walk about 225 m")).toHaveLength(2);
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests the path again after a temporary failure", async () => {
+    jest
+      .mocked(getItineraryWalkingPath)
+      .mockResolvedValueOnce({
+        success: true,
+        message: "",
+        data: { ...path, status: "timeout", encoded_polyline: null },
+      })
+      .mockResolvedValue({ success: true, message: "", data: path });
+    const screen = await openJourney();
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Exact path unavailable/)).toBeTruthy();
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Walk 332 m \(6 min\)/)).toBeTruthy();
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a failed handoff in the step whose link was pressed", async () => {
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("failed");
+    const screen = await openJourney();
+    const failed = /Could not open Google Maps/;
+    const order = () =>
+      screen
+        .getAllByText(/^Directions$|Could not open Google Maps|^Ride$/)
+        .map((node) => String(node.props.children).split(" ")[0]);
+    const links = () =>
+      screen.getAllByRole("link", {
+        name: "Walking directions in Google Maps",
+      });
+    await fireEvent.press(links()[0]);
+    expect(await screen.findByText(failed)).toBeTruthy();
+    expect(order().slice(0, 3)).toEqual(["Directions", "Could", "Ride"]);
+    await fireEvent.press(links()[1]);
+    await waitFor(() => expect(order().pop()).toBe("Could"));
+    expect(screen.getAllByText(failed)).toHaveLength(1);
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("opened");
+    await fireEvent.press(links()[1]);
+    await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+  });
+
+  it("scrolls to a ride that was pressed on the map", async () => {
+    const screen = await openJourney();
+    await fireEvent(
+      screen.getByRole("button", { name: /^Ride J2\./ }),
+      "onLayout",
+      { nativeEvent: { layout: { y: 240, height: 120 } } },
+    );
+    mockScrollTo.mockClear();
+    await fireEvent.press(screen.getByTestId("itinerary-ride-1"));
+    // The sheet has to open first.
+    expect(mockScrollTo).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId("persistent-sheet"), "onChange", 1);
+    expect(mockScrollTo).toHaveBeenLastCalledWith({ y: 240, animated: true });
+  });
+
+  it.each([
+    ["a short walk", { straight_line_distance_meters: 11 }],
+    ["an older server", { path_token: undefined }],
+    ["a prohibited stop", { status: "prohibited_access" as const }],
+  ])("does not request a path for %s", async (_, change) => {
+    const screen = await openJourney((detail) => {
+      detail.egress_walk = { ...detail.egress_walk, ...change };
+    });
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(getItineraryWalkingPath).not.toHaveBeenCalled();
+    expect(screen.queryByText(/walking path|Exact path/i)).toBeNull();
+  });
 });
 it("shows uncovered routes even when no work-limit flag was set", async () => {
   const detail = detailFor(0);
@@ -503,8 +670,7 @@ it("shows uncovered routes even when no work-limit flag was set", async () => {
     detail,
   });
   const screen = await renderDetail(true);
-  expect(screen.getByText(/Some routes excluded./)).toBeTruthy();
-  expect(screen.queryByText("Search ended early.")).toBeNull();
+  expect(screen.getByText("Other routes may also be available.")).toBeTruthy();
 });
 
 it("shows one guide header and binds each card to its own distance in backend order", async () => {
@@ -528,8 +694,8 @@ it("shows one guide header and binds each card to its own distance in backend or
   expect(screen.getAllByText("Jeepney Guide")).toHaveLength(1);
   expect(screen.getAllByRole("button", { name: "Go back" })).toHaveLength(1);
   expect(screen.queryByText("Jeepney itinerary preview")).toBeNull();
-  expect(screen.getByText(/~90 m walking estimate/)).toBeTruthy();
-  expect(screen.getByText(/~240 m walking estimate/)).toBeTruthy();
+  expect(screen.getByText(/~90 m walk/)).toBeTruthy();
+  expect(screen.getByText(/~240 m walk/)).toBeTruthy();
   expect(
     screen
       .getAllByRole("button", { name: /Open .* itinerary/ })
@@ -563,7 +729,7 @@ it("shows journey skeletons while search and signed map details are pending", as
   const options = await renderRoute();
   expect(await options.findByTestId("journey-cards-loading")).toBeTruthy();
   expect(options.queryByText("Finding journeys…")).toBeNull();
-  options.unmount();
+  await options.unmount();
   const detail = detailFor(1);
   useItinerarySelectionStore.getState().select({
     businessId: 12,
@@ -624,3 +790,189 @@ it.each([false, true])(
     );
   },
 );
+
+it("offers interchangeable routes on one card and in the journey steps", async () => {
+  const detail = detailFor(1);
+  detail.ride_legs[0].alternative_route_codes = ["04C", "04I"];
+  const result = resultsFor(detail);
+  result.options[0].alternative_routes = [["04C", "04I"], []];
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockResolvedValue({ success: true, message: "", data: result });
+  const options = await renderRoute();
+  await options.findByRole("button", {
+    name: "Open J1, 04C or 04I then J2 itinerary",
+  });
+  expect(options.getAllByText(/whichever comes first/)).toHaveLength(1);
+  expect(options.getByText(/^Take J1, 04C or 04I,/)).toBeTruthy();
+  await options.unmount();
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: result,
+    token: "choices",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail();
+  expect(
+    await screen.findByRole("button", { name: /^Ride J1, 04C or 04I\./ }),
+  ).toBeTruthy();
+});
+
+it.each([true, false])(
+  "places a walking suggestion beside jeepney options (recommended: %s)",
+  async (recommended) => {
+    const result = resultsFor(detailFor(0));
+    result.walking = {
+      straight_line_distance_meters: 320,
+      estimated_minutes: 6,
+      recommended,
+    };
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("failed");
+    jest
+      .mocked(searchExperimentalItineraries)
+      .mockResolvedValue({ success: true, message: "", data: result });
+    const screen = await renderRoute();
+    await screen.findByText("2 found");
+    const labels = screen
+      .getAllByRole("button", { name: /Walk there|itinerary/ })
+      .map((node) => node.props.accessibilityLabel.split(",")[0]);
+    expect(labels).toEqual(
+      recommended
+        ? ["Walk there", "Open J1 itinerary"]
+        : ["Open J1 itinerary", "Walk there"],
+    );
+    await fireEvent.press(screen.getByTestId("walking-suggestion"));
+    expect(openGoogleMapsWalkingDirections).toHaveBeenCalledWith(
+      origin,
+      destination,
+    );
+    expect(await screen.findByText(/Could not open Google Maps/)).toBeTruthy();
+  },
+);
+
+it("shows only the walk when every ride would need as much walking", async () => {
+  const result = resultsFor(detailFor(0));
+  result.options = [];
+  result.reason = "walking_is_shorter";
+  result.walking = {
+    straight_line_distance_meters: 104,
+    estimated_minutes: 2,
+    recommended: true,
+  };
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockResolvedValue({ success: true, message: "", data: result });
+  const screen = await renderRoute();
+  expect(await screen.findByTestId("walking-suggestion")).toBeTruthy();
+  expect(screen.getByText("1 found")).toBeTruthy();
+  expect(screen.queryByText("No journey suggestion yet")).toBeNull();
+  expect(screen.queryByTestId("itinerary-search-coverage")).toBeNull();
+});
+
+it("names spots by corner and landmark and shows the merchant's directions", async () => {
+  const detail = detailFor(1);
+  const named = (corner: string | null, landmark: string | null) => ({
+    ...access,
+    landmark: null,
+    spot_name: corner || landmark ? { corner, landmark } : null,
+  });
+  detail.ride_legs[0].boarding = named(
+    "Colon St. corner Osmeña Blvd.",
+    "Metro",
+  );
+  detail.ride_legs[0].alighting = named(null, null);
+  detail.ride_legs[1].boarding = named(null, "Carbon Market");
+  detail.ride_legs[1].alighting = named("Mabini St. corner Colon St.", null);
+  detail.transfers[0].walk = { ...walk, straight_line_distance_meters: 40 };
+  detail.arrival_landmark = {
+    id: 1,
+    name: "Blue gate",
+    ...destination,
+    access_directions: "Enter beside the bakery.",
+  };
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: resultsFor(detail),
+    token: "named",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail();
+  expect(
+    await screen.findByText("Walk to Colon St. corner Osmeña Blvd."),
+  ).toBeTruthy();
+  expect(screen.getByText("Walk about 10 m · Near Metro")).toBeTruthy();
+  expect(screen.getByText("Get off at the suggested spot")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Approximate spot · Walk about 40 m to a spot near Carbon Market for J2",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText("Get off at Mabini St. corner Colon St."),
+  ).toBeTruthy();
+  expect(screen.getByText("Enter beside the bakery.")).toBeTruthy();
+  expect(screen.getByText(/OpenStreetMap contributors/)).toBeTruthy();
+  expect(screen.queryByText("Google Maps")).toBeNull();
+});
+
+it.each([
+  ["same corner with a small gap", "Colon St. corner Mabini St.", 12, true],
+  ["same corner too far apart", "Colon St. corner Mabini St.", 60, false],
+  ["another corner", "Colon St. corner Osmeña Blvd.", 12, false],
+])("describes a transfer at the %s", async (_, corner, gap, sameSpot) => {
+  const detail = detailFor(1);
+  const spot = (name: string) => ({
+    ...access,
+    landmark: null,
+    spot_name: { corner: name, landmark: null },
+  });
+  detail.ride_legs[0].alighting = spot("Colon St. corner Mabini St.");
+  detail.ride_legs[1].boarding = spot(corner);
+  detail.ride_legs[1].alternative_route_codes = ["04C"];
+  detail.transfers[0].walk = { ...walk, straight_line_distance_meters: gap };
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: resultsFor(detail),
+    token: "transfer",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail();
+  expect(
+    await screen.findByText(
+      `${sameSpot ? "Transfer" : "Get off"} at Colon St. corner Mabini St.`,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      sameSpot
+        ? "Get off and catch J2 or 04C nearby"
+        : `Walk about ${gap} m to ${corner} for J2 or 04C`,
+    ),
+  ).toBeTruthy();
+});
+
+it("shows distances when the server sends no trip time", async () => {
+  const detail = detailFor(0);
+  detail.totals = { ...totals, estimated_minutes: undefined };
+  const result = resultsFor(detail);
+  result.options[0].estimated_minutes = undefined;
+  jest
+    .mocked(searchExperimentalItineraries)
+    .mockResolvedValue({ success: true, message: "", data: result });
+  const options = await renderRoute();
+  expect(await options.findByText("3.0 km ride")).toBeTruthy();
+  expect(options.queryByText(/min$/)).toBeNull();
+  await options.unmount();
+  useItinerarySelectionStore.getState().select({
+    businessId: 12,
+    search: result,
+    token: "no-time",
+    destinationName: "Fixture",
+    detail,
+  });
+  const screen = await renderDetail(true);
+  expect(screen.getByText("3.0 km ride")).toBeTruthy();
+});

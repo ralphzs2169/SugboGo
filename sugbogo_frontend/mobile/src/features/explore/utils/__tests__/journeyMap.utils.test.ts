@@ -1,0 +1,154 @@
+import {
+  arrangeBubbles,
+  boxesOverlap,
+  journeyCorners,
+  markerBox,
+  rideDirectionArrows,
+  sampleLine,
+  screenProjector,
+} from "../journeyMap.utils";
+
+const start = { latitude: 10.3, longitude: 123.9 };
+const move = (north: number, east: number) => ({
+  latitude: start.latitude + north,
+  longitude: start.longitude + east,
+});
+
+describe("journey map geometry", () => {
+  it.each([
+    ["north", move(0.01, 0), 0],
+    ["east", move(0, 0.01), 90],
+    ["south", move(-0.01, 0), 180],
+    ["west", move(0, -0.01), 270],
+  ])("points arrows %s in travel order", (_, end, bearing) => {
+    const arrows = rideDirectionArrows([start, end]);
+    expect(arrows).toHaveLength(4);
+    for (const arrow of arrows) expect(arrow.bearing).toBeCloseTo(bearing, 1);
+  });
+
+  it("follows each part of a bending route", () => {
+    const bearings = rideDirectionArrows([
+      start,
+      move(0.008, 0),
+      move(0.008, 0.008),
+    ]).map(({ bearing }) => bearing);
+    [0, 0, 90, 90].forEach((bearing, index) =>
+      expect(bearings[index]).toBeCloseTo(bearing, 1),
+    );
+  });
+
+  it("spaces arrows by distance and tolerates repeated points", () => {
+    const arrows = rideDirectionArrows([
+      start,
+      start,
+      move(0.001, 0),
+      move(0.008, 0),
+    ]);
+    arrows.forEach(({ coordinate }, index) =>
+      expect(coordinate.latitude).toBeCloseTo(10.301 + index * 0.002, 5),
+    );
+    expect(rideDirectionArrows([start, start])).toEqual([]);
+  });
+
+  it("projects a coordinate from three corners, even on a rotated map", () => {
+    const corners = journeyCorners([start, move(0.02, 0.04)]);
+    const project = screenProjector(corners, [
+      { x: 100, y: 500 },
+      { x: 100, y: 100 },
+      { x: 300, y: 500 },
+    ]);
+    const point = project(move(0.01, 0.01));
+    expect(point.x).toBeCloseTo(200);
+    expect(point.y).toBeCloseTo(400);
+    // A trip at a single point still has a usable area.
+    const [southWest, southEast, northWest] = journeyCorners([start]);
+    expect(southEast.longitude).toBeGreaterThan(southWest.longitude);
+    expect(northWest.latitude).toBeGreaterThan(southWest.latitude);
+  });
+
+  describe("bubble placement", () => {
+    const space = {
+      dots: [],
+      pictures: [],
+      line: [],
+      visible: { left: 0, right: 400, top: 0, bottom: 600 },
+    };
+    const point = { x: 200, y: 300 };
+    const bubble = { point, width: 100, height: 26 };
+    const line = sampleLine([point, { x: 200, y: 0 }]);
+
+    it("keeps off the route", () => {
+      expect(arrangeBubbles([bubble], space)).toEqual(["above"]);
+      expect(arrangeBubbles([bubble], { ...space, line })).toEqual(["right"]);
+    });
+
+    it("keeps off pictures and inside the visible map", () => {
+      const picture = markerBox({ x: 260, y: 320 }, { width: 36, above: 50 });
+      expect(
+        arrangeBubbles([bubble], { ...space, line, pictures: [picture] }),
+      ).toEqual(["left"]);
+      expect(
+        arrangeBubbles([{ ...bubble, point: { x: 390, y: 20 } }], space),
+      ).toEqual(["left"]);
+    });
+
+    it("prefers covering a little of the route to running off the screen", () => {
+      const nearEdge = { x: 345, y: 300 };
+      const picture = markerBox({ x: 270, y: 320 }, { width: 36, above: 50 });
+      const [side] = arrangeBubbles([{ ...bubble, point: nearEdge }], {
+        ...space,
+        pictures: [picture],
+        line: sampleLine([nearEdge, { x: 345, y: 0 }]),
+      });
+      expect(side).toBe("below");
+      const [covering] = arrangeBubbles([{ ...bubble, point: nearEdge }], {
+        ...space,
+        pictures: [picture],
+        line: sampleLine([
+          { x: 345, y: 0 },
+          { x: 345, y: 600 },
+        ]),
+      });
+      expect(covering).toBe("above");
+    });
+
+    it("moves one bubble to make room for another", () => {
+      // The second bubble only fits on the left, where the first would be above.
+      const first = { ...bubble, point: { x: 230, y: 335 } };
+      const second = { ...bubble, point: { x: 350, y: 300 } };
+      const route = sampleLine([
+        { x: 350, y: 0 },
+        { x: 350, y: 600 },
+      ]);
+      const [firstSide, secondSide] = arrangeBubbles([first, second], {
+        ...space,
+        line: route,
+      });
+      expect(secondSide).toBe("left");
+      expect(firstSide).not.toBe("above");
+    });
+
+    it("leaves out a bubble without space unless it is open", () => {
+      const crowd = Array.from({ length: 5 }, () => bubble);
+      const sides = arrangeBubbles(crowd, space);
+      expect(sides.filter((side) => side === null)).toHaveLength(1);
+      expect(new Set(sides).size).toBe(5);
+      const covered = {
+        ...space,
+        pictures: [markerBox(point, { width: 400, above: 300, below: 300 })],
+      };
+      expect(arrangeBubbles([bubble], covered)).toEqual([null]);
+      expect(
+        arrangeBubbles([{ ...bubble, required: true }], covered),
+      ).not.toEqual([null]);
+    });
+  });
+
+  it("detects a label covering a nearby pin", () => {
+    const label = markerBox({ x: 100, y: 100 }, { width: 160, above: 86 });
+    const pin = { width: 36, above: 50 };
+    expect(boxesOverlap(label, markerBox({ x: 100, y: 120 }, pin))).toBe(true);
+    expect(boxesOverlap(label, markerBox({ x: 100, y: 160 }, pin))).toBe(false);
+    expect(boxesOverlap(label, markerBox({ x: 210, y: 100 }, pin))).toBe(false);
+  });
+});

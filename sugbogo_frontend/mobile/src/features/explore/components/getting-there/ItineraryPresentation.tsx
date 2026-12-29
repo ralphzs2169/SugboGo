@@ -75,36 +75,27 @@ export function ItineraryCoverageNotice({
   const c = result.coverage;
   const partial =
     result.max_transfers > 0 && (c.variants_outside_graph?.length ?? 0) > 0;
+  const incomplete = Boolean(
+    partial || c.incomplete_reason || c.alternatives_unchecked,
+  );
   const messages = [];
-  if (partial)
-    messages.push(
-      compact
-        ? "Some routes excluded."
-        : "Some routes are not included in this preview.",
-    );
-  if (c.incomplete_reason === "candidate_budget")
-    messages.push(
-      compact
-        ? "Search ended early."
-        : "The search ended early before checking all options.",
-    );
-  else if (c.incomplete_reason === "connection_budget" && !partial)
-    messages.push("The search could not check every connection.");
-  if (
-    (!compact || !messages.length) &&
-    (c.alternatives_unchecked || c.incomplete_reason || partial)
-  )
-    messages.push(
-      compact ? "Limited search coverage." : "More options may be available.",
-    );
-  if (compact && messages.length)
-    messages.push("More routes may be available.");
+  if (compact) {
+    if (incomplete) messages.push("Other routes may also be available.");
+  } else {
+    if (partial)
+      messages.push("Some routes are not included in this preview.");
+    if (c.incomplete_reason === "candidate_budget")
+      messages.push("The search ended early before checking all options.");
+    else if (c.incomplete_reason === "connection_budget" && !partial)
+      messages.push("The search could not check every connection.");
+    if (incomplete) messages.push("More options may be available.");
+  }
   return messages.length ? (
     <AppText
       testID="itinerary-search-coverage"
       className={
         compact
-          ? "text-xs leading-5 text-text-secondary"
+          ? "text-sm leading-5 text-text-secondary"
           : "text-center text-xs leading-5 text-text-secondary"
       }
       accessibilityLiveRegion="polite"

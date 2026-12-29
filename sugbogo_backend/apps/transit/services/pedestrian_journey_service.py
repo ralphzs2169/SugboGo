@@ -1,7 +1,7 @@
 """Evaluate a bounded geometric itinerary shortlist with request-scoped Google data."""
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from time import monotonic
@@ -23,6 +23,7 @@ from apps.transit.services.coordinate_journey_service import (
     CoordinateJourneyService,
     coordinate_journey_corridor,
     coordinate_journey_rank,
+    journey_ranking_cost_meters,
 )
 from apps.transit.services.coordinate_route_matching_service import validate_distance
 from apps.transit.services.pedestrian_access_service import (
@@ -197,10 +198,14 @@ class PedestrianJourneyEvaluation:
 
     @property
     def ranking_cost_meters(self) -> float:
-        """Combine evaluated access distances with the existing transfer penalty."""
+        """Combine evaluated access distances with the ride and transfer costs."""
         if not self.walking_evaluated:
             return self.journey.ranking_cost_meters
-        return sum(walk.ranking_distance_meters for walk in self.walks) + self.journey.transfer_penalty_meters
+        return journey_ranking_cost_meters(
+            walking_distance_meters=sum(walk.ranking_distance_meters for walk in self.walks),
+            ride_distance_meters=self.journey.total_ride_distance_meters,
+            transfer_penalty_meters=self.journey.transfer_penalty_meters,
+        )
 
 
 class _EvaluationRequests:
@@ -539,8 +544,12 @@ class PedestrianJourneyService:
         evaluation_limits: PedestrianEvaluationLimits = PedestrianEvaluationLimits(),
         direct_journeys: Iterable[CoordinateJeepneyJourney] = (),
         evaluate_walking: bool = True,
+        named_points: Collection[tuple[float, float]] = (),
     ) -> list[PedestrianJourneyEvaluation]:
-        """Evaluate an existing bounded shortlist without repeating geometric discovery."""
+        """Evaluate an existing bounded shortlist without repeating geometric discovery.
+
+        Points that already have a name do not need a landmark request.
+        """
         evaluation_limits.validate()
         requests_for_search = _EvaluationRequests(evaluation_limits)
         evidence = access_evidence if access_evidence is not None else {}
@@ -579,8 +588,14 @@ class PedestrianJourneyService:
                 ride_access=tuple(
                     replace(
                         ride,
-                        boarding_landmark=requests_for_search.landmark(ride.boarding),
-                        alighting_landmark=requests_for_search.landmark(ride.alighting),
+                        **{
+                            name: requests_for_search.landmark(location)
+                            for name, location in (
+                                ("boarding_landmark", ride.boarding),
+                                ("alighting_landmark", ride.alighting),
+                            )
+                            if location.route_position.point.coords not in named_points
+                        },
                     )
                     for ride in result.ride_access
                 ),
