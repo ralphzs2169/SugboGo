@@ -491,7 +491,9 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
         (node) => node.textContent === count,
       ),
     );
-    assert.ok(card.querySelector("p").textContent.includes(scope));
+    // The caption sits directly below the shared card's number.
+    const caption = card.querySelector(".text-3xl").nextElementSibling;
+    assert.ok(caption.textContent.includes(scope));
   }
   assert.match(
     overview.querySelector(".grid").className,
