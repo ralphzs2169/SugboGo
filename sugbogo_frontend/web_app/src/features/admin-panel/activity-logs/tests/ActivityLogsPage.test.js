@@ -244,7 +244,7 @@ test("page consumes the normalized list and existing table/pagination components
   await render();
   await until(() => container.textContent.includes("Recorded Administrator"));
   assert.equal(document.title, "Activity Logs | SugboGo Admin");
-  assert.match(container.textContent, /View and track significant actions across SugboGo\./);
+  assert.match(container.querySelector('[aria-label="About Activity Logs"]').getAttribute("data-tooltip-content"), /Important actions recorded across SugboGo\./);
   assert.deepEqual(
     [...container.querySelectorAll("th")].map((cell) => cell.textContent),
     ["Date & Time", "Actor", "Role", "Module", "Action", "Target", "Outcome", "Actions"],
@@ -786,7 +786,7 @@ test("table and drawer clarify cross-role activity, resubmissions, and affected 
     };
   await render();
   await until(() => container.querySelectorAll("tbody tr").length === 6);
-  assert.match(container.textContent, /Categories describe the activity/);
+  assert.match(container.querySelector('[aria-label="About Activity Logs"]').getAttribute("data-tooltip-content"), /Categories describe the activity/);
   const rows = [...container.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td"));
   assert.equal(rows[0][5].textContent, "Business #15");
   assert.equal(rows[0][2].textContent, "Merchant");
