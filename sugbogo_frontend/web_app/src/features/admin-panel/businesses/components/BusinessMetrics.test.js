@@ -286,10 +286,10 @@ test("missing metric fields remain unavailable without fabricated zeroes", async
   client.setQueryData(queryKey, { as_of: fixture().as_of });
   await render(React.createElement(Metrics));
   assert.deepEqual(
-    [...container.querySelectorAll(".tabular-nums")].map((value) => value.textContent),
+    [...container.querySelectorAll(".text-3xl")].map((value) => value.textContent),
     ["Unavailable", "Unavailable", "Unavailable", "Unavailable"],
   );
-  assert.doesNotMatch(container.textContent, /Prev\.|more|fewer/);
+  assert.doesNotMatch(container.textContent, /previous period|more|fewer/);
 });
 
 test("application approval and every update approval/rejection invalidate the overview cache", async () => {
