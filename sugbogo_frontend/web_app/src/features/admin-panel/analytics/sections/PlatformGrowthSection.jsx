@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { Info, Minus, TrendingUp } from "lucide-react";
+import { Minus, TrendingUp } from "lucide-react";
 import { FaCaretDown, FaCaretUp } from "react-icons/fa6";
 import { ReferenceArea } from "recharts";
 
 import { getMetricVariant } from "../../constants/metricVariants";
-import Tooltip from "@/shared/components/actions/Tooltip";
+import InfoTooltip from "../../components/InfoTooltip";
 import AnalyticsTooltip from "../components/AnalyticsTooltip";
 import AnalyticsReportFooter from "../components/AnalyticsReportFooter";
 import AnalyticsPeriodLabel from "../components/AnalyticsPeriodLabel";
@@ -101,28 +101,7 @@ function GrowthStatistics({ activity }) {
             <dt className="flex min-h-8 flex-wrap items-center gap-x-1 text-xs font-medium leading-5 text-text-secondary">
               <span className="text-sm text-text-primary">{series.title}</span>
               {series.explanation && (
-                <Tooltip
-                  content={series.explanation}
-                  place="top"
-                  asChild
-                  openOnClick
-                  closeEvents={{ blur: true }}
-                  globalCloseEvents={{
-                    escape: true,
-                    clickOutsideAnchor: true,
-                    scroll: true,
-                    resize: true,
-                  }}
-                  className="!z-50 max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal !px-3 !py-2 leading-relaxed"
-                >
-                  <button
-                    type="button"
-                    aria-label={`About ${series.title}`}
-                    className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
-                  >
-                    <Info aria-hidden="true" className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
+                <InfoTooltip title={series.title} text={series.explanation} />
               )}
             </dt>
             <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-1">

@@ -290,11 +290,11 @@ function card(title) {
 test("four fixed inventories, final columns, and canonical counts survive tab changes", async () => {
   await render();
   assert.equal(container.querySelector("h1").textContent, "Business Taxonomy Management");
-  assert.match(container.textContent, /Manage business clusters, categories, and specialty tags used throughout SugboGo, and the discovery shortcuts shown to Explorers\./);
+  assert.match(container.querySelector('[aria-label="About Business Taxonomy Management"]').getAttribute("data-tooltip-content"), /business clusters, categories, and specialty tags used across SugboGo, and the discovery shortcuts shown to Explorers\./);
   assert.match(card("Total Clusters").textContent, /Total Clusters2Business groupings/);
   assert.match(card("Total Categories").textContent, /Total Categories2Business classifications/);
   assert.match(card("Specialty Tags").textContent, /Specialty Tags2Available specialty labels/);
-  assert.match(card("Classified Businesses").textContent, /Classified Businesses12Total retained businesses/);
+  assert.match(card("Classified Businesses").textContent, /Classified Businesses12All businesses on record/);
   assert.deepEqual(headers(), ["No.", "Cluster", "Categories", "Businesses", "Date Added", "Actions"]);
   const tabs = container.querySelector('[role="tablist"]');
   const managementContainer = tabs.closest(".rounded-2xl");

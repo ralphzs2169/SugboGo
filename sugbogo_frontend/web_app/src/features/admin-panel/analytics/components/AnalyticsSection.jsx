@@ -3,11 +3,13 @@ import { Info, LoaderCircle } from "lucide-react";
 import Button from "@/shared/components/Button";
 import Tooltip from "@/shared/components/actions/Tooltip";
 import DataErrorState from "@/shared/components/errors/DataErrorState";
+import InfoTooltip from "../../components/InfoTooltip";
 import AnalyticsDataNotice from "./AnalyticsDataNotice";
 import AnalyticsReportSkeleton from "./AnalyticsReportSkeleton";
 import AnalyticsDisclosure from "./AnalyticsDisclosure";
 
 /** Frames an independent report with explicit data states and retained refresh content.
+ * The description shows in the info icon; `onAbout` also opens the full explanation.
  * Fetching and notifications remain owned by the consuming hook and page.
  */
 export default function AnalyticsSection({
@@ -20,7 +22,6 @@ export default function AnalyticsSection({
   information,
   onAbout,
   aboutDisabled = false,
-  aboutTooltip,
   isLoading = false,
   isFetching = false,
   hasData = false,
@@ -110,9 +111,10 @@ export default function AnalyticsSection({
           <div className="flex items-center gap-1">
             <h2 id={headingId} className="text-base font-semibold text-text-primary">{TitleIcon ? <span className="flex items-center gap-2"><TitleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />{title}</span> : title}</h2>
             {information}
-            {aboutTooltip && aboutButton ? (
+            {!aboutButton && description && <InfoTooltip title={title} text={description} />}
+            {description && aboutButton ? (
               <Tooltip
-                content={aboutTooltip}
+                content={`${description} Select for more details.`}
                 place="top"
                 asChild
                 className="!z-50 max-w-[min(20rem,calc(100vw-2rem))] whitespace-normal !px-3 !py-2 leading-relaxed"
@@ -121,7 +123,7 @@ export default function AnalyticsSection({
               </Tooltip>
             ) : aboutButton}
           </div>
-          {description && <p id={descriptionId} className="mt-1 text-xs leading-relaxed text-text-secondary">{description}</p>}
+          {description && <p id={descriptionId} className="sr-only">{description}</p>}
         </div>
         <div className="flex max-w-full flex-wrap items-end gap-2">
           {controls}

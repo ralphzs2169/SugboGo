@@ -3,6 +3,7 @@ import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import { Building2, List } from "lucide-react";
 
 import PageHeader from "../components/PageHeader";
+import SectionHeading from "../components/SectionHeading";
 import BusinessManagementTable from "../businesses/components/BusinessManagementTable";
 import BusinessMetrics from "../businesses/components/BusinessMetrics";
 
@@ -31,23 +32,17 @@ export default function BusinessesPage() {
       {/* Business overview */}
       <PageLoadScope>
         <section className="mb-8">
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <Building2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Business Overview
-          </h2>
-          <p className="-mt-2 mb-3 text-xs text-text-secondary">
-            Current business state and month-to-date activity · PHT
-          </p>
-
+          <SectionHeading
+            icon={Building2}
+            title="Business Overview"
+            information="Current business counts. New Businesses counts this month so far and compares it with the same part of last month. Times are in PHT."
+          />
           <BusinessMetrics />
         </section>
 
         {/* Business directory */}
         <section>
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Business Directory
-          </h2>
+          <SectionHeading icon={List} title="Business Directory" />
 
           <BusinessManagementTable />
         </section>

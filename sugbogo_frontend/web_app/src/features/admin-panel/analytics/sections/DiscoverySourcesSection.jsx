@@ -56,8 +56,7 @@ export default function DiscoverySourcesSection({ period }) {
         onAbout={() => setMode("about")}
         aboutDisabled={!data}
         title={TITLE}
-        description="Where explorers first accessed business profiles each day."
-        aboutTooltip="Shows the first recorded source per explorer and business each UTC day. Subsequent visits that day are deduplicated."
+        description="Where explorers first opened each business profile each day. Later visits to the same business that day are not counted again."
         compact
         {...state}
         unavailable={unavailable} unavailableMessage="First profile visit sources are unavailable. This does not mean zero visits."

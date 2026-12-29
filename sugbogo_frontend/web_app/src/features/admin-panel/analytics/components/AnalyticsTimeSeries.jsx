@@ -96,8 +96,8 @@ export function AnalyticsSeriesValues({ title, rows = [], lines, label }) {
       <div className="mt-2 max-h-80 overflow-y-auto">
         <AnalyticsExactTable caption={title} rows={rows} columns={[
           { key: "date", label: "Calendar bucket", render: (row) => row.date },
-          { key: "start", label: "Effective start · Manila", render: (row) => formatTimestamp(row.start) },
-          { key: "end_exclusive", label: "Exclusive end · Manila", render: (row) => formatTimestamp(row.end_exclusive) },
+          { key: "start", label: "Effective start · PHT", render: (row) => formatTimestamp(row.start) },
+          { key: "end_exclusive", label: "Exclusive end · PHT", render: (row) => formatTimestamp(row.end_exclusive) },
           ...lines.map((line) => ({ key: line.key, label: line.label, render: (row) => formatCount(row[line.key]) })),
         ]} />
       </div>

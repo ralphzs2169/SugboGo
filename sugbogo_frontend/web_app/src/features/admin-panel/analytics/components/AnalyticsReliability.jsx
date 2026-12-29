@@ -9,8 +9,8 @@ export default function AnalyticsReliability({ meta, title, snapshotAt }) {
     <div className="space-y-2 text-sm text-text-secondary">
       {/* Reliability messages reflect metadata rather than inferring capture from updates. */}
       <h3 className="flex items-center gap-2 font-semibold text-text-primary"><Shield aria-hidden="true" className="h-4 w-4 shrink-0 text-text-secondary" />Data reliability</h3>
-      <p>Last updated: {formatTimestamp(meta?.generated_at ?? snapshotAt)} Philippine time.</p>
-      <p>Latest confirmed data: {meta?.data_through ? `${formatTimestamp(meta.data_through)} Philippine time` : "Not available. The latest fully captured date has not been confirmed."}</p>
+      <p>Last updated: {formatTimestamp(meta?.generated_at ?? snapshotAt)} PHT.</p>
+      <p>Latest confirmed data: {meta?.data_through ? `${formatTimestamp(meta.data_through)} PHT` : "Not available. The latest fully captured date has not been confirmed."}</p>
       {reliabilityMessages(meta, title).map((message) => <p key={message}>{message}</p>)}
     </div>
   );
