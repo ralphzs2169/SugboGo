@@ -76,7 +76,11 @@ def _spot_name(name):
     """Expose the street corner and landmark that identify a suggested spot."""
     if name is None:
         return None
-    return {"corner": name.corner, "landmark": name.landmark}
+    return {
+        "corner": name.corner,
+        "landmark": name.landmark,
+        "landmark_location": _coordinate(name.landmark_point),
+    }
 
 
 def _access(location, landmark, spot_names):

@@ -985,11 +985,18 @@ class ExperimentalItineraryViewTests(TestCase):
         first, second = detail["ride_legs"]
         self.assertEqual(
             first["boarding"]["spot_name"],
-            {"corner": "First St. corner Main St.", "landmark": "Town Market"},
+            {
+                "corner": "First St. corner Main St.",
+                "landmark": "Town Market",
+                "landmark_location": {"latitude": 10.3102, "longitude": 123.9016},
+            },
         )
         self.assertAlmostEqual(first["boarding"]["route_position"]["longitude"], 123.9015, places=5)
         for access in (first["alighting"], second["boarding"]):
-            self.assertEqual(access["spot_name"], {"corner": "Main St. corner North Rd.", "landmark": None})
+            self.assertEqual(
+                access["spot_name"],
+                {"corner": "Main St. corner North Rd.", "landmark": None, "landmark_location": None},
+            )
         self.assertAlmostEqual(second["alighting"]["route_position"]["latitude"], 10.3278, places=5)
         # The list and the details describe the same moved spots.
         self.assertNotAlmostEqual(option["ride_distance_meters"], before["ride_distance_meters"], places=0)
@@ -1023,6 +1030,10 @@ class ExperimentalItineraryViewTests(TestCase):
         alighting = detail["ride_legs"][0]["alighting"]
         self.assertAlmostEqual(alighting["route_position"]["longitude"], 123.9174, places=5)
         self.assertEqual(alighting["spot_name"]["landmark"], "Blue gate")
+        self.assertEqual(
+            alighting["spot_name"]["landmark_location"],
+            {"latitude": 10.3102, "longitude": 123.9174},
+        )
         self.assertEqual(detail["arrival_landmark"]["access_directions"], "Enter beside the bakery.")
 
     def test_places_absence_or_failure_preserves_geometry_and_coordinates(self):

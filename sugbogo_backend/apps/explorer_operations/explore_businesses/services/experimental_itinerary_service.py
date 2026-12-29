@@ -743,6 +743,7 @@ def _spot_names(journey, arrival):
         names[final.coords] = SpotName(
             corner=current.corner if current else None,
             landmark=arrival.BLMK_NAME,
+            landmark_point=arrival.BLMK_POINT,
         )
     return names
 
