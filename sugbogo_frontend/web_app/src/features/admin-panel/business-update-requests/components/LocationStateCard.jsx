@@ -8,6 +8,9 @@ export default function LocationStateCard({ title, snapshot }) {
         {location?.address || "Address unavailable"}
       </p>
       <p className="mt-1 text-xs text-text-secondary">
+        Barangay: {location?.barangay || "Not provided"}
+      </p>
+      <p className="mt-1 text-xs text-text-secondary">
         {[location?.city, location?.province, location?.postal_code]
           .filter(Boolean)
           .join(", ")}

@@ -35,6 +35,21 @@ const location = {
   postal_code: "6000",
 };
 
+test("barangay-only edits are visible and stale barangay baselines are rejected", () => {
+  const previous = { ...location, barangay: "Lahug" };
+  const proposed = { ...previous, barangay: "Mabolo" };
+  assert.deepEqual(getLocationFieldChanges(previous, proposed), [
+    { field: "barangay", previous: "Lahug", proposed: "Mabolo" },
+  ]);
+  assert.equal(
+    locationBaselineMatches(
+      { location: proposed, landmarks: [] },
+      { location: previous, landmarks: [] },
+    ),
+    false,
+  );
+});
+
 function landmark(id, name) {
   return {
     id,

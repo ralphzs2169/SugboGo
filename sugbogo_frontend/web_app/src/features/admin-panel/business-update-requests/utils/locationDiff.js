@@ -2,6 +2,7 @@ const LOCATION_FIELDS = [
   "latitude",
   "longitude",
   "address",
+  "barangay",
   "city",
   "province",
   "postal_code",
