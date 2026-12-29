@@ -4,18 +4,29 @@ import { useQueries } from "@tanstack/react-query";
 import { throwOnApiError } from "@/shared/utils/throwOnApiError";
 
 import { getItineraryWalkingPath } from "../api/experimentalItinerary.service";
-import type { ItineraryDetail } from "../types/experimentalItinerary.types";
+import type {
+  ItineraryDetail,
+  WalkStatus,
+} from "../types/experimentalItinerary.types";
 import {
   isGuidedWalk,
   journeyWalks,
   readWalkingPath,
 } from "../utils/walkingPath.utils";
 
+/** The same request can succeed later, so these must not be kept as the walk's answer. */
+const TEMPORARY_FAILURES: WalkStatus[] = [
+  "timeout",
+  "quota_or_billing",
+  "provider_error",
+];
+
 /**
  * Load the path of the selected walk and keep the paths loaded before it.
  *
- * Each request is billed, so a path is requested once, without retries, and
- * only after the passenger selects its walk.
+ * Each request is billed, so a path is requested only after the passenger
+ * selects its walk. A temporary failure is requested again only when the
+ * passenger selects the walk again.
  */
 export default function useWalkingPaths(
   detail: ItineraryDetail,
@@ -30,6 +41,8 @@ export default function useWalkingPaths(
           detail.business_id,
           walk.path_token ?? "",
         ).then(throwOnApiError);
+        if (TEMPORARY_FAILURES.includes(response.status))
+          throw new Error(`Walking path unavailable: ${response.status}`);
         return readWalkingPath(walk, response);
       },
       enabled:

@@ -199,32 +199,47 @@ function TimelineRow({
 /** Offer live navigation in Google Maps for a walk that is long enough to need it. */
 function DirectionsLink({
   walk,
+  hasFailed,
   onOpen,
 }: {
   walk: ItineraryWalk;
+  hasFailed: boolean;
   onOpen?: (walk: ItineraryWalk) => void;
 }) {
   if (!onOpen || !isGuidedWalk(walk)) return null;
   return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel="Walking directions in Google Maps"
-      hitSlop={{ left: 8, right: 12 }}
-      onPress={() => onOpen(walk)}
-      // The padding makes a 44 px tap area without adding space around the text.
-      className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
-    >
-      <AppText weight="bold" className="text-xs leading-5 text-brand">
-        Directions
-      </AppText>
-      <MaterialCommunityIcons
-        name="arrow-top-right"
-        size={14}
-        color={theme.extends.colors.brand}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
-    </Pressable>
+    <>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Walking directions in Google Maps"
+        hitSlop={{ left: 8, right: 12 }}
+        onPress={() => onOpen(walk)}
+        // The padding makes a 44 px tap area without adding space around the text.
+        className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
+      >
+        <AppText weight="bold" className="text-xs leading-5 text-brand">
+          Directions
+        </AppText>
+        <MaterialCommunityIcons
+          name="arrow-top-right"
+          size={14}
+          color={theme.extends.colors.brand}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+      </Pressable>
+      {hasFailed && (
+        // The message sits over the link's tap area, so it must let taps through.
+        <View pointerEvents="none">
+          <AppText
+            accessibilityLiveRegion="polite"
+            className="mt-1 text-xs leading-5 text-text-error"
+          >
+            Could not open Google Maps. Try again.
+          </AppText>
+        </View>
+      )}
+    </>
   );
 }
 
@@ -236,6 +251,7 @@ export function JourneyTimeline({
   onSelectRide,
   onSelectAccess,
   onOpenDirections,
+  failedDirections,
   onStepPosition,
   selectedStep,
   walkingPaths = [],
@@ -247,7 +263,9 @@ export function JourneyTimeline({
   onSelectRide?: (index: number) => void;
   onSelectAccess?: (step: JourneyMapStep) => void;
   onOpenDirections?: (walk: ItineraryWalk) => void;
-  /** Report where a stop's step starts, so that the sheet can scroll to it. */
+  /** The walk whose directions could not be opened. */
+  failedDirections?: ItineraryWalk | null;
+  /** Report where each step after the first starts, so that the sheet can scroll to it. */
   onStepPosition?: (step: JourneyMapStep, y: number) => void;
   selectedStep?: JourneyMapStep | null;
   /** Mapped paths in the order of the trip's walks. */
@@ -284,7 +302,11 @@ export function JourneyTimeline({
               )}
             </AppText>
           </Pressable>
-          <DirectionsLink walk={detail.access_walk} onOpen={onOpenDirections} />
+          <DirectionsLink
+            walk={detail.access_walk}
+            hasFailed={failedDirections === detail.access_walk}
+            onOpen={onOpenDirections}
+          />
         </View>
         {isSelected("access") && renderAccessDetails?.()}
       </TimelineRow>
@@ -322,6 +344,11 @@ export function JourneyTimeline({
             key={ride.variant_id}
             onLayout={(event) => {
               groupTops.current[index] = event.nativeEvent.layout.y;
+              // A ride is the first row of its group.
+              onStepPosition?.(
+                { kind: "ride", index },
+                groupTops.current[index],
+              );
               reportPosition();
             }}
           >
@@ -402,7 +429,11 @@ export function JourneyTimeline({
                   {joinFacts(spotContext(transferArea), afterRide)}
                 </AppText>
               </Pressable>
-              <DirectionsLink walk={walk} onOpen={onOpenDirections} />
+              <DirectionsLink
+                walk={walk}
+                hasFailed={failedDirections === walk}
+                onOpen={onOpenDirections}
+              />
               {isSelected(step.kind, step.index) && renderAccessDetails?.()}
             </TimelineRow>
           </View>

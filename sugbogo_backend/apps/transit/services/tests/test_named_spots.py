@@ -104,6 +104,7 @@ class NamedRideKeyTests(SimpleTestCase):
             variant_id=variant_id,
             boarding_position=position(boarding),
             alighting_position=position(alighting),
+            ride_distance_meters=line.length * (alighting - boarding) * 110_000,
         )
 
     def _keys(self, legs, lines, corners, *, evidence=None, alternatives=None, **options):
@@ -153,9 +154,41 @@ class NamedRideKeyTests(SimpleTestCase):
         )
         # This interchangeable route turns away before the corner.
         turning = LineString((123.900, 10.300), (123.902, 10.300), (123.902, 10.310), srid=4326)
+        other = self._leg(2, turning, 0.166, 0.9)
         self.assertEqual(
-            self._keys([leg], {1: self.line, 2: turning}, corners, alternatives=[(2,)]),
+            self._keys([leg], {1: self.line, 2: turning}, corners, alternatives=[(other,)]),
             [(1, 0.2, 0.8)],
+        )
+
+    def test_another_route_must_pass_the_corner_on_the_same_part_of_its_ride(self):
+        leg = self._leg(1, self.line, 0.2, 0.8)
+        corners = [(123.9025, 10.300)]
+        straight = self._leg(2, self.line, 0.2, 0.8)
+        self.assertAlmostEqual(
+            self._keys([leg], {1: self.line, 2: self.line}, corners, alternatives=[(straight,)])[0][1],
+            0.25,
+            places=6,
+        )
+        # This route turns off first and meets the corner only on its way back.
+        returning = LineString(
+            (123.900, 10.300), (123.902, 10.300), (123.902, 10.302), (123.910, 10.302),
+            (123.910, 10.3001), (123.9022, 10.3001), srid=4326,
+        )
+        fraction = 0.002 / returning.length
+        other = self._leg(2, returning, fraction, 0.6)
+        self.assertEqual(
+            self._keys([leg], {1: self.line, 2: returning}, corners, alternatives=[(other,)]),
+            [(1, 0.2, 0.8)],
+        )
+
+    def test_short_interchangeable_rides_keep_their_spots(self):
+        leg = self._leg(1, self.line, 0.2, 0.3)
+        other = self._leg(2, self.line, 0.2, 0.3)
+        self.assertEqual(
+            self._keys(
+                [leg], {1: self.line, 2: self.line}, [(123.9022, 10.300)], alternatives=[(other,)],
+            ),
+            [(1, 0.2, 0.3)],
         )
 
     def test_transfer_moves_only_when_both_routes_meet_the_corner(self):

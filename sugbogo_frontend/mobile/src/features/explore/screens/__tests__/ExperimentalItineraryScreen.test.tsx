@@ -585,6 +585,63 @@ describe("walking paths", () => {
     expect(getItineraryWalkingPath).toHaveBeenCalledTimes(1);
   });
 
+  it("requests the path again after a temporary failure", async () => {
+    jest
+      .mocked(getItineraryWalkingPath)
+      .mockResolvedValueOnce({
+        success: true,
+        message: "",
+        data: { ...path, status: "timeout", encoded_polyline: null },
+      })
+      .mockResolvedValue({ success: true, message: "", data: path });
+    const screen = await openJourney();
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Exact path unavailable/)).toBeTruthy();
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    await fireEvent.press(screen.getAllByText(lastStep)[1]);
+    expect(await screen.findByText(/Walk 332 m \(6 min\)/)).toBeTruthy();
+    expect(getItineraryWalkingPath).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a failed handoff in the step whose link was pressed", async () => {
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("failed");
+    const screen = await openJourney();
+    const failed = /Could not open Google Maps/;
+    const order = () =>
+      screen
+        .getAllByText(/^Directions$|Could not open Google Maps|^Ride$/)
+        .map((node) => String(node.props.children).split(" ")[0]);
+    const links = () =>
+      screen.getAllByRole("link", {
+        name: "Walking directions in Google Maps",
+      });
+    await fireEvent.press(links()[0]);
+    expect(await screen.findByText(failed)).toBeTruthy();
+    expect(order().slice(0, 3)).toEqual(["Directions", "Could", "Ride"]);
+    await fireEvent.press(links()[1]);
+    await waitFor(() => expect(order().pop()).toBe("Could"));
+    expect(screen.getAllByText(failed)).toHaveLength(1);
+    jest.mocked(openGoogleMapsWalkingDirections).mockResolvedValue("opened");
+    await fireEvent.press(links()[1]);
+    await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
+  });
+
+  it("scrolls to a ride that was pressed on the map", async () => {
+    const screen = await openJourney();
+    await fireEvent(
+      screen.getByRole("button", { name: /^Ride J2\./ }),
+      "onLayout",
+      { nativeEvent: { layout: { y: 240, height: 120 } } },
+    );
+    mockScrollTo.mockClear();
+    await fireEvent.press(screen.getByTestId("itinerary-ride-1"));
+    // The sheet has to open first.
+    expect(mockScrollTo).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId("persistent-sheet"), "onChange", 1);
+    expect(mockScrollTo).toHaveBeenLastCalledWith({ y: 240, animated: true });
+  });
+
   it.each([
     ["a short walk", { straight_line_distance_meters: 11 }],
     ["an older server", { path_token: undefined }],

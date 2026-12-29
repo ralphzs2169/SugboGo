@@ -249,8 +249,8 @@ class _RouteChoice:
     """A suggested journey and other routes serving the same stops on each ride."""
 
     journey: CoordinateJeepneyJourney
-    # One mapping of route code to variant ID for each ride.
-    alternatives: tuple[dict[str, int], ...]
+    # One mapping of route code to its own ride for each suggested ride.
+    alternatives: tuple[dict[str, CoordinateRideLeg], ...]
 
 
 def _leg_key(leg):
@@ -311,7 +311,7 @@ def _merge_into(choice, journey, *, variants, evidence):
         if other != index
     ):
         return False
-    choice.alternatives[index][leg.jeepney_route_code] = leg.variant_id
+    choice.alternatives[index][leg.jeepney_route_code] = leg
     return True
 
 
@@ -887,9 +887,11 @@ class ExperimentalItineraryService:
         for rank, result in enumerate(evaluated, start=1):
             legs = [list(_leg_key(leg)) for leg in result.journey.ride_legs]
             leg_alternatives = alternatives[_journey_key(result.journey)]
-            variant_ids = {leg.variant_id for leg in result.journey.ride_legs}.union(
-                *(routes.values() for routes in leg_alternatives),
-            )
+            alternative_ids = [
+                [leg.variant_id for leg in routes.values()]
+                for routes in leg_alternatives
+            ]
+            variant_ids = {leg.variant_id for leg in result.journey.ride_legs}.union(*alternative_ids)
             revisions = [
                 [variant_id, variants[variant_id].revision]
                 for variant_id in sorted(variant_ids)
@@ -901,7 +903,7 @@ class ExperimentalItineraryService:
                 "destination": _digest([location_id, destination.coords]),
                 "max_transfers": max_transfers,
                 "legs": legs,
-                "alternatives": [list(routes.values()) for routes in leg_alternatives],
+                "alternatives": alternative_ids,
                 "variants": revisions,
                 "evidence": _evidence_revision(evidence, legs, variants),
                 "rank": rank,

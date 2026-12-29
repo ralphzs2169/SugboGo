@@ -4,11 +4,12 @@ import math
 from bisect import bisect_right
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from itertools import accumulate, pairwise
 
 from django.contrib.gis.geos import LineString, Point
 
-from apps.transit.services.coordinate_journey_service import CoordinateJeepneyJourney
+from apps.transit.services.coordinate_journey_service import CoordinateJeepneyJourney, CoordinateRideLeg
 from apps.transit.services.coordinate_route_matching_service import RideKey, RoutePosition
 from apps.transit.services.pedestrian_access_service import (
     AccessLocationEvidence,
@@ -133,21 +134,11 @@ def _between(first, second, share):
     ))
 
 
-def _serves(geometry: LineString, candidate: _Candidate) -> bool:
-    """Check that an interchangeable route still passes the new spot."""
-    nearest = geometry.interpolate(geometry.project(
-        Point(candidate.longitude, candidate.latitude, srid=geometry.srid),
-    ))
-    return math.hypot(*planar_offset(
-        nearest.x, nearest.y, candidate.longitude, candidate.latitude,
-    )) <= CORNER_RADIUS_METERS
-
-
 def named_ride_keys(
     journey: CoordinateJeepneyJourney,
     *,
     geometries: Mapping[int, LineString],
-    alternatives: Sequence[Collection[int]],
+    alternatives: Sequence[Collection[CoordinateRideLeg]],
     evidence: Mapping[AccessLocationKey, AccessLocationEvidence],
     origin: Point,
     destination: Point,
@@ -158,6 +149,7 @@ def named_ride_keys(
     """Return each ride's positions after moving them beside corners or the arrival landmark.
 
     A spot stays where it is when no named place is close, or when reviewed evidence already covers it.
+    `alternatives` holds the rides that a passenger can take instead of each suggested ride.
     """
     corners, _ = place_indexes()
     legs = journey.ride_legs
@@ -171,14 +163,33 @@ def named_ride_keys(
             return None
         return _Section(geometries[legs[index].variant_id], position)
 
-    def usable(index, candidate, anchor=None, maximum_meters=None):
+    @cache
+    def alternative_sections(index, use):
+        """Follow each interchangeable ride near its own spot, not on another pass of the street."""
+        return [
+            _Section(
+                geometries[leg.variant_id],
+                leg.boarding_position if use is AccessUse.BOARDING else leg.alighting_position,
+            )
+            for leg in alternatives[index]
+        ]
+
+    def is_served(index, candidate, use):
+        """Check that every interchangeable ride still stops at the new spot."""
+        # Both ends of a shorter ride could move past each other.
+        if any(leg.ride_distance_meters <= 2 * MAXIMUM_SHIFT_METERS for leg in alternatives[index]):
+            return False
+        spot = Place(candidate.longitude, candidate.latitude, "")
+        return all(
+            other.beside(spot, CORNER_RADIUS_METERS)
+            for other in alternative_sections(index, use)
+        )
+
+    def usable(index, candidate, use, anchor=None, maximum_meters=None):
         within_walk = anchor is None or math.hypot(*planar_offset(
             candidate.longitude, candidate.latitude, anchor.x, anchor.y,
         )) <= maximum_meters
-        return within_walk and all(
-            _serves(geometries[variant_id], candidate)
-            for variant_id in alternatives[index]
-        )
+        return within_walk and is_served(index, candidate, use)
 
     def nearby_corners(position):
         return corners.near(
@@ -194,13 +205,13 @@ def named_ride_keys(
             return position.fraction
         if landmark is not None:
             candidate = available.beside(landmark, LANDMARK_RADIUS_METERS)
-            if candidate and usable(index, candidate, anchor, maximum_meters):
+            if candidate and usable(index, candidate, use, anchor, maximum_meters):
                 return candidate.fraction
         candidates = [
             candidate
             for corner in nearby_corners(position)
             if (candidate := available.beside(corner, CORNER_RADIUS_METERS))
-            and usable(index, candidate, anchor, maximum_meters)
+            and usable(index, candidate, use, anchor, maximum_meters)
         ]
         if not candidates:
             return position.fraction
@@ -227,7 +238,12 @@ def named_ride_keys(
         for corner in nearby_corners(before.alighting_position):
             first = leaving.beside(corner, CORNER_RADIUS_METERS)
             second = joining.beside(corner, CORNER_RADIUS_METERS)
-            if first and second and usable(index, first) and usable(index + 1, second):
+            if (
+                first
+                and second
+                and usable(index, first, AccessUse.ALIGHTING)
+                and usable(index + 1, second, AccessUse.BOARDING)
+            ):
                 walk = math.hypot(*planar_offset(
                     first.longitude, first.latitude, second.longitude, second.latitude,
                 ))

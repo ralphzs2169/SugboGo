@@ -117,9 +117,10 @@ export default function JourneyMapExperience({
   const [step, setStep] = useState<JourneyMapStep | null>(null);
   const [overview, setOverview] = useState(0);
   const isOpening = useRef(false);
-  const [handoffError, setHandoffError] = useState(false);
+  const [failedDirections, setFailedDirections] =
+    useState<ItineraryWalk | null>(null);
   const stepPositions = useRef<Record<string, number>>({});
-  /** A stop chosen on the map, waiting for the sheet to open before scrolling. */
+  /** A stop or ride chosen on the map, waiting for the sheet to open before scrolling. */
   const pendingStep = useRef<JourneyMapStep | null>(null);
   const selectedWalk =
     step?.kind === "access"
@@ -134,11 +135,10 @@ export default function JourneyMapExperience({
   const scrollToPending = useCallback(() => {
     const target = pendingStep.current;
     pendingStep.current = null;
-    if (target)
-      steps.current?.scrollTo({
-        y: stepPositions.current[stepKey(target)] ?? 0,
-        animated: true,
-      });
+    if (!target) return;
+    const y =
+      target.kind === "access" ? 0 : stepPositions.current[stepKey(target)];
+    if (y !== undefined) steps.current?.scrollTo({ y, animated: true });
   }, []);
   const changeSheet = useCallback(
     (next: number) => {
@@ -156,7 +156,7 @@ export default function JourneyMapExperience({
     setStep(value);
     sheet.current?.snapToIndex(1);
     setIndex(1);
-    setHandoffError(false);
+    setFailedDirections(null);
   }, []);
   const selectOnMap = useCallback(
     (value: JourneyMapStep) => {
@@ -172,7 +172,7 @@ export default function JourneyMapExperience({
     isOpening.current = true;
     try {
       const result = await openGoogleMapsWalkingDirections(walk.from, walk.to);
-      setHandoffError(result !== "opened");
+      setFailedDirections(result === "opened" ? null : walk);
     } finally {
       isOpening.current = false;
     }
@@ -284,6 +284,7 @@ export default function JourneyMapExperience({
             onSelectAccess={select}
             selectedStep={step}
             onOpenDirections={openDirections}
+            failedDirections={failedDirections}
             onStepPosition={(target, y) => {
               stepPositions.current[stepKey(target)] = y;
             }}
@@ -292,14 +293,6 @@ export default function JourneyMapExperience({
               current && <WalkingPathNote {...current} />
             }
           />
-          {handoffError && (
-            <AppText
-              accessibilityLiveRegion="polite"
-              className="mt-2 text-xs text-text-error"
-            >
-              Could not open Google Maps. Try again.
-            </AppText>
-          )}
           <View className="mt-4">
             <InfoBanner title="Before you ride">
               <AppText className="text-sm leading-5 text-text-secondary">
