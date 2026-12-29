@@ -222,14 +222,14 @@ function DirectionsLink({
     <>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel="Walking directions in Google Maps"
+        accessibilityLabel="Open in Google Maps for walking directions"
         hitSlop={{ left: 8, right: 12 }}
         onPress={() => onOpen(walk)}
         // The padding makes a 44 px tap area without adding space around the text.
         className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
       >
         <AppText weight="bold" className="text-xs leading-5 text-brand">
-          Directions
+          Open in Google Maps
         </AppText>
         <MaterialCommunityIcons
           name="arrow-top-right"
@@ -312,9 +312,6 @@ export function JourneyTimeline({
                 spotContext(first.boarding),
               )}
             </AppText>
-            <AppText className="text-xs leading-5 text-text-secondary">
-              Wait and cross only where it is safe.
-            </AppText>
           </Pressable>
           <DirectionsLink
             walk={detail.access_walk}
@@ -347,12 +344,13 @@ export function JourneyTimeline({
             step,
             (groupTops.current[index] ?? 0) + (rowTops.current[index] ?? 0),
           );
-        const nextCodes = next ? formatRouteChoices(rideCodes(next)) : "";
+        // The next ride's row already names its routes, so a shared spot needs no more.
         let afterRide = walkText;
         if (next)
           afterRide = sameSpot
-            ? `Get off and catch ${nextCodes} nearby`
-            : `${walkText} to ${spotDestination(next.boarding, "the next boarding spot")} for ${nextCodes}`;
+            ? ""
+            : `${walkText} to ${spotDestination(next.boarding, "the next boarding spot")} for ${formatRouteChoices(rideCodes(next))}`;
+        const facts = joinFacts(spotContext(transferArea), afterRide);
         return (
           <View
             key={ride.variant_id}
@@ -439,9 +437,11 @@ export function JourneyTimeline({
                   {sameSpot ? "Transfer" : "Get off"}{" "}
                   {spotPhrase(transferArea, "at the suggested spot")}
                 </AppText>
-                <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-                  {joinFacts(spotContext(transferArea), afterRide)}
-                </AppText>
+                {facts !== "" && (
+                  <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+                    {facts}
+                  </AppText>
+                )}
               </Pressable>
               <DirectionsLink
                 walk={walk}
@@ -463,6 +463,9 @@ export function JourneyTimeline({
           </View>
         )}
       </TimelineRow>
+      <AppText className="mb-2 text-xs leading-5 text-text-secondary">
+        Wait and cross only where it is safe.
+      </AppText>
       <LandmarkCredit accesses={accesses} />
       <OpenStreetMapCredit accesses={accesses} walks={walks} />
     </View>

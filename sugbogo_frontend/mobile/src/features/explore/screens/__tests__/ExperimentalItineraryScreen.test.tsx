@@ -1,6 +1,12 @@
 import JeepneyRouteContextCard from "../../components/getting-there/jeepney-guidance/jeep-guide-map/JeepneyRouteContextCard";
 import { sharesTransferArea } from "../../components/getting-there/JourneyTimeline";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { openGoogleMapsWalkingDirections } from "../../services/googleMapsHandoff.service";
@@ -60,7 +66,7 @@ jest.mock("react-native-maps", () => {
     default: require("react").forwardRef((props: any, ref: any) => {
       require("react").useImperativeHandle(ref, () => ({
         fitToCoordinates: mockFit,
-        pointForCoordinate: async () => ({ x: 100, y: 100 }),
+        pointForCoordinate: async (point: any) => mockProject(point),
       }));
       return <View {...props} />;
     }),
@@ -99,6 +105,11 @@ jest.mock("../../services/googleMapsHandoff.service", () => ({
 }));
 
 const mockFit = jest.fn();
+/** Place the fixture trip across the middle of a 390 x 844 map. */
+const mockProject = (point: { latitude: number; longitude: number }) => ({
+  x: 100 + (point.longitude - 123.9) * 3_800,
+  y: 500 - (point.latitude - 10.31) * 20_000,
+});
 const mockScrollTo = jest.fn();
 jest.mock("@gorhom/bottom-sheet", () => {
   const React = require("react");
@@ -312,12 +323,6 @@ it.each([0, 1, 2] as const)(
         "#2693FF",
       );
     expect(map.props.showsUserLocation).toBe(true);
-    // Arrows stay hidden until their ride is selected.
-    const shownArrows = () =>
-      screen
-        .queryAllByTestId("ride-direction-arrow")
-        .filter((arrow) => arrow.props.opacity === 1);
-    expect(shownArrows()).toHaveLength(0);
     const sheet = screen.getByTestId("persistent-sheet");
     expect(sheet.props.enableDynamicSizing).toBe(false);
     expect(sheet.props.snapPoints).toHaveLength(2);
@@ -359,10 +364,10 @@ it.each([0, 1, 2] as const)(
     expect(screen.getAllByTestId(/^solid-ride-/)).toHaveLength(count + 1);
     expect(screen.queryAllByTestId(/^dotted-transfer-/)).toHaveLength(count);
     await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
-    expect(screen.getByTestId("itinerary-ride-0").props.strokeWidth).toBe(12);
-    expect(shownArrows()).toHaveLength(4);
+    expect(screen.getByTestId("itinerary-ride-0").props.strokeWidth).toBe(8);
     await waitFor(() => expect(mockFit).toHaveBeenCalled());
-    expect(screen.getByText("Estimated time without traffic")).toBeTruthy();
+    // The open sheet leaves this note out to show more steps.
+    expect(screen.queryByText("Estimated time without traffic")).toBeNull();
     expect(
       screen.getByText("Wait and cross only where it is safe."),
     ).toBeTruthy();
@@ -545,7 +550,7 @@ describe("walking paths", () => {
     // The transfer walk is 10 m, so only the first and last walks have a link.
     const screen = await openJourney();
     const links = screen.getAllByRole("link", {
-      name: "Walking directions in Google Maps",
+      name: "Open in Google Maps for walking directions",
     });
     expect(links).toHaveLength(2);
     await fireEvent.press(links[0]);
@@ -625,7 +630,7 @@ describe("walking paths", () => {
     // The walk is long in reality, although the spot is 40 m away.
     expect(
       screen.getAllByRole("link", {
-        name: "Walking directions in Google Maps",
+        name: "Open in Google Maps for walking directions",
       }),
     ).toHaveLength(1);
   });
@@ -728,15 +733,15 @@ describe("walking paths", () => {
     const failed = /Could not open Google Maps/;
     const order = () =>
       screen
-        .getAllByText(/^Directions$|Could not open Google Maps|^Ride$/)
+        .getAllByText(/^Open in Google Maps$|Could not open Google Maps|^Ride$/)
         .map((node) => String(node.props.children).split(" ")[0]);
     const links = () =>
       screen.getAllByRole("link", {
-        name: "Walking directions in Google Maps",
+        name: "Open in Google Maps for walking directions",
       });
     await fireEvent.press(links()[0]);
     expect(await screen.findByText(failed)).toBeTruthy();
-    expect(order().slice(0, 3)).toEqual(["Directions", "Could", "Ride"]);
+    expect(order().slice(0, 3)).toEqual(["Open", "Could", "Ride"]);
     await fireEvent.press(links()[1]);
     await waitFor(() => expect(order().pop()).toBe("Could"));
     expect(screen.getAllByText(failed)).toHaveLength(1);
@@ -1088,13 +1093,13 @@ it.each([
       `${sameSpot ? "Transfer" : "Get off"} at the corner of Colon St. and Mabini St.`,
     ),
   ).toBeTruthy();
+  // The next ride's row already names the routes to catch at a shared spot.
   expect(
-    screen.getByText(
-      sameSpot
-        ? "Get off and catch J2 or 04C nearby"
-        : `Walk about ${Math.round(gap * 1.3)} m to the corner of ${corner.replace(" corner ", " and ")} for J2 or 04C`,
+    screen.queryAllByText(
+      `Walk about ${Math.round(gap * 1.3)} m to the corner of ${corner.replace(" corner ", " and ")} for J2 or 04C`,
     ),
-  ).toBeTruthy();
+  ).toHaveLength(sameSpot ? 0 : 1);
+  expect(screen.queryByText(/nearby/)).toBeNull();
 });
 
 it("shows distances when the server sends no trip time", async () => {
@@ -1118,4 +1123,146 @@ it("shows distances when the server sends no trip time", async () => {
   });
   const screen = await renderDetail(true);
   expect(screen.getByText("3.0 km ride")).toBeTruthy();
+});
+
+describe("route details on the map", () => {
+  const middle = { latitude: 10.31, longitude: 123.95 };
+  const spot = (
+    point: typeof origin,
+    spot_name: ItineraryAccess["spot_name"] = null,
+  ): ItineraryAccess => ({
+    ...access,
+    route_position: { ...point, fraction: 0.5 },
+    access_coordinate: point,
+    landmark: null,
+    spot_name,
+  });
+  /** Open a trip that goes east on J1, then north on J2. */
+  async function openMap(change: (detail: ItineraryDetail) => void = () => {}) {
+    const detail = detailFor(1);
+    const [first, second] = detail.ride_legs;
+    first.geometry = [origin, middle];
+    first.boarding = spot(origin);
+    first.alighting = spot(middle);
+    second.geometry = [middle, destination];
+    second.boarding = spot(middle);
+    second.alighting = spot(destination);
+    change(detail);
+    useItinerarySelectionStore.getState().select({
+      businessId: 12,
+      search: resultsFor(detail),
+      token: "map",
+      destinationName: "Fixture",
+      detail,
+    });
+    const screen = await renderDetail(true);
+    const map = screen.getByTestId("experimental-itinerary-map");
+    // As tall as the test window, which also sets the height of the sheet.
+    await fireEvent(map, "onLayout", {
+      nativeEvent: { layout: { width: 390, height: 1334 } },
+    });
+    await fireEvent(map, "onMapReady");
+    await fireEvent(map, "onRegionChangeComplete");
+    return screen;
+  }
+  type Screen = Awaited<ReturnType<typeof openMap>>;
+  const shownLandmarks = (screen: Screen) =>
+    screen
+      .queryAllByTestId("journey-landmark-label")
+      .filter(({ props }) => props.opacity === 1);
+
+  /** List the shown bubbles by what they tell the passenger to do. */
+  const shownBubbles = (screen: Screen) =>
+    screen
+      .getAllByTestId("journey-stop-bubble", { includeHiddenElements: true })
+      .filter(({ props }) => props.opacity === 1)
+      .map((bubble) =>
+        String(
+          within(bubble).getByText(/^(Board|Transfer to|Get off)$/).props
+            .children,
+        ),
+      );
+  const openSteps = (screen: Screen) =>
+    fireEvent.press(screen.getByRole("button", { name: /Show journey steps/ }));
+
+  it("highlights a ride by fading the others and labeling both ends", async () => {
+    const screen = await openMap();
+    const color = (index: number) =>
+      screen.getByTestId(`itinerary-ride-${index}`).props.strokeColor;
+    const full = [color(0), color(1)];
+    await openSteps(screen);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    expect([color(0), color(1)]).toEqual([full[0], `${full[1]}59`]);
+    await waitFor(() =>
+      expect(shownBubbles(screen)).toEqual(["Board", "Transfer to"]),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J2\./ }));
+    expect([color(0), color(1)]).toEqual([`${full[0]}59`, full[1]]);
+    await waitFor(() =>
+      expect(shownBubbles(screen)).toEqual(["Transfer to", "Get off"]),
+    );
+  });
+
+  it("names the landmark of the open stop only, and keeps it in view", async () => {
+    const market = {
+      corner: null,
+      landmark: "Town Market",
+      landmark_location: { latitude: 10.3205, longitude: 123.93 },
+    };
+    const screen = await openMap((detail) => {
+      detail.ride_legs[0].boarding = spot(origin, {
+        corner: null,
+        landmark: "Sent by an older server",
+      });
+      detail.ride_legs[1].alighting = spot(destination, market);
+    });
+    expect(shownLandmarks(screen).length).toBe(0);
+    await openSteps(screen);
+    mockFit.mockClear();
+    await fireEvent.press(
+      screen.getAllByText("Get off near Town Market").at(-1)!,
+    );
+    await waitFor(() => expect(shownLandmarks(screen).length).toBe(1));
+    expect(shownLandmarks(screen)[0].props).toMatchObject({
+      coordinate: market.landmark_location,
+      tappable: false,
+    });
+    await waitFor(() => expect(mockFit).toHaveBeenCalled());
+    expect(mockFit.mock.lastCall![0]).toContainEqual(market.landmark_location);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    await waitFor(() => expect(shownLandmarks(screen).length).toBe(0));
+  });
+
+  it("shows the avatar only for a start chosen away from the current location", async () => {
+    const opacity = (screen: Screen, id: string) =>
+      screen.getByTestId(id).props.opacity;
+    const away = (detail: ItineraryDetail) => {
+      // Far enough from the first stop to leave space for the avatar.
+      detail.origin = { latitude: 10.306, longitude: 123.9 };
+    };
+    const current = await openMap(away);
+    expect(opacity(current, "explorer-location-marker")).toBe(0);
+    expect(opacity(current, "explorer-location-dot")).toBe(1);
+    await current.unmount();
+    useJourneyOriginStore.getState().confirmOrigin(12, {
+      type: "selected",
+      label: "Chosen place",
+      latitude: 10.306,
+      longitude: 123.9,
+    });
+    const chosen = await openMap(away);
+    expect(opacity(chosen, "explorer-location-marker")).toBe(1);
+    expect(opacity(chosen, "explorer-location-dot")).toBe(0);
+  });
+
+  it("hides Google's place names", async () => {
+    const screen = await openMap();
+    expect(
+      screen.getByTestId("experimental-itinerary-map").props.customMapStyle,
+    ).toContainEqual({
+      featureType: "poi",
+      elementType: "labels",
+      stylers: [{ visibility: "off" }],
+    });
+  });
 });

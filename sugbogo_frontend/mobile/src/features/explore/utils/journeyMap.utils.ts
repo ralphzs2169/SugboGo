@@ -1,12 +1,27 @@
 import type { ItineraryCoordinate } from "../types/experimentalItinerary.types";
 
-const METERS_PER_DEGREE = 111_320;
-/** Read the direction across this distance so that a small bend does not turn an arrow. */
-const DIRECTION_SPAN_METERS = 30;
-const ARROW_COUNT = 4;
 /** Keep a projection usable for trips that are almost a single point. */
 const MIN_CORNER_SPAN_DEGREES = 0.002;
 const LINE_SAMPLE_PIXELS = 8;
+/**
+ * Where a landmark's name can go, best first. The anchor is the point of the
+ * label that faces the landmark, so a label can also slide away from an edge.
+ */
+const LANDMARK_ANCHORS = [
+  { x: 0.5, y: 1 },
+  { x: 0, y: 0.5 },
+  { x: 1, y: 0.5 },
+  { x: 0.5, y: 0 },
+  { x: 0.1, y: 1 },
+  { x: 0.9, y: 1 },
+  { x: 0.1, y: 0 },
+  { x: 0.9, y: 0 },
+];
+/** Space between a landmark and its name, which holds half of the icon. */
+export const LANDMARK_GAP = 11;
+/** Keeps names off the full width of a route line. */
+const LINE_CLEARANCE = 6;
+const LANDMARK_LINE_LENGTH = 14;
 /** Space between a stop and its bubble, which holds the pointer. */
 export const BUBBLE_GAP = 14;
 const BUBBLE_SIDES = ["above", "right", "left", "below"] as const;
@@ -28,59 +43,6 @@ export type ScreenBox = {
   top: number;
   bottom: number;
 };
-
-/** Measure from one point to another in meters east and north, for short distances. */
-function offsetMeters(from: ItineraryCoordinate, to: ItineraryCoordinate) {
-  const latitude = ((from.latitude + to.latitude) / 2) * (Math.PI / 180);
-  return {
-    east:
-      (to.longitude - from.longitude) * METERS_PER_DEGREE * Math.cos(latitude),
-    north: (to.latitude - from.latitude) * METERS_PER_DEGREE,
-  };
-}
-
-/** Prepare a path for lookups by distance traveled. */
-function measurePath(path: ItineraryCoordinate[]) {
-  const distances = [0];
-  for (let index = 1; index < path.length; index += 1) {
-    const { east, north } = offsetMeters(path[index - 1], path[index]);
-    distances.push(distances[index - 1] + Math.hypot(east, north));
-  }
-  const length = distances[distances.length - 1];
-  const at = (meters: number): ItineraryCoordinate => {
-    const target = Math.min(Math.max(meters, 0), length);
-    const end = Math.max(
-      1,
-      distances.findIndex((distance) => distance >= target),
-    );
-    const span = distances[end] - distances[end - 1];
-    const share = span > 0 ? (target - distances[end - 1]) / span : 0;
-    const [from, to] = [path[end - 1], path[end]];
-    return {
-      latitude: from.latitude + (to.latitude - from.latitude) * share,
-      longitude: from.longitude + (to.longitude - from.longitude) * share,
-    };
-  };
-  return { length, at };
-}
-
-/** Space arrows evenly along a ride, pointing the way the jeepney travels. */
-export function rideDirectionArrows(path: ItineraryCoordinate[]) {
-  const { length, at } = measurePath(path);
-  if (!length) return [];
-  return Array.from({ length: ARROW_COUNT }, (_, index) => {
-    const meters = (length * (index + 0.5)) / ARROW_COUNT;
-    const { east, north } = offsetMeters(
-      at(meters - DIRECTION_SPAN_METERS / 2),
-      at(meters + DIRECTION_SPAN_METERS / 2),
-    );
-    return {
-      coordinate: at(meters),
-      /** Clockwise degrees from north. */
-      bearing: ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360,
-    };
-  });
-}
 
 /** Choose three corners around a trip: south-west, south-east, and north-west. */
 export function journeyCorners(points: ItineraryCoordinate[]) {
@@ -155,15 +117,17 @@ export function boxesOverlap(first: ScreenBox, second: ScreenBox) {
   );
 }
 
-type Bubble = {
-  point: ScreenPoint;
-  width: number;
-  height: number;
+type Label = { point: ScreenPoint; width: number; height: number };
+type Bubble = Label & {
   /** Show it even when it has no free space. */
   required?: boolean;
 };
 
-function bubbleBox({ point, width, height }: Bubble, side: BubbleSide) {
+/** Find the area that a label covers beside its point. */
+export function labelBox(
+  { point, width, height }: Label,
+  side: BubbleSide,
+): ScreenBox {
   const x = {
     above: point.x - width / 2,
     below: point.x - width / 2,
@@ -202,7 +166,7 @@ export function arrangeBubbles(
 ): (BubbleSide | null)[] {
   const choices = bubbles.map((bubble) => {
     const sides = BUBBLE_SIDES.map((side) => {
-      const box = bubbleBox(bubble, side);
+      const box = labelBox(bubble, side);
       const count = (boxes: ScreenBox[]) =>
         boxes.filter((other) => boxesOverlap(box, other)).length;
       const outside =
@@ -251,4 +215,59 @@ export function arrangeBubbles(
   };
   compare(0, [], []);
   return best.sides;
+}
+
+/** Split a long landmark name into two lines of similar length. */
+export function landmarkLines(name: string): string[] {
+  const words = name.split(" ");
+  if (name.length <= LANDMARK_LINE_LENGTH || words.length < 2) return [name];
+  const splits = words
+    .slice(1)
+    .map((_, index) => [
+      words.slice(0, index + 1).join(" "),
+      words.slice(index + 1).join(" "),
+    ]);
+  const longest = (lines: string[]) =>
+    Math.max(...lines.map((line) => line.length));
+  return splits.reduce((best, lines) =>
+    longest(lines) < longest(best) ? lines : best,
+  );
+}
+
+/**
+ * Choose which point of a landmark's name faces the landmark, or return null
+ * when every place would cover something. The name only helps, so it gives way.
+ */
+export function placeLandmark(
+  { point, width, height }: Label,
+  {
+    covers,
+    line,
+    visible,
+  }: { covers: ScreenBox[]; line: ScreenPoint[]; visible: ScreenBox },
+) {
+  /** Move away from the landmark on the side that faces it. */
+  const push = (share: number) =>
+    share === 0 ? LANDMARK_GAP : share === 1 ? -LANDMARK_GAP : 0;
+  return (
+    LANDMARK_ANCHORS.find((anchor) => {
+      const left = point.x - width * anchor.x + push(anchor.x);
+      const top = point.y - height * anchor.y + push(anchor.y);
+      const box = { left, right: left + width, top, bottom: top + height };
+      return (
+        box.left >= visible.left &&
+        box.right <= visible.right &&
+        box.top >= visible.top &&
+        box.bottom <= visible.bottom &&
+        !covers.some((other) => boxesOverlap(box, other)) &&
+        !line.some(
+          ({ x, y }) =>
+            x > box.left - LINE_CLEARANCE &&
+            x < box.right + LINE_CLEARANCE &&
+            y > box.top - LINE_CLEARANCE &&
+            y < box.bottom + LINE_CLEARANCE,
+        )
+      );
+    }) ?? null
+  );
 }

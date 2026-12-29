@@ -2,8 +2,9 @@ import {
   arrangeBubbles,
   boxesOverlap,
   journeyCorners,
+  landmarkLines,
   markerBox,
-  rideDirectionArrows,
+  placeLandmark,
   sampleLine,
   screenProjector,
 } from "../journeyMap.utils";
@@ -15,41 +16,6 @@ const move = (north: number, east: number) => ({
 });
 
 describe("journey map geometry", () => {
-  it.each([
-    ["north", move(0.01, 0), 0],
-    ["east", move(0, 0.01), 90],
-    ["south", move(-0.01, 0), 180],
-    ["west", move(0, -0.01), 270],
-  ])("points arrows %s in travel order", (_, end, bearing) => {
-    const arrows = rideDirectionArrows([start, end]);
-    expect(arrows).toHaveLength(4);
-    for (const arrow of arrows) expect(arrow.bearing).toBeCloseTo(bearing, 1);
-  });
-
-  it("follows each part of a bending route", () => {
-    const bearings = rideDirectionArrows([
-      start,
-      move(0.008, 0),
-      move(0.008, 0.008),
-    ]).map(({ bearing }) => bearing);
-    [0, 0, 90, 90].forEach((bearing, index) =>
-      expect(bearings[index]).toBeCloseTo(bearing, 1),
-    );
-  });
-
-  it("spaces arrows by distance and tolerates repeated points", () => {
-    const arrows = rideDirectionArrows([
-      start,
-      start,
-      move(0.001, 0),
-      move(0.008, 0),
-    ]);
-    arrows.forEach(({ coordinate }, index) =>
-      expect(coordinate.latitude).toBeCloseTo(10.301 + index * 0.002, 5),
-    );
-    expect(rideDirectionArrows([start, start])).toEqual([]);
-  });
-
   it("projects a coordinate from three corners, even on a rotated map", () => {
     const corners = journeyCorners([start, move(0.02, 0.04)]);
     const project = screenProjector(corners, [
@@ -141,6 +107,57 @@ describe("journey map geometry", () => {
       expect(
         arrangeBubbles([{ ...bubble, required: true }], covered),
       ).not.toEqual([null]);
+    });
+  });
+
+  describe("landmark names", () => {
+    const visible = { left: 0, right: 400, top: 0, bottom: 600 };
+    const landmark = { point: { x: 200, y: 300 }, width: 80, height: 18 };
+    const above = markerBox({ x: 200, y: 290 }, { width: 100, above: 30 });
+    const space = { covers: [], line: [], visible };
+
+    it("gives way to a stop bubble and to the route", () => {
+      expect(placeLandmark(landmark, space)).toEqual({ x: 0.5, y: 1 });
+      expect(placeLandmark(landmark, { ...space, covers: [above] })).toEqual({
+        x: 0,
+        y: 0.5,
+      });
+      expect(
+        placeLandmark(landmark, {
+          ...space,
+          covers: [above],
+          line: sampleLine([landmark.point, { x: 400, y: 300 }]),
+        }),
+      ).toEqual({ x: 1, y: 0.5 });
+    });
+
+    it("slides away from the screen edge", () => {
+      const left = markerBox({ x: 300, y: 340 }, { width: 100, above: 80 });
+      expect(
+        placeLandmark(
+          { ...landmark, point: { x: 365, y: 300 } },
+          { ...space, covers: [left] },
+        ),
+      ).toBeNull();
+      expect(
+        placeLandmark({ ...landmark, point: { x: 365, y: 300 } }, space),
+      ).toEqual({ x: 1, y: 0.5 });
+    });
+
+    it("leaves out a name without free space", () => {
+      const covers = [
+        markerBox(landmark.point, { width: 300, above: 100, below: 100 }),
+      ];
+      expect(placeLandmark(landmark, { ...space, covers })).toBeNull();
+    });
+
+    it("splits long names into two even lines", () => {
+      expect(landmarkLines("Town Market")).toEqual(["Town Market"]);
+      expect(landmarkLines("Kamputhaw Barangay Hall")).toEqual([
+        "Kamputhaw",
+        "Barangay Hall",
+      ]);
+      expect(landmarkLines("Marketmarketmarket")).toHaveLength(1);
     });
   });
 
