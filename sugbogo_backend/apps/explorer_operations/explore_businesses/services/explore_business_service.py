@@ -1,5 +1,6 @@
 from apps.business.models import (
     Business,
+    BusinessLandmark,
     BusinessPocket,
     BusinessSpecialtyTag,
     BusinessVouch,
@@ -71,6 +72,13 @@ class ExploreBusinessService:
                         "specialty_tag_links",
                         queryset=specialty_tags,
                         to_attr="active_specialty_tag_links",
+                    ),
+                    Prefetch(
+                        "LOCT_ID__landmarks",
+                        queryset=BusinessLandmark.objects.order_by(
+                            "-BLMK_IS_ARRIVAL_POINT",
+                            "BLMK_ID",
+                        ),
                     ),
                     "photos",
                     "operating_hours",

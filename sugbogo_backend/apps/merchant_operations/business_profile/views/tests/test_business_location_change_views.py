@@ -226,6 +226,58 @@ class BusinessLocationChangeViewTests(TestCase):
         landmark = self.business.LOCT_ID.landmarks.get(BLMK_IS_ARRIVAL_POINT=True)
         self.assertEqual(landmark.BLMK_ACCESS_DIRECTIONS, proposed["access_directions"])
 
+    def _note_only_payload(self, **landmark):
+        """Keep the live location and landmark, changing only the given values."""
+        BusinessLandmark.objects.filter(pk=self.old_landmark.pk).update(
+            BLMK_ACCESS_DIRECTIONS="Take the stairs.",
+        )
+        payload = self._payload()
+        payload["proposed_location"].update(
+            latitude=10.3157, longitude=123.8854,
+            address="Gorordo Avenue, Cebu City", barangay="Lahug",
+            city="Cebu City", province="Cebu", postal_code="6000",
+        )
+        payload["proposed_landmarks"] = [{
+            "name": "Old landmark", "address": "Old address",
+            "latitude": 10.316, "longitude": 123.886, "source": "google",
+            "place_id": self.old_landmark.BLMK_PLACE_ID, **landmark,
+        }]
+        return payload
+
+    def test_ordinary_landmark_note_is_reviewed_then_published(self):
+        """Freeze the old and new notes, and publish the new one on approval."""
+        response = self._submit(
+            self._note_only_payload(access_directions="Take the alley."),
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data["data"]
+        self.assertEqual(
+            data["previous"]["landmarks"][0]["access_directions"], "Take the stairs.",
+        )
+        self.assertEqual(
+            data["proposed"]["landmarks"][0]["access_directions"], "Take the alley.",
+        )
+        self.assertEqual(self._approve(data["id"]).status_code, 200)
+        self.business.refresh_from_db()
+        landmark = self.business.LOCT_ID.landmarks.get()
+        self.assertFalse(landmark.BLMK_IS_ARRIVAL_POINT)
+        self.assertEqual(landmark.BLMK_ACCESS_DIRECTIONS, "Take the alley.")
+
+    def test_older_app_blank_note_is_not_a_change(self):
+        """A blank note from an older version keeps the live one."""
+        response = self._submit(self._note_only_payload(access_directions=""))
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(BusinessLocationChangeRequest.objects.exists())
+
+    def test_cleared_note_is_proposed_as_blank(self):
+        response = self._submit(
+            self._note_only_payload(access_directions="", clear_directions=True),
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(
+            response.data["data"]["proposed"]["landmarks"][0]["access_directions"], "",
+        )
+
     def test_arrival_proposal_requires_specific_directions(self):
         """Do not accept arrival points without a landmark-to-entrance description."""
         payload = self._payload()

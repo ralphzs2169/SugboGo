@@ -8,6 +8,7 @@ from apps.admin_operations.system_configuration.models import (
     AnalyticsPolicyConfiguration,
 )
 from apps.business.models import (
+    BusinessLandmark,
     BusinessOperatingHours,
     BusinessPhoto,
     BusinessSpecialtyTag,
@@ -68,6 +69,32 @@ class BusinessDetailInsightsTests(SummaryFixtureMixin, APITestCase):
         self.business = self.create_business()
         self.client.force_authenticate(self.business.USER_ID)
         self.url = f"/api/explorer/explore/businesses/{self.business.pk}/"
+
+    def test_detail_lists_landmark_notes_with_the_arrival_landmark_first(self):
+        """Expose only the public landmark fields, never review-only values."""
+        for name, arrival, note in (
+            ("Church", False, ""),
+            ("Market", True, "Enter the green gate."),
+            ("School", False, "Take the alley."),
+        ):
+            BusinessLandmark.objects.create(
+                LOCT_ID=self.business.LOCT_ID,
+                BLMK_NAME=name,
+                BLMK_ADDRESS="Private address",
+                BLMK_POINT=self.business.LOCT_ID.LOCT_POINT,
+                BLMK_SOURCE=BusinessLandmark.LandmarkSource.CUSTOM,
+                BLMK_IS_ARRIVAL_POINT=arrival,
+                BLMK_ACCESS_DIRECTIONS=note,
+            )
+        landmarks = self.client.get(self.url).data["data"]["landmarks"]
+        self.assertEqual(
+            [(item["name"], item["access_directions"]) for item in landmarks],
+            [("Market", "Enter the green gate."), ("Church", ""), ("School", "Take the alley.")],
+        )
+        self.assertEqual(
+            set(landmarks[0]),
+            {"name", "latitude", "longitude", "is_arrival_point", "access_directions"},
+        )
 
     def test_detail_omits_reviews_while_preview_preserves_public_content(self):
         """Keep nested public review content exclusively in the bounded preview."""

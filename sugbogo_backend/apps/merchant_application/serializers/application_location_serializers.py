@@ -60,6 +60,8 @@ class ApplicationLandmarkSerializer(serializers.ModelSerializer):
         allow_blank=True,
         default="",
     )
+    # States that an empty note was removed by the merchant, not left out.
+    clear_directions = serializers.BooleanField(default=False, write_only=True)
 
     def validate(self, attrs):
         """Require entrance directions for an explicitly selected arrival landmark."""
@@ -69,8 +71,6 @@ class ApplicationLandmarkSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 "access_directions": "Enter directions from the arrival landmark to your entrance.",
             })
-        if not attrs.get("MLMK_IS_ARRIVAL_POINT"):
-            attrs["MLMK_ACCESS_DIRECTIONS"] = ""
 
         source = attrs.get("MLMK_SOURCE")
         address = attrs.get("MLMK_ADDRESS")
@@ -94,6 +94,7 @@ class ApplicationLandmarkSerializer(serializers.ModelSerializer):
             "place_id",
             "is_arrival_point",
             "access_directions",
+            "clear_directions",
         )
 
 

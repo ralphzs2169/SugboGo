@@ -14,6 +14,10 @@ from apps.notifications.services.notification_event_service import (
 )
 
 from apps.business.models import Business, BusinessLandmark, Location
+from apps.business.services.landmark_directions import (
+    resolve_directions,
+    saved_directions,
+)
 from apps.business.services.serviceable_boundary_service import (
     ServiceableBoundaryService,
 )
@@ -200,6 +204,25 @@ class BusinessLocationChangeService:
         return validated
 
     @staticmethod
+    def _keep_unmentioned_directions(location, live_landmarks, location_data, landmarks):
+        """Carry over live notes the request left out, unless the pin moved."""
+        pin_moved = (
+            location.LOCT_POINT.x != location_data["longitude"]
+            or location.LOCT_POINT.y != location_data["latitude"]
+        )
+        saved = {} if pin_moved else saved_directions(live_landmarks, "BLMK")
+        for landmark in landmarks:
+            landmark["access_directions"] = resolve_directions(
+                landmark["access_directions"],
+                landmark["clear_directions"],
+                saved,
+                landmark["name"],
+                landmark["latitude"],
+                landmark["longitude"],
+                landmark.get("place_id"),
+            )
+
+    @staticmethod
     def _create_snapshots(
         change_request,
         live_landmarks,
@@ -282,6 +305,12 @@ class BusinessLocationChangeService:
                 live_landmarks = BusinessLocationChangeService._live_landmarks(
                     location,
                     lock=True,
+                )
+                BusinessLocationChangeService._keep_unmentioned_directions(
+                    location,
+                    live_landmarks,
+                    location_data,
+                    landmarks_data,
                 )
                 live_values = Counter(
                     BusinessLocationChangeService._landmark_values(landmark)

@@ -1,5 +1,6 @@
 from apps.business.models import (
     Business,
+    BusinessLandmark,
     BusinessOperatingHours,
     BusinessPhoto,
 )
@@ -287,11 +288,42 @@ class ExploreOperatingHoursSerializer(serializers.ModelSerializer):
         )
 
 
+class ExploreBusinessLandmarkSerializer(serializers.ModelSerializer):
+    """Serializes one approved landmark and its merchant-provided note."""
+
+    name = serializers.CharField(source="BLMK_NAME", read_only=True)
+    latitude = serializers.FloatField(source="BLMK_POINT.y", read_only=True)
+    longitude = serializers.FloatField(source="BLMK_POINT.x", read_only=True)
+    is_arrival_point = serializers.BooleanField(
+        source="BLMK_IS_ARRIVAL_POINT",
+        read_only=True,
+    )
+    access_directions = serializers.CharField(
+        source="BLMK_ACCESS_DIRECTIONS",
+        read_only=True,
+    )
+
+    class Meta:
+        model = BusinessLandmark
+        fields = (
+            "name",
+            "latitude",
+            "longitude",
+            "is_arrival_point",
+            "access_directions",
+        )
+
+
 class ExploreBusinessDetailSerializer(ExploreBusinessSerializer):
     """Serializes the complete public business profile for Explorer."""
 
     access_directions = serializers.CharField(
         source="BUSN_ACCESS_DIRECTIONS",
+        read_only=True,
+    )
+    landmarks = ExploreBusinessLandmarkSerializer(
+        source="LOCT_ID.landmarks",
+        many=True,
         read_only=True,
     )
 
@@ -374,6 +406,7 @@ class ExploreBusinessDetailSerializer(ExploreBusinessSerializer):
         fields = ExploreBusinessSerializer.Meta.fields + (
             "description",
             "access_directions",
+            "landmarks",
             "contact_number",
             "email",
             "website",
