@@ -1,5 +1,6 @@
 from apps.business.serializers.display_cover_photo import BusinessDisplayCoverPhotoField
 import math
+from apps.shared.cebu_city_barangays import BARANGAY_NAMES
 
 from rest_framework import serializers
 
@@ -50,6 +51,7 @@ class LocationCoordinateSerializer(serializers.Serializer):
 class BusinessLocationProposalSerializer(LocationCoordinateSerializer):
     """Accept the approved business location's flat address semantics."""
 
+    barangay = serializers.ChoiceField(choices=sorted(BARANGAY_NAMES))
     address = serializers.CharField(max_length=255, trim_whitespace=True)
     city = serializers.CharField(max_length=100, trim_whitespace=True)
     province = serializers.CharField(max_length=100, trim_whitespace=True)
@@ -198,6 +200,7 @@ class MerchantBusinessLocationChangeSerializer(serializers.ModelSerializer):
             "latitude": point.y,
             "longitude": point.x,
             "address": getattr(obj, f"{prefix}ADDRESS"),
+            "barangay": getattr(obj, f"{prefix}BARANGAY"),
             "city": getattr(obj, f"{prefix}CITY"),
             "province": getattr(obj, f"{prefix}PROVINCE"),
             "postal_code": getattr(obj, f"{prefix}POSTAL_CODE"),
@@ -304,6 +307,7 @@ class AdminBusinessLocationChangeSerializer(MerchantBusinessLocationChangeSerial
                 "latitude": location.LOCT_POINT.y,
                 "longitude": location.LOCT_POINT.x,
                 "address": location.LOCT_ADDRESS,
+                "barangay": location.LOCT_BARANGAY,
                 "city": location.LOCT_CITY,
                 "province": location.LOCT_PROVINCE,
                 "postal_code": location.LOCT_POSTAL_CODE,

@@ -138,6 +138,7 @@ class LocationServiceTests(MerchantApplicationServiceMixin, TestCase):
             {
                 "latitude": 10.3200,
                 "longitude": 123.8900,
+                "MLOC_BARANGAY": "Lahug",
             },
         )
 

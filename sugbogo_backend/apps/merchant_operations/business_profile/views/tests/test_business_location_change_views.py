@@ -61,6 +61,7 @@ class BusinessLocationChangeViewTests(TestCase):
         cls.old_location = Location.objects.create(
             LOCT_POINT=Point(123.8854, 10.3157, srid=4326),
             LOCT_ADDRESS="Gorordo Avenue, Cebu City",
+            LOCT_BARANGAY="Lahug",
             LOCT_CITY="Cebu City",
             LOCT_PROVINCE="Cebu",
             LOCT_POSTAL_CODE="6000",
@@ -165,6 +166,7 @@ class BusinessLocationChangeViewTests(TestCase):
                 "latitude": 10.321,
                 "longitude": 123.891,
                 "address": "New flat address",
+                "barangay": "Lahug",
                 "city": "Cebu City",
                 "province": "Cebu",
                 "postal_code": "6000",
@@ -532,6 +534,7 @@ class BusinessLocationChangeViewTests(TestCase):
             "latitude": 10.3157,
             "longitude": 123.8854,
             "address": "Gorordo Avenue, Cebu City",
+            "barangay": "Lahug",
             "city": "Cebu City",
             "province": "Cebu",
             "postal_code": "6000",
@@ -560,6 +563,7 @@ class BusinessLocationChangeViewTests(TestCase):
             "latitude": 10.3157,
             "longitude": 123.8854,
             "address": "Gorordo Avenue, Cebu City",
+            "barangay": "Lahug",
             "city": "Cebu City",
             "province": "Cebu",
             "postal_code": "6000",
@@ -861,6 +865,46 @@ class BusinessLocationChangeViewTests(TestCase):
         self.assertNotIn("provider", landmark)
 
 
+
+    def test_barangay_is_required_for_new_location_requests(self):
+        for value in [None, "", "Unsupported", "0730600041"]:
+            payload = self._payload()
+            if value is None:
+                payload["proposed_location"].pop("barangay")
+            else:
+                payload["proposed_location"]["barangay"] = value
+            self.assertEqual(self._submit(payload).status_code, 400)
+        self.assertFalse(BusinessLocationChangeRequest.objects.exists())
+
+    def test_barangay_is_frozen_reviewed_and_applied_without_moving_pin(self):
+        payload = self._payload(landmarks=[])
+        payload["proposed_location"]["barangay"] = "Mabolo"
+        payload["proposed_location"].update(
+            latitude=self.business.LOCT_ID.LOCT_POINT.y,
+            longitude=self.business.LOCT_ID.LOCT_POINT.x,
+        )
+        response = self._submit(payload)
+        self.assertEqual(response.status_code, 201, response.data)
+        request_id = response.data["data"]["id"]
+        self.assertEqual(response.data["data"]["proposed"]["location"]["barangay"], "Mabolo")
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.LOCT_ID.LOCT_BARANGAY, "Lahug")
+        approved = self._approve(request_id)
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.LOCT_ID.LOCT_BARANGAY, "Mabolo")
+        self.assertEqual(self.business.LOCT_ID.LOCT_POINT.y, payload["proposed_location"]["latitude"])
+        self.assertEqual(self.business.LOCT_ID.LOCT_POINT.x, payload["proposed_location"]["longitude"])
+
+    def test_legacy_frozen_blank_request_can_still_be_approved(self):
+        response = self._submit()
+        request_id = response.data["data"]["id"]
+        BusinessLocationChangeRequest.objects.filter(pk=request_id).update(BLCR_PROPOSED_BARANGAY="")
+        response = self._approve(request_id)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.LOCT_ID.LOCT_BARANGAY, "")
+
 class BusinessLocationChangeConcurrencyTests(TransactionTestCase):
     """Verify two Admin decisions cannot apply the same request twice."""
 
@@ -903,6 +947,7 @@ class BusinessLocationChangeConcurrencyTests(TransactionTestCase):
                 "latitude": 10.321,
                 "longitude": 123.891,
                 "address": "New address",
+                "barangay": "Lahug",
                 "city": "Cebu City",
                 "province": "Cebu",
             },

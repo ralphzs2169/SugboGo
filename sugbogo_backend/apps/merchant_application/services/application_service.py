@@ -2,6 +2,8 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.shared.cebu_city_barangays import BARANGAY_NAMES
+
 from apps.merchant_application.models import (
     MerchantApplication,
     MerchantApplicationDocument,
@@ -221,6 +223,8 @@ class ApplicationService:
         else:
             if location.MLOC_POINT is None:
                 errors["location"] = "Business location coordinates are required."
+            if location.MLOC_BARANGAY not in BARANGAY_NAMES:
+                errors["barangay"] = "Select a valid Cebu City barangay before submitting."
 
         # Step 3 — Operating Hours
         hours_count = MerchantApplicationOperatingHours.objects.filter(

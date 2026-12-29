@@ -1,0 +1,410 @@
+{
+  "source": "https://psa.gov.ph/classification/psgc/barangays/0730600000",
+  "authority": "Philippine Statistics Authority — Philippine Standard Geographic Code",
+  "reference_date": "2026-11-25",
+  "source_table_as_of": "2025-07-31",
+  "city_name": "City of Cebu",
+  "city_psgc_code": "0730600000",
+  "barangays": [
+    {
+      "name": "Adlaon",
+      "psgc_code": "0730600001",
+      "correspondence_code": "072217001"
+    },
+    {
+      "name": "Agsungot",
+      "psgc_code": "0730600002",
+      "correspondence_code": "072217002"
+    },
+    {
+      "name": "Apas",
+      "psgc_code": "0730600003",
+      "correspondence_code": "072217003"
+    },
+    {
+      "name": "Babag",
+      "psgc_code": "0730600004",
+      "correspondence_code": "072217004"
+    },
+    {
+      "name": "Bacayan",
+      "psgc_code": "0730600006",
+      "correspondence_code": "072217006"
+    },
+    {
+      "name": "Banilad",
+      "psgc_code": "0730600007",
+      "correspondence_code": "072217007"
+    },
+    {
+      "name": "Basak Pardo",
+      "psgc_code": "0730600005",
+      "correspondence_code": "072217005"
+    },
+    {
+      "name": "Basak San Nicolas",
+      "psgc_code": "0730600008",
+      "correspondence_code": "072217008"
+    },
+    {
+      "name": "Binaliw",
+      "psgc_code": "0730600010",
+      "correspondence_code": "072217010"
+    },
+    {
+      "name": "Bonbon",
+      "psgc_code": "0730600011",
+      "correspondence_code": "072217011"
+    },
+    {
+      "name": "Budla-an",
+      "psgc_code": "0730600013",
+      "correspondence_code": "072217013"
+    },
+    {
+      "name": "Buhisan",
+      "psgc_code": "0730600014",
+      "correspondence_code": "072217014"
+    },
+    {
+      "name": "Bulacao",
+      "psgc_code": "0730600015",
+      "correspondence_code": "072217015"
+    },
+    {
+      "name": "Buot-Taup Pardo",
+      "psgc_code": "0730600016",
+      "correspondence_code": "072217016"
+    },
+    {
+      "name": "Busay",
+      "psgc_code": "0730600017",
+      "correspondence_code": "072217017"
+    },
+    {
+      "name": "Calamba",
+      "psgc_code": "0730600018",
+      "correspondence_code": "072217018"
+    },
+    {
+      "name": "Cambinocot",
+      "psgc_code": "0730600019",
+      "correspondence_code": "072217019"
+    },
+    {
+      "name": "Camputhaw",
+      "psgc_code": "0730600036",
+      "correspondence_code": "072217036"
+    },
+    {
+      "name": "Capitol Site",
+      "psgc_code": "0730600020",
+      "correspondence_code": "072217020"
+    },
+    {
+      "name": "Carreta",
+      "psgc_code": "0730600021",
+      "correspondence_code": "072217021"
+    },
+    {
+      "name": "Central",
+      "psgc_code": "0730600022",
+      "correspondence_code": "072217022"
+    },
+    {
+      "name": "Cogon Pardo",
+      "psgc_code": "0730600024",
+      "correspondence_code": "072217024"
+    },
+    {
+      "name": "Cogon Ramos",
+      "psgc_code": "0730600023",
+      "correspondence_code": "072217023"
+    },
+    {
+      "name": "Day-as",
+      "psgc_code": "0730600025",
+      "correspondence_code": "072217025"
+    },
+    {
+      "name": "Duljo",
+      "psgc_code": "0730600027",
+      "correspondence_code": "072217027"
+    },
+    {
+      "name": "Ermita",
+      "psgc_code": "0730600028",
+      "correspondence_code": "072217028"
+    },
+    {
+      "name": "Guadalupe",
+      "psgc_code": "0730600029",
+      "correspondence_code": "072217029"
+    },
+    {
+      "name": "Guba",
+      "psgc_code": "0730600030",
+      "correspondence_code": "072217030"
+    },
+    {
+      "name": "Hippodromo",
+      "psgc_code": "0730600031",
+      "correspondence_code": "072217031"
+    },
+    {
+      "name": "Inayawan",
+      "psgc_code": "0730600032",
+      "correspondence_code": "072217032"
+    },
+    {
+      "name": "Kalubihan",
+      "psgc_code": "0730600033",
+      "correspondence_code": "072217033"
+    },
+    {
+      "name": "Kalunasan",
+      "psgc_code": "0730600034",
+      "correspondence_code": "072217034"
+    },
+    {
+      "name": "Kamagayan",
+      "psgc_code": "0730600035",
+      "correspondence_code": "072217035"
+    },
+    {
+      "name": "Kasambagan",
+      "psgc_code": "0730600037",
+      "correspondence_code": "072217037"
+    },
+    {
+      "name": "Kinasang-an Pardo",
+      "psgc_code": "0730600038",
+      "correspondence_code": "072217038"
+    },
+    {
+      "name": "Labangon",
+      "psgc_code": "0730600040",
+      "correspondence_code": "072217040"
+    },
+    {
+      "name": "Lahug",
+      "psgc_code": "0730600041",
+      "correspondence_code": "072217041"
+    },
+    {
+      "name": "Lorega",
+      "psgc_code": "0730600042",
+      "correspondence_code": "072217042"
+    },
+    {
+      "name": "Lusaran",
+      "psgc_code": "0730600043",
+      "correspondence_code": "072217043"
+    },
+    {
+      "name": "Luz",
+      "psgc_code": "0730600044",
+      "correspondence_code": "072217044"
+    },
+    {
+      "name": "Mabini",
+      "psgc_code": "0730600045",
+      "correspondence_code": "072217045"
+    },
+    {
+      "name": "Mabolo",
+      "psgc_code": "0730600046",
+      "correspondence_code": "072217046"
+    },
+    {
+      "name": "Malubog",
+      "psgc_code": "0730600048",
+      "correspondence_code": "072217048"
+    },
+    {
+      "name": "Mambaling",
+      "psgc_code": "0730600049",
+      "correspondence_code": "072217049"
+    },
+    {
+      "name": "Pahina Central",
+      "psgc_code": "0730600050",
+      "correspondence_code": "072217050"
+    },
+    {
+      "name": "Pahina San Nicolas",
+      "psgc_code": "0730600051",
+      "correspondence_code": "072217051"
+    },
+    {
+      "name": "Pamutan",
+      "psgc_code": "0730600052",
+      "correspondence_code": "072217052"
+    },
+    {
+      "name": "Pardo",
+      "psgc_code": "0730600053",
+      "correspondence_code": "072217053"
+    },
+    {
+      "name": "Pari-an",
+      "psgc_code": "0730600054",
+      "correspondence_code": "072217054"
+    },
+    {
+      "name": "Paril",
+      "psgc_code": "0730600055",
+      "correspondence_code": "072217055"
+    },
+    {
+      "name": "Pasil",
+      "psgc_code": "0730600056",
+      "correspondence_code": "072217056"
+    },
+    {
+      "name": "Pit-os",
+      "psgc_code": "0730600057",
+      "correspondence_code": "072217057"
+    },
+    {
+      "name": "Pulangbato",
+      "psgc_code": "0730600059",
+      "correspondence_code": "072217059"
+    },
+    {
+      "name": "Pung-ol-Sibugay",
+      "psgc_code": "0730600060",
+      "correspondence_code": "072217060"
+    },
+    {
+      "name": "Punta Princesa",
+      "psgc_code": "0730600062",
+      "correspondence_code": "072217062"
+    },
+    {
+      "name": "Quiot Pardo",
+      "psgc_code": "0730600063",
+      "correspondence_code": "072217063"
+    },
+    {
+      "name": "Sambag I",
+      "psgc_code": "0730600064",
+      "correspondence_code": "072217064"
+    },
+    {
+      "name": "Sambag II",
+      "psgc_code": "0730600065",
+      "correspondence_code": "072217065"
+    },
+    {
+      "name": "San Antonio",
+      "psgc_code": "0730600066",
+      "correspondence_code": "072217066"
+    },
+    {
+      "name": "San Jose",
+      "psgc_code": "0730600067",
+      "correspondence_code": "072217067"
+    },
+    {
+      "name": "San Nicolas Central",
+      "psgc_code": "0730600068",
+      "correspondence_code": "072217068"
+    },
+    {
+      "name": "San Roque",
+      "psgc_code": "0730600069",
+      "correspondence_code": "072217069"
+    },
+    {
+      "name": "Santa Cruz",
+      "psgc_code": "0730600070",
+      "correspondence_code": "072217070"
+    },
+    {
+      "name": "Sapangdaku",
+      "psgc_code": "0730600077",
+      "correspondence_code": "072217077"
+    },
+    {
+      "name": "Sawang Calero",
+      "psgc_code": "0730600071",
+      "correspondence_code": "072217071"
+    },
+    {
+      "name": "Sinsin",
+      "psgc_code": "0730600073",
+      "correspondence_code": "072217073"
+    },
+    {
+      "name": "Sirao",
+      "psgc_code": "0730600074",
+      "correspondence_code": "072217074"
+    },
+    {
+      "name": "Suba Pob.",
+      "psgc_code": "0730600075",
+      "correspondence_code": "072217075"
+    },
+    {
+      "name": "Sudlon I",
+      "psgc_code": "0730600076",
+      "correspondence_code": "072217076"
+    },
+    {
+      "name": "Sudlon II",
+      "psgc_code": "0730600088",
+      "correspondence_code": "072217088"
+    },
+    {
+      "name": "T. Padilla",
+      "psgc_code": "0730600078",
+      "correspondence_code": "072217078"
+    },
+    {
+      "name": "Tabunan",
+      "psgc_code": "0730600079",
+      "correspondence_code": "072217079"
+    },
+    {
+      "name": "Tagbao",
+      "psgc_code": "0730600080",
+      "correspondence_code": "072217080"
+    },
+    {
+      "name": "Talamban",
+      "psgc_code": "0730600081",
+      "correspondence_code": "072217081"
+    },
+    {
+      "name": "Taptap",
+      "psgc_code": "0730600082",
+      "correspondence_code": "072217082"
+    },
+    {
+      "name": "Tejero",
+      "psgc_code": "0730600083",
+      "correspondence_code": "072217083"
+    },
+    {
+      "name": "Tinago",
+      "psgc_code": "0730600084",
+      "correspondence_code": "072217084"
+    },
+    {
+      "name": "Tisa",
+      "psgc_code": "0730600085",
+      "correspondence_code": "072217085"
+    },
+    {
+      "name": "To-ong Pardo",
+      "psgc_code": "0730600086",
+      "correspondence_code": "072217086"
+    },
+    {
+      "name": "Zapatera",
+      "psgc_code": "0730600087",
+      "correspondence_code": "072217087"
+    }
+  ]
+}

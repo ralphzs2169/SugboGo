@@ -11,6 +11,7 @@ from apps.merchant_application.models import (
     MerchantApplicationLocation,
 )
 from apps.merchant_application.services.application_service import ApplicationService
+from apps.shared.cebu_city_barangays import validate_barangay
 
 
 class LocationService:
@@ -78,6 +79,23 @@ class LocationService:
         longitude = validated_data.pop("longitude", None)
 
         location = getattr(application, "location", None)
+
+        if (
+            location is not None
+            and location.MLOC_POINT is not None
+            and latitude is not None
+            and longitude is not None
+            and (latitude != location.MLOC_POINT.y or longitude != location.MLOC_POINT.x)
+            and "MLOC_BARANGAY" not in validated_data
+        ):
+            raise ValidationError({"barangay": "Select the barangay again for the new pin."})
+
+        try:
+            validated_data["MLOC_BARANGAY"] = validate_barangay(
+                validated_data.get("MLOC_BARANGAY", getattr(location, "MLOC_BARANGAY", "")),
+            )
+        except ValidationError as error:
+            raise ValidationError({"barangay": error.detail}) from error
 
         if location is None:
             # First save requires a complete location point.

@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from apps.shared.cebu_city_barangays import validate_barangay
+
 from apps.merchant_application.models import (
     MerchantApplicationLandmark,
     MerchantApplicationLocation,
@@ -152,6 +154,10 @@ class ApplicationLocationSerializer(serializers.ModelSerializer):
             "max_length": "You can only add up to 5 landmarks.",
         },
     )
+
+    def validate_barangay(self, value):
+        """Accept only an official Cebu City barangay name."""
+        return validate_barangay(value)
 
     def validate_landmarks(self, landmarks):
         """Allow at most one arrival landmark per application location."""

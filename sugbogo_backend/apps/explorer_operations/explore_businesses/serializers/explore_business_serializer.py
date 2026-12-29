@@ -77,6 +77,7 @@ class ExploreLocationSerializer(serializers.Serializer):
         source="LOCT_ADDRESS",
         read_only=True,
     )
+    barangay = serializers.CharField(source="LOCT_BARANGAY", read_only=True)
     city = serializers.CharField(
         source="LOCT_CITY",
         read_only=True,

@@ -267,6 +267,7 @@ class MerchantBusinessLandmarkSerializer(serializers.ModelSerializer):
 
 class MerchantBusinessLocationSerializer(serializers.ModelSerializer):
     address = serializers.CharField(source="LOCT_ADDRESS")
+    barangay = serializers.CharField(source="LOCT_BARANGAY", read_only=True)
     city = serializers.CharField(source="LOCT_CITY")
     province = serializers.CharField(source="LOCT_PROVINCE")
     postal_code = serializers.CharField(source="LOCT_POSTAL_CODE")
@@ -278,6 +279,7 @@ class MerchantBusinessLocationSerializer(serializers.ModelSerializer):
         model = Location
         fields = (
             "address",
+            "barangay",
             "city",
             "province",
             "postal_code",
