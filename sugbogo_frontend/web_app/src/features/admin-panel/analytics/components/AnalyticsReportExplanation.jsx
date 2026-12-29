@@ -16,7 +16,7 @@ export default function AnalyticsReportExplanation({ title, report }) {
     <div className="space-y-4 text-sm text-text-secondary">
       {/* Short explanations retain the report's important counting limitations. */}
       {SECTIONS.map(({ heading, icon: Icon }, index) => copy[index] && <div key={heading}><h3 className="mb-1 flex items-center gap-2 font-semibold text-text-primary"><Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-text-secondary" />{heading}</h3><p>{copy[index]}</p></div>)}
-      {title === "Transportation Planning" && <p>Recording began: {formatTimestamp(report?.tracking_started_at)} Philippine time.</p>}
+      {title === "Transportation Planning" && <p>Recording began: {formatTimestamp(report?.tracking_started_at)} PHT.</p>}
     </div>
   );
 }

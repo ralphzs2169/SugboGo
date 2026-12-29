@@ -1952,7 +1952,7 @@ test("worklist polish preserves five backend-ordered rows, metadata and internal
   assert.equal(section.textContent.includes(labels[5]), false);
   assert.match(
     (await openInformation("Priority Worklist")).textContent,
-    /Times are in Philippine time/,
+    /Times are in PHT/,
   );
   assert.equal(section.querySelector(".lucide-arrow-up-right"), null);
   assert.equal(section.querySelectorAll(".lucide-chevron-right").length, 4);
@@ -2301,7 +2301,7 @@ test("recent decisions polish preserves five recorded actors, timestamps and saf
   );
   assert.match(
     (await openInformation("Recent Administrative Decisions")).textContent,
-    /latest 5 decisions recorded by admins.*Times are in Philippine time/,
+    /latest 5 decisions recorded by admins.*Times are in PHT/,
   );
   const rows = [...section.querySelectorAll("li")];
   assert.equal(rows.length, 5);

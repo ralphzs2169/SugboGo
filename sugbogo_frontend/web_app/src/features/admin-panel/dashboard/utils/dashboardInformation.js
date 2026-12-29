@@ -18,13 +18,13 @@ export const dashboardInformation = {
     text: "Registered accounts by role. All account statuses are included, and each account is counted once by its current role.",
   },
   "Priority Worklist": {
-    text: "Up to 5 pending items, not the full list. Overdue applications come first, then applications close to the deadline, then the oldest pending work. Times are in Philippine time.",
+    text: "Up to 5 pending items, not the full list. Overdue applications come first, then applications close to the deadline, then the oldest pending work. Times are in PHT.",
   },
   "Application Review Aging": {
     text: "Submitted applications, grouped by how many weekdays they have waited. The submission day and weekends are not counted. Holidays still count.",
   },
   "Recent Administrative Decisions": {
-    text: "The latest 5 decisions recorded by admins, not the full history. Names may be the current ones. Times are in Philippine time.",
+    text: "The latest 5 decisions recorded by admins, not the full history. Names may be the current ones. Times are in PHT.",
   },
   "Discovery Score Health": {
     text: "Shows how up to date the Discovery Scores of active businesses are. One business can be in more than one count.",

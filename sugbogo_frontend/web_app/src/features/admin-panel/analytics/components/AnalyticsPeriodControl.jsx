@@ -39,7 +39,7 @@ function CustomRangeEditor({ initialRange, onApply, onCancel }) {
         <Button type="submit" variant="secondary" disabled={!complete} className="min-h-11">Apply range</Button>
       </div>
       <p id={`${id}-help`} className="text-sm text-text-secondary">
-        {reversed ? "End date must be on or after start date." : "Choose both dates, then apply. Calendar dates use Asia/Manila."}
+        {reversed ? "End date must be on or after start date." : "Choose both dates, then apply. Dates are in PHT."}
       </p>
     </form>
   );

@@ -24,13 +24,13 @@ export const reportExplanations = {
   ],
   "First Profile Visit Source": [
     "The first recorded source of a business profile visit for each Explorer or Merchant account, per business and UTC calendar day.",
-    "Later visits from the same account to the same business on that UTC day are deduplicated, even if the entry point changes. The first recorded source is kept. A new UTC day starts at 8 AM Philippine time.",
+    "Later visits from the same account to the same business on that UTC day are deduplicated, even if the entry point changes. The first recorded source is kept. A new UTC day starts at 8 AM PHT.",
     "The recorded entry point can differ from where the visitor originally discovered the business. Shares include visits with unknown sources.",
   ],
   "Transportation Planning": [
     "How often explorers request road-route or Jeepney travel guidance for businesses.",
     "At most one request is recorded per account, business and transportation method each day. Account totals count each identifiable account once across the whole period.",
-    "These are recorded requests, not completed journeys or physical visits. Activity before recording began cannot be measured. Other methods are counted separately. Requests that cannot be linked to an account stay in request totals but are excluded from distinct account counts. For these daily limits, a new counting day begins at 8 AM Philippine time.",
+    "These are recorded requests, not completed journeys or physical visits. Activity before recording began cannot be measured. Other methods are counted separately. Requests that cannot be linked to an account stay in request totals but are excluded from distinct account counts. For these daily limits, a new counting day begins at 8 AM PHT.",
   ],
   "Platform Growth": [
     "New accounts and businesses joining SugboGo during the selected period.",
