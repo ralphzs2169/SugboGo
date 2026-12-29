@@ -67,10 +67,8 @@ export function JourneyHeader({ title }: { title: string }) {
 /** Describe incomplete alternatives without exposing graph identifiers or work counters. */
 export function ItineraryCoverageNotice({
   result,
-  compact = false,
 }: {
   result: ItinerarySearchResult;
-  compact?: boolean;
 }) {
   const c = result.coverage;
   const partial =
@@ -79,18 +77,13 @@ export function ItineraryCoverageNotice({
     partial || c.incomplete_reason || c.alternatives_unchecked,
   );
   const messages = [];
-  if (partial && !compact)
-    messages.push("Some routes are not included in this preview.");
+  if (partial) messages.push("Some routes are not included in this preview.");
   // Reaching a search limit is normal, so do not present it as a problem.
   if (incomplete) messages.push("Other routes may also be available.");
   return messages.length ? (
     <AppText
       testID="itinerary-search-coverage"
-      className={
-        compact
-          ? "text-sm leading-5 text-text-secondary"
-          : "text-center text-xs leading-5 text-text-secondary"
-      }
+      className="text-center text-xs leading-5 text-text-secondary"
       accessibilityLiveRegion="polite"
     >
       {messages.join(" ")}

@@ -35,12 +35,15 @@ export default function JourneySheetSummary({
     ...(totals.estimated_minutes ? [ride] : []),
     `~${formatJourneyDistance(totals.walking_distance_meters)} walk`,
   ].join(" · ");
+  const timeNote = totals.estimated_minutes
+    ? "Estimated time without traffic"
+    : null;
   const routes = ride_legs.map((leg) => leg.route_code).join(" then ");
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${routes}. ${facts}. ${expanded ? "Hide" : "Show"} journey steps`}
+      accessibilityLabel={`${title}. ${timeNote ? `${timeNote}. ` : ""}${routes}. ${facts}. ${expanded ? "Hide" : "Show"} journey steps`}
       accessibilityState={{ expanded }}
       onPress={onToggle}
       onLayout={onLayout}
@@ -56,7 +59,10 @@ export default function JourneySheetSummary({
           color={theme.extends.colors.text.secondary}
         />
       </View>
-      <View className="mt-1 flex-row flex-wrap items-center gap-1">
+      {timeNote && (
+        <AppText className="text-xs text-text-secondary">{timeNote}</AppText>
+      )}
+      <View className="mt-2 flex-row flex-wrap items-center gap-1">
         {ride_legs.map((leg, index) => (
           <View key={leg.variant_id} className="flex-row items-center gap-1">
             {index > 0 && (

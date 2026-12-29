@@ -12,14 +12,12 @@ import BottomSheet, {
   type BottomSheetScrollViewMethods,
 } from "@gorhom/bottom-sheet";
 import AppText from "@/shared/components/AppText";
-import InfoBanner from "@/shared/components/InfoBanner";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import ExperimentalItineraryMap, {
   type JourneyMapStep,
 } from "./ExperimentalItineraryMap";
 import { JourneyTimeline } from "./JourneyTimeline";
-import { ItineraryCoverageNotice } from "./ItineraryPresentation";
 import JourneySheetSummary from "./JourneySheetSummary";
 import JeepneyRouteContextCard from "./jeepney-guidance/jeep-guide-map/JeepneyRouteContextCard";
 import useWalkingPaths from "../../hooks/useWalkingPaths";
@@ -27,15 +25,14 @@ import { totalsWithPaths } from "../../utils/walkingPath.utils";
 import { openGoogleMapsWalkingDirections } from "../../services/googleMapsHandoff.service";
 import type {
   ItineraryDetail,
-  ItinerarySearchResult,
   ItineraryWalk,
 } from "../../types/experimentalItinerary.types";
 
 const SHEET_HANDLE_HEIGHT = 24;
 const STEPS_TOP_PADDING = 16;
 /** Used until the summary and first step are measured. */
-const INITIAL_SUMMARY_HEIGHT = 96;
-const INITIAL_FIRST_STEP_HEIGHT = 48;
+const INITIAL_SUMMARY_HEIGHT = 116;
+const INITIAL_FIRST_STEP_HEIGHT = 68;
 
 function stepKey({ kind, index }: JourneyMapStep) {
   return `${kind}:${index}`;
@@ -78,12 +75,10 @@ function WalkingPathNote({
 /** Pair a persistent, initially collapsed sheet with the selected geographic journey. */
 export default function JourneyMapExperience({
   detail,
-  search,
   destinationName,
   destinationPhotoUrl,
 }: {
   detail: ItineraryDetail;
-  search: ItinerarySearchResult;
   destinationName: string;
   destinationPhotoUrl?: string | null;
 }) {
@@ -294,16 +289,6 @@ export default function JourneyMapExperience({
               current && <WalkingPathNote {...current} />
             }
           />
-          <View className="mt-4">
-            <InfoBanner title="Before you ride">
-              <AppText className="text-sm leading-5 text-text-secondary">
-                Spots, walking distances and times are approximate. Times do not
-                include traffic. Make sure a spot is safe before you wait or
-                cross.
-              </AppText>
-              <ItineraryCoverageNotice result={search} compact />
-            </InfoBanner>
-          </View>
         </BottomSheetScrollView>
       </BottomSheet>
     </View>

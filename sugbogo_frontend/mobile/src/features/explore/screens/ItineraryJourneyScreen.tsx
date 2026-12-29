@@ -104,7 +104,6 @@ export default function ItineraryJourneyScreen({
       ) : map ? (
         <JourneyMapExperience
           detail={detail}
-          search={selected.search}
           destinationName={business?.business_name ?? selected.destinationName}
           destinationPhotoUrl={business?.display_cover_photo_url}
         />

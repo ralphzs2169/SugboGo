@@ -1,15 +1,25 @@
 import type { ItineraryAccess } from "../types/experimentalItinerary.types";
 
+/** Turn "A corner B", the local way to name an intersection, into words visitors know too. */
+function describeCorner(corner: string): string {
+  const [first, second] = corner.split(" corner ");
+  return second ? `the corner of ${first} and ${second}` : corner;
+}
+
 /** Name a suggested spot by its street corner, or by a landmark when no corner is close. */
 export function spotPhrase(access: ItineraryAccess, fallback: string): string {
-  if (access.spot_name?.corner) return `at ${access.spot_name.corner}`;
+  if (access.spot_name?.corner)
+    return `at ${describeCorner(access.spot_name.corner)}`;
   const landmark = access.spot_name?.landmark ?? access.landmark?.name;
   return landmark ? `near ${landmark}` : fallback;
 }
 
 /** Name the place to walk to, without the "at" used when boarding or getting off. */
-export function spotDestination(access: ItineraryAccess, fallback: string): string {
-  if (access.spot_name?.corner) return access.spot_name.corner;
+export function spotDestination(
+  access: ItineraryAccess,
+  fallback: string,
+): string {
+  if (access.spot_name?.corner) return describeCorner(access.spot_name.corner);
   const landmark = access.spot_name?.landmark ?? access.landmark?.name;
   return landmark ? `a spot near ${landmark}` : fallback;
 }

@@ -317,7 +317,8 @@ it.each([0, 1, 2] as const)(
       screen.getByRole("button", { name: /Show journey steps/ }).props
         .accessibilityState,
     ).toEqual({ expanded: false });
-    expect(screen.getByTestId("itinerary-search-coverage")).toBeTruthy();
+    // The results list already says this.
+    expect(screen.queryByTestId("itinerary-search-coverage")).toBeNull();
     expect(screen.getByText("Going to")).toBeTruthy();
     expect(screen.getByText("Fixture business")).toBeTruthy();
     expect(
@@ -352,7 +353,11 @@ it.each([0, 1, 2] as const)(
     expect(screen.getByTestId("itinerary-ride-0").props.strokeWidth).toBe(12);
     expect(shownArrows()).toHaveLength(4);
     await waitFor(() => expect(mockFit).toHaveBeenCalled());
-    expect(screen.getByText(/times are approximate/)).toBeTruthy();
+    expect(screen.getByText("Estimated time without traffic")).toBeTruthy();
+    expect(
+      screen.getByText("Wait and cross only where it is safe."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Before you ride")).toBeNull();
     await fireEvent.press(
       screen.getByRole("button", { name: /Hide journey steps/ }),
     );
@@ -774,8 +779,8 @@ it("shows uncovered routes even when no work-limit flag was set", async () => {
     destinationName: "Fixture",
     detail,
   });
-  const screen = await renderDetail(true);
-  expect(screen.getByText("Other routes may also be available.")).toBeTruthy();
+  const screen = await renderDetail();
+  expect(screen.getByText(/Other routes may also be available/)).toBeTruthy();
 });
 
 it("shows one guide header and binds each card to its own distance in backend order", async () => {
@@ -1005,7 +1010,7 @@ it("names spots by corner and landmark and shows the merchant's directions", asy
   });
   const screen = await renderDetail();
   expect(
-    await screen.findByText("Walk to Colon St. corner Osmeña Blvd."),
+    await screen.findByText("Walk to the corner of Colon St. and Osmeña Blvd."),
   ).toBeTruthy();
   expect(screen.getByText("Walk about 13 m · Near Metro")).toBeTruthy();
   expect(screen.getByText("Get off at the suggested spot")).toBeTruthy();
@@ -1015,7 +1020,7 @@ it("names spots by corner and landmark and shows the merchant's directions", asy
     ),
   ).toBeTruthy();
   expect(
-    screen.getByText("Get off at Mabini St. corner Colon St."),
+    screen.getByText("Get off at the corner of Mabini St. and Colon St."),
   ).toBeTruthy();
   expect(screen.getByText("Enter beside the bakery.")).toBeTruthy();
   expect(screen.getByText(/OpenStreetMap contributors/)).toBeTruthy();
@@ -1047,14 +1052,14 @@ it.each([
   const screen = await renderDetail();
   expect(
     await screen.findByText(
-      `${sameSpot ? "Transfer" : "Get off"} at Colon St. corner Mabini St.`,
+      `${sameSpot ? "Transfer" : "Get off"} at the corner of Colon St. and Mabini St.`,
     ),
   ).toBeTruthy();
   expect(
     screen.getByText(
       sameSpot
         ? "Get off and catch J2 or 04C nearby"
-        : `Walk about ${Math.round(gap * 1.3)} m to ${corner} for J2 or 04C`,
+        : `Walk about ${Math.round(gap * 1.3)} m to the corner of ${corner.replace(" corner ", " and ")} for J2 or 04C`,
     ),
   ).toBeTruthy();
 });

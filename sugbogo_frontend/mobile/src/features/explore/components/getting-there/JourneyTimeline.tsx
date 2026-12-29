@@ -312,6 +312,9 @@ export function JourneyTimeline({
                 spotContext(first.boarding),
               )}
             </AppText>
+            <AppText className="text-xs leading-5 text-text-secondary">
+              Wait and cross only where it is safe.
+            </AppText>
           </Pressable>
           <DirectionsLink
             walk={detail.access_walk}
