@@ -16,7 +16,6 @@ type LocationChangeDraftState = {
   baselineKey: string | null;
   location: LocationChangeLocation | null;
   landmarks: BusinessLandmark[];
-  arrivalDirectionsDrafts: ReadonlyMap<string, string>;
   nearbyLandmarksLoadFailed: boolean;
   initialize: (business: MerchantBusinessProfileResponse) => void;
   setLocation: (location: LocationChangeLocation) => void;
@@ -36,7 +35,6 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
     baselineKey: null,
     location: null,
     landmarks: [],
-    arrivalDirectionsDrafts: new Map(),
     nearbyLandmarksLoadFailed: false,
     initialize: (business) => {
       const current = get();
@@ -64,7 +62,6 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
         baselineKey,
         location,
         landmarks,
-        arrivalDirectionsDrafts: new Map(),
         nearbyLandmarksLoadFailed: false,
       });
     },
@@ -76,9 +73,6 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
         return {
           location,
           landmarks: moved ? [] : state.landmarks,
-          arrivalDirectionsDrafts: moved
-            ? new Map()
-            : state.arrivalDirectionsDrafts,
           nearbyLandmarksLoadFailed: moved
             ? false
             : state.nearbyLandmarksLoadFailed,
@@ -86,17 +80,12 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
       }),
     setLandmarks: (landmarks) => set({ landmarks }),
     setArrivalLandmark: (id, addedLandmark) =>
-      set((state) => {
-        const { selectedLandmarks, arrivalDirectionsDrafts } =
-          selectArrivalLandmark(
-            addedLandmark
-              ? [...state.landmarks, addedLandmark]
-              : state.landmarks,
-            state.arrivalDirectionsDrafts,
-            id,
-          );
-        return { landmarks: selectedLandmarks, arrivalDirectionsDrafts };
-      }),
+      set((state) => ({
+        landmarks: selectArrivalLandmark(
+          addedLandmark ? [...state.landmarks, addedLandmark] : state.landmarks,
+          id,
+        ),
+      })),
     setNearbyLandmarksLoadFailed: (nearbyLandmarksLoadFailed) =>
       set({ nearbyLandmarksLoadFailed }),
     reset: () =>
@@ -105,7 +94,6 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
         baselineKey: null,
         location: null,
         landmarks: [],
-        arrivalDirectionsDrafts: new Map(),
         nearbyLandmarksLoadFailed: false,
       }),
   }),

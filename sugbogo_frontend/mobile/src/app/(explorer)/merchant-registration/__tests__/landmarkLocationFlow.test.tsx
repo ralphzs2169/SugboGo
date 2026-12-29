@@ -289,7 +289,7 @@ describe("merchant registration landmark location flow", () => {
     screen.unmount();
   });
 
-  it("uses a newly pinned landmark for arrival and keeps the former directions as a draft", async () => {
+  it("uses a newly pinned landmark for arrival and keeps the former landmark's note", async () => {
     mockSearchParams.mockReturnValue({ purpose: "arrival" });
     const formerLandmark = {
       id: "custom-1",
@@ -320,12 +320,9 @@ describe("merchant registration landmark location flow", () => {
 
     const state = useMerchantRegistrationStore.getState();
     expect(state.selectedLandmarks).toEqual([
-      { ...formerLandmark, is_arrival_point: false, access_directions: "" },
+      { ...formerLandmark, is_arrival_point: false },
       { ...newLandmark, is_arrival_point: true },
     ]);
-    expect(state.arrivalDirectionsDrafts.get(formerLandmark.id)).toBe(
-      formerLandmark.access_directions,
-    );
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 });

@@ -320,7 +320,7 @@ export default function MerchantBusinessInformationEditScreen() {
             name="accessDirections"
             render={({ field, fieldState }) => (
               <FormTextArea
-                label="Access notes (optional)"
+                label="Access notes for the whole business (optional)"
                 accessibilityLabel="Access notes"
                 maxLength={1000}
                 helperText="Help visitors find your entrance or understand the last part of their visit. Shown to Explorers as merchant-provided Access notes."

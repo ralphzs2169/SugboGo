@@ -10,6 +10,7 @@ import RegistrationSection from "../RegistrationSection";
 import CapacityHint from "./CapacityHint";
 import DisabledSelectionState from "./DisabledSelectionState";
 import LandmarkCard from "./LandmarkCard";
+import LandmarkNoteField from "./LandmarkNoteField";
 import LandmarksEmptyState from "./LandmarkEmptyState";
 import LandmarksLoadFailedState from "./landmark-picker/LandmarksFailedLoadtState";
 
@@ -28,6 +29,10 @@ export default function SelectedLandmarksSection({
   onAddCustom,
   onRetryNearby,
   isRetryingNearby = false,
+  onDirectionsChange,
+  directionsErrors = [],
+  directionsErrorTargets = [],
+  disabled = false,
 }: {
   title?: string;
   selectedLandmarks: BusinessLandmark[];
@@ -37,6 +42,11 @@ export default function SelectedLandmarksSection({
   onAddCustom: () => void;
   onRetryNearby?: () => void;
   isRetryingNearby?: boolean;
+  onDirectionsChange: (id: string, directions: string) => void;
+  /** Note errors and scroll targets, in landmark order. */
+  directionsErrors?: (string | undefined)[];
+  directionsErrorTargets?: React.ComponentProps<typeof View>[];
+  disabled?: boolean;
 }) {
   const remainingLandmarks = MAX_SELECTED_LANDMARKS - selectedLandmarks.length;
 
@@ -62,12 +72,22 @@ export default function SelectedLandmarksSection({
           )}
           {selectedLandmarks.length > 0 ? (
             <View className="gap-2">
-              {selectedLandmarks.map((landmark) => (
-                <LandmarkCard
-                  key={landmark.id}
-                  landmark={landmark}
-                  onRemove={onRemove}
-                />
+              <AppText className="text-sm leading-5 text-text-secondary">
+                Tell visitors how to walk from each landmark to your entrance.
+              </AppText>
+              {selectedLandmarks.map((landmark, index) => (
+                <View key={landmark.id} {...directionsErrorTargets[index]}>
+                  <LandmarkCard landmark={landmark} onRemove={onRemove}>
+                    <LandmarkNoteField
+                      landmark={landmark}
+                      disabled={disabled}
+                      error={directionsErrors[index]}
+                      onChange={(directions) =>
+                        onDirectionsChange(landmark.id, directions)
+                      }
+                    />
+                  </LandmarkCard>
+                </View>
               ))}
             </View>
           ) : !nearbyLandmarksLoadFailed ? (

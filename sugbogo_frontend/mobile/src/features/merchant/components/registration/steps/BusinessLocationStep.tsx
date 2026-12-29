@@ -288,7 +288,9 @@ export default function BusinessLocationStep({
         />
       </RegistrationSection>
 
-      <LandmarksSection />
+      <LandmarksSection
+        registerErrorScrollTarget={registerErrorScrollTarget}
+      />
       {hasSelectedLocation && (
         <ArrivalLandmarkField
           registerErrorScrollTarget={registerErrorScrollTarget}

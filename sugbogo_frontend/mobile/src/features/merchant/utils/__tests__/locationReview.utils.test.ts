@@ -42,6 +42,29 @@ describe("location request review changes", () => {
     expect(changes.removedLandmarks).toEqual([]);
   });
 
+  it("reports a new note as one changed landmark", () => {
+    const previous = {
+      id: 1,
+      name: "Church",
+      address: "Lahug",
+      latitude: 10.32,
+      longitude: 123.89,
+      source: "google" as const,
+      place_id: "place-1",
+      access_directions: "Take the alley.",
+    };
+    const proposed = { ...previous, access_directions: "Take the stairs." };
+    const changes = getLocationReviewChanges(
+      current,
+      current,
+      [previous],
+      [proposed],
+    );
+    expect(changes.changedLandmarks).toEqual([{ previous, proposed }]);
+    expect(changes.addedLandmarks).toEqual([]);
+    expect(changes.removedLandmarks).toEqual([]);
+  });
+
   it("identifies a moved pin and added landmark independently", () => {
     const landmark = {
       id: "new-landmark",

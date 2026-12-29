@@ -17,10 +17,19 @@ const ADDRESS_FIELDS: { key: AddressField; label: string }[] = [
   { key: "postal_code", label: "Postal code" },
 ];
 
-function landmarkSignature(
-  landmark:
-    MerchantBusinessLandmark | BusinessLandmark | LocationChangeLandmark,
-) {
+type ReviewLandmark =
+  MerchantBusinessLandmark | BusinessLandmark | LocationChangeLandmark;
+
+/** Identifies the same place, whatever its note or arrival choice. */
+function landmarkPlace(landmark: ReviewLandmark) {
+  return JSON.stringify([
+    landmark.name.trim(),
+    landmark.latitude,
+    landmark.longitude,
+  ]);
+}
+
+function landmarkSignature(landmark: ReviewLandmark) {
   return JSON.stringify([
     landmark.name.trim(),
     landmark.address.trim(),
@@ -52,7 +61,7 @@ export function getLocationReviewChanges(
   });
 
   const remaining = [...currentLandmarks];
-  const addedLandmarks: (BusinessLandmark | LocationChangeLandmark)[] = [];
+  const unmatched: (BusinessLandmark | LocationChangeLandmark)[] = [];
 
   proposedLandmarks.forEach((landmark) => {
     const matchIndex = remaining.findIndex(
@@ -61,10 +70,27 @@ export function getLocationReviewChanges(
     );
 
     if (matchIndex === -1) {
-      addedLandmarks.push(landmark);
+      unmatched.push(landmark);
     } else {
       remaining.splice(matchIndex, 1);
     }
+  });
+
+  // The same place on both sides was edited, not removed and added again.
+  const changedLandmarks: {
+    previous: MerchantBusinessLandmark | LocationChangeLandmark;
+    proposed: BusinessLandmark | LocationChangeLandmark;
+  }[] = [];
+  const addedLandmarks = unmatched.filter((proposedLandmark) => {
+    const matchIndex = remaining.findIndex(
+      (candidate) =>
+        landmarkPlace(candidate) === landmarkPlace(proposedLandmark),
+    );
+    if (matchIndex === -1) return true;
+
+    const [previous] = remaining.splice(matchIndex, 1);
+    changedLandmarks.push({ previous, proposed: proposedLandmark });
+    return false;
   });
 
   return {
@@ -74,5 +100,6 @@ export function getLocationReviewChanges(
       current.longitude !== proposed.longitude,
     addedLandmarks,
     removedLandmarks: remaining,
+    changedLandmarks,
   };
 }
