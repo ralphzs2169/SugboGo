@@ -51,7 +51,7 @@ function MetricCard({
   return (
     <div className={`relative flex flex-col rounded-xl border border-stroke bg-background ${compact ? compactSpacing : `${height} overflow-hidden transition-shadow hover:shadow-md`}`}>
       {/* Metric header */}
-      <div className={compact ? "flex items-start justify-between gap-2" : "flex items-center justify-between border-b border-stroke bg-metric-header px-4 py-3"}>
+      <div className={compact ? `flex justify-between gap-2 ${dense ? "min-h-8 items-center" : "items-start"}` : "flex items-center justify-between border-b border-stroke bg-metric-header px-4 py-3"}>
         <div className="flex min-w-0 items-center gap-1">
           <h3 className={`min-w-0 text-xs font-medium text-text-primary ${wrapTitle ? "break-words" : "truncate"}`}>
             {title}

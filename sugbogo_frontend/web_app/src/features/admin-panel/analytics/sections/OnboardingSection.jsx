@@ -7,7 +7,8 @@ import AnalyticsExactTable from "../components/AnalyticsExactTable";
 import AnalyticsRanking from "../components/AnalyticsRanking";
 import AnalyticsDetailDrawer from "../components/AnalyticsDetailDrawer";
 import AnalyticsReportFooter from "../components/AnalyticsReportFooter";
-import OperationsStats, { OperationsHelp } from "../components/OperationsStats";
+import InfoTooltip from "../../components/InfoTooltip";
+import OperationsStats from "../components/OperationsStats";
 import { AnalyticsDrilldown, AnalyticsSummary } from "../components/AnalyticsReportContext";
 import { formatCount, formatDuration, formatPercentage } from "../utils/presentation";
 import { growthBucketLabel } from "../utils/growthPresentation";
@@ -100,7 +101,7 @@ export default function OnboardingSection({ period }) {
         dataContent={<div className="space-y-4 border-t border-stroke pt-4 text-sm text-text-secondary">
           <div className="flex items-center gap-1">
             <h3 className="text-sm font-semibold text-text-primary">Application workload</h3>
-            <OperationsHelp label="About application workload">Submissions and review decisions are independent event counts and may refer to different applications. Decisions can review earlier applications; new applications may be reviewed later. Their difference is not backlog change or conversion.</OperationsHelp>
+            <InfoTooltip title="application workload" text="Submissions and review decisions are independent event counts and may refer to different applications. Decisions can review earlier applications; new applications may be reviewed later. Their difference is not backlog change or conversion." />
           </div>
           <AnalyticsExactTable caption="Merchant Onboarding exact reporting buckets" rows={data?.weekly_activity} columns={[
             { key: "date", label: "Effective dates", render: growthBucketLabel },
