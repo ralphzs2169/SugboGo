@@ -1,5 +1,6 @@
 import ApplicationReviewField from "./ApplicationReviewField";
 import ApplicationReviewSection from "./ApplicationReviewSection";
+import EmailVerifiedBadge from "../../../components/EmailVerifiedBadge";
 import SpecialtyTagChip from "@/shared/components/SpecialtyTagChip";
 import ApplicationReviewFeedback from "./ApplicationReviewFeedback";
 import ApplicationReviewChangeStatus from "./ApplicationReviewChangeStatus";
@@ -76,7 +77,16 @@ export default function BusinessIdentityReview({
 
         <ApplicationReviewField
           label="Business Email"
-          value={identity.business_email}
+          value={
+            identity.business_email && (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {identity.business_email}
+                </span>
+                <EmailVerifiedBadge verified={identity.business_email_verified} />
+              </span>
+            )
+          }
           className="md:border-l md:border-stroke md:pl-6"
         />
 
