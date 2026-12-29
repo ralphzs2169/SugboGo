@@ -1,3 +1,4 @@
+import InfoTooltip from "../../../components/InfoTooltip";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 
@@ -30,7 +31,7 @@ export default function BusinessLocationReview({
     <ApplicationReviewSection
       icon={MapPin}
       title="Business Location"
-      description="Verify the submitted address, map position, and nearby landmarks."
+      information="The submitted address, map position, and nearby landmarks. Check that they match."
     >
       <ApplicationReviewChangeStatus
         feedback={feedback}
@@ -77,13 +78,16 @@ export default function BusinessLocationReview({
           <div className="mt-8 grid grid-cols-1 gap-6 border-t border-stroke pt-6 lg:grid-cols-2 lg:items-stretch">
             {/* Business location map */}
             <div className="flex flex-col">
-              <h3 className="text-sm font-semibold text-text-primary">
-                Map Location
-              </h3>
-
-              <p className="mt-1 text-sm text-text-secondary">
-                Inspect the submitted business location and nearby landmarks.
-              </p>
+              <div className="flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-text-primary">
+                  Map Location
+                </h3>
+                <InfoTooltip
+                  size="sm"
+                  title="Map Location"
+                  text="The submitted business location and nearby landmarks."
+                />
+              </div>
 
               <div className="mt-5 min-h-[320px] flex-1">
                 <BusinessLocationMap
@@ -99,13 +103,16 @@ export default function BusinessLocationReview({
 
             {/* Nearby landmarks */}
             <div className="flex flex-col">
-              <h3 className="text-sm font-semibold text-text-primary">
-                Nearby Landmarks
-              </h3>
-
-              <p className="mt-1 text-sm text-text-secondary">
-                Landmarks submitted to help identify the business location.
-              </p>
+              <div className="flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-text-primary">
+                  Nearby Landmarks
+                </h3>
+                <InfoTooltip
+                  size="sm"
+                  title="Nearby Landmarks"
+                  text="Landmarks submitted to help find the business."
+                />
+              </div>
 
               {location.landmarks?.length ? (
                 <div className="mt-5 min-h-[320px] flex-1 divide-y divide-stroke overflow-y-auto rounded-lg border border-stroke">

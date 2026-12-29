@@ -79,7 +79,7 @@ export default function BusinessPhotosReview({
       <ApplicationReviewSection
         icon={Images}
         title="Business Photos"
-        description="Review the photos submitted as visual evidence of the business."
+        information="The photos submitted to show what the business looks like."
       >
         <ApplicationReviewChangeStatus
           feedback={feedback}
