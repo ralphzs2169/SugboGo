@@ -956,7 +956,7 @@ test("weekly hours expand by keyboard-accessible button and mark absent days una
   );
   await click(button("View all hours"));
   assert.equal(button("Hide hours").getAttribute("aria-expanded"), "true");
-  assert.match(content(), /Asia\/Manila/);
+  assert.match(content(), /Times are in PHT/);
   assert.match(content(), /Hours unavailable/);
 });
 

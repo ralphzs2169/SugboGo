@@ -84,7 +84,7 @@ export default function BusinessDocumentsReview({
     <ApplicationReviewSection
       icon={FileText}
       title="Verification Documents"
-      description="Inspect the supporting documents submitted for verification."
+      information="The supporting documents submitted to verify the business."
     >
       <ApplicationReviewChangeStatus
         feedback={feedback}

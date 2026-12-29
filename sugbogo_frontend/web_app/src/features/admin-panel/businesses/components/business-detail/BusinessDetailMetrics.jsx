@@ -1,6 +1,6 @@
-import { Bookmark, Eye, Heart, Info, MessageSquare } from "lucide-react";
-import MetricCard from "@/features/admin-panel/components/MetricCard";
-import Tooltip from "@/shared/components/actions/Tooltip";
+import { Bookmark, Eye, Heart, MessageSquare } from "lucide-react";
+import InfoTooltip from "@/features/admin-panel/components/InfoTooltip";
+import SummaryMetricCard from "@/features/admin-panel/components/SummaryMetricCard";
 import SpecialtyTagChip, { colorClasses } from "@/shared/components/SpecialtyTagChip";
 
 /** Present exactly four server-owned metrics with visits availability isolated to its card. */
@@ -14,103 +14,80 @@ export default function BusinessDetailMetrics({ business, visits }) {
       : null;
   const coverage =
     "Recorded business profile visits over the last 30 days. " +
-    "Not physical foot traffic. Tracking coverage and freshness are not verified.";
+    "They are not physical visits, and some visits may not have been recorded.";
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {/* Current relational metrics */}
-      <div className="@container min-w-0 [&>div]:h-full">
-        <MetricCard
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* Current relational metrics; the wider card keeps specialty names readable. */}
+      <div className="min-w-0 xl:col-span-2 [&>div]:h-full">
+        <SummaryMetricCard
           title="Current specialty vouches"
-          wrapTitle
           icon={Heart}
-          value={
-            <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] items-center gap-3 @max-[260px]:grid-cols-1">
-              <div className="min-w-0">
-                <p className="text-4xl font-semibold tabular-nums">
-                  {business.current_specialty_vouch_count}
-                </p>
-                <p className="mt-1 text-xs font-normal leading-snug tracking-normal text-text-secondary">
-                  Valid support for current specialties
-                </p>
-              </div>
-              <ul className="min-w-0 space-y-3 border-l border-stroke pl-3 text-xs font-normal tracking-normal @max-[260px]:border-l-0 @max-[260px]:border-t @max-[260px]:pl-0 @max-[260px]:pt-3">
-                {support.map((tag) => {
-                  const specialty = business.specialty_tags?.find(
-                    (item) => item.id === tag.specialty_id,
-                  );
-                  const palette = colorClasses[specialty?.color] ?? colorClasses.blue;
-                  const textColor = palette.split(" ").find(
-                    (className) => className.startsWith("text-"),
-                  );
-                  return (
-                    <li
-                      key={tag.specialty_id}
-                      className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(24px,1fr)_auto] items-center gap-2"
-                    >
-                      <div className="min-w-0 [&>span]:max-w-full [&>span>span]:truncate" title={tag.specialty_name}>
-                        <SpecialtyTagChip
-                          tag={{ ...specialty, name: tag.specialty_name }}
-                          size="small"
-                        />
-                      </div>
-                      <div className={`h-2 overflow-hidden rounded-full bg-surface-muted ${textColor}`} aria-hidden="true">
-                        <div
-                          className="h-full rounded-full bg-current"
-                          style={{ width: `${(tag.valid_vouches / largestCount) * 100}%` }}
-                        />
-                      </div>
-                      <span className="text-right text-xs font-semibold tabular-nums text-text-primary">
-                        {tag.valid_vouches}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          }
+          value={business.current_specialty_vouch_count}
+          caption="Valid vouches"
+          visualization={support.length > 0 && (
+            <ul className="w-3/5 min-w-0 shrink-0 space-y-2 border-l border-stroke pl-3 text-xs">
+              {support.map((tag) => {
+                const specialty = business.specialty_tags?.find(
+                  (item) => item.id === tag.specialty_id,
+                );
+                const palette = colorClasses[specialty?.color] ?? colorClasses.blue;
+                const textColor = palette.split(" ").find(
+                  (className) => className.startsWith("text-"),
+                );
+                return (
+                  <li
+                    key={tag.specialty_id}
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(24px,1fr)_auto] items-center gap-2"
+                  >
+                    <div className="min-w-0 [&>span]:max-w-full [&>span>span]:truncate" title={tag.specialty_name}>
+                      <SpecialtyTagChip
+                        tag={{ ...specialty, name: tag.specialty_name }}
+                        size="small"
+                      />
+                    </div>
+                    <div className={`h-2 overflow-hidden rounded-full bg-surface-muted ${textColor}`} aria-hidden="true">
+                      <div
+                        className="h-full rounded-full bg-current"
+                        style={{ width: `${(tag.valid_vouches / largestCount) * 100}%` }}
+                      />
+                    </div>
+                    <span className="text-right text-xs font-semibold tabular-nums text-text-primary">
+                      {tag.valid_vouches}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         />
       </div>
-      <MetricCard
+      <SummaryMetricCard
         title="Published reviews"
         value={business.published_review_count}
         icon={MessageSquare}
-        footerValue="Currently published reviews · All time"
+        caption="All time"
       />
-      <MetricCard
+      <SummaryMetricCard
         title="Currently saved"
         value={business.current_saved_count}
         icon={Bookmark}
-        footerValue="Accounts with this business in a Pocket"
+        caption="Accounts with it in a Pocket"
       />
       {/* Optional recorded profile activity */}
-      <MetricCard
+      <SummaryMetricCard
         title="Profile visits"
-        value={visitCount}
+        value={visits.isPending ? "Loading…" : visitCount}
         icon={Eye}
-        footerValue="Last 30 days"
-        unavailableLabel={visits.isPending ? "Loading…" : "Unavailable"}
         headerAction={
-          <Tooltip
-            content={coverage}
-            asChild
-            place="bottom"
-            className="!z-50 !w-max !max-w-[min(18rem,calc(100vw-2rem))] !whitespace-normal !break-words !px-3 !py-2 !text-left !leading-relaxed shadow-lg"
-          >
-            <button
-              type="button"
-              aria-label="About recorded profile visits"
-              className="cursor-pointer rounded p-1 text-text-secondary focus-visible:outline-2 focus-visible:outline-info"
-            >
-              <Info size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <InfoTooltip size="sm" title="recorded profile visits" text={coverage} />
         }
-        context={
-          <div className="text-xs">
+        caption={
+          <span className="flex flex-wrap gap-x-2">
+            Last 30 days
             {report?.meta?.generated_at && (
-              <p className="sr-only">
+              <span className="sr-only">
                 Analytics queried at {report.meta.generated_at}
-              </p>
+              </span>
             )}
             {!visits.isPending && (visitCount == null || visits.error) && (
               <button
@@ -122,7 +99,7 @@ export default function BusinessDetailMetrics({ business, visits }) {
                 {visits.isFetching ? "Retrying…" : "Retry profile visits"}
               </button>
             )}
-          </div>
+          </span>
         }
       />
     </div>

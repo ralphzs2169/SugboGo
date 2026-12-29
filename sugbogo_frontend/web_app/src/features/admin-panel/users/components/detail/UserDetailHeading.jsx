@@ -1,14 +1,14 @@
-/** Matches the dashboard's section titles, contextual icons, and supporting text. */
-export default function UserDetailHeading({ icon: Icon, title, description }) {
+import InfoTooltip from "../../../components/InfoTooltip";
+
+/** Matches the Dashboard's section titles, with the explanation in an info icon. */
+export default function UserDetailHeading({ icon: Icon, title, information }) {
   return (
-    <header className="mb-3">
+    <header className="mb-3 flex items-center gap-1">
       <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
         <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
         {title}
       </h2>
-      {description && (
-        <p className="mt-1 text-xs leading-relaxed text-text-secondary">{description}</p>
-      )}
+      {information && <InfoTooltip title={title} text={information} />}
     </header>
   );
 }

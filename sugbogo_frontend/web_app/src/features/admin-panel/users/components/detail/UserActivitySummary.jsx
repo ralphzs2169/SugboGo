@@ -1,28 +1,28 @@
 import { Flag, Heart, MessageSquareText, ShieldQuestion } from "lucide-react";
 
-import MetricCard from "@/features/admin-panel/components/MetricCard";
+import SummaryMetricCard from "@/features/admin-panel/components/SummaryMetricCard";
 import UserDetailHeading from "./UserDetailHeading";
 
 const METRIC_CONFIG = {
   reviews: {
     icon: MessageSquareText,
     label: "Reviews Submitted",
-    description: "Retained reviews · all statuses",
+    description: "All statuses",
   },
   vouches: {
     icon: Heart,
     label: "Non-withdrawn Vouches",
-    description: "Includes flagged and invalidated vouches",
+    description: "Includes flagged or invalid",
   },
   reports: {
     icon: Flag,
     label: "Reports Submitted",
-    description: "All statuses · includes withdrawn reports",
+    description: "Includes withdrawn reports",
   },
   review_disputes: {
     icon: ShieldQuestion,
     label: "Review Disputes",
-    description: "Disputes submitted · all statuses",
+    description: "All statuses",
   },
 };
 
@@ -33,19 +33,18 @@ export default function UserActivitySummary({ summary = {}, role }) {
 
   return (
     <section aria-label="Activity summary" className="min-w-0 rounded-xl border border-stroke bg-background p-4 sm:p-5">
-      <UserDetailHeading icon={MessageSquareText} title="Activity Summary" description="Contributions submitted by this user" />
+      <UserDetailHeading icon={MessageSquareText} title="Activity Summary" information="Reviews, vouches, reports, and review disputes submitted by this user. Every status is counted, except vouches the user withdrew." />
 
       <div className={`grid min-w-0 grid-cols-1 gap-4 ${
-        metrics.length === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"
+        metrics.length === 4 ? "sm:grid-cols-2 2xl:grid-cols-4" : "sm:grid-cols-3"
       }`}>
         {metrics.map(([key, metric]) => (
-          <MetricCard
+          <SummaryMetricCard
             key={key}
-            wrapTitle
             title={metric.label}
             icon={metric.icon}
             value={summary[key] ?? "—"}
-            footerValue={metric.description}
+            caption={metric.description}
           />
         ))}
       </div>

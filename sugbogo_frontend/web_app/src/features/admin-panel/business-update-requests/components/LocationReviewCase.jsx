@@ -7,6 +7,7 @@ import { formatLabel } from "@/shared/utils/stringUtils";
 import { UPDATE_REQUEST_STATUS_VARIANTS } from "../constants/businessUpdateRequestStatus";
 import { getLandmarkDiff } from "../utils/locationDiff";
 import { validLocationPosition } from "../utils/locationMapMarkers";
+import InfoTooltip from "../../components/InfoTooltip";
 import LocationComparisonMap, {
   LocationMapBoundary,
 } from "./LocationComparisonMap";
@@ -102,12 +103,16 @@ export default function LocationReviewCase({ request, isStalePendingRequest }) {
 
           {/* Read-only Google Map and Street View comparison */}
           <div className="mt-6 border-t border-stroke pt-6">
-            <h4 className="text-sm font-semibold text-text-primary">
-              Location Comparison Map
-            </h4>
-            <p className="mt-1 text-xs leading-5 text-text-secondary">
-              Compare the captured pins and inspect the surrounding streets.
-            </p>
+            <div className="flex items-center gap-1">
+              <h4 className="text-sm font-semibold text-text-primary">
+                Location Comparison Map
+              </h4>
+              <InfoTooltip
+                size="sm"
+                title="Location Comparison Map"
+                text="Compare the old and new pins, and look at the streets around them."
+              />
+            </div>
             <div className="mt-4">
               <LocationMapBoundary key={request.id} states={mapStates}>
                 <LocationComparisonMap states={mapStates} />

@@ -87,7 +87,7 @@ export default function UserRecentActivity({
 
   return (
     <section aria-label={expanded ? "Available recent activity" : "Recent activity"} className={expanded ? "min-w-0" : "min-w-0 rounded-xl border border-stroke bg-background p-4 sm:p-5"}>
-      {!expanded && <UserDetailHeading icon={MessageSquareText} title="Recent Activity" description="Latest 3 contributions · up to 20 available · PHT" />}
+      {!expanded && <UserDetailHeading icon={MessageSquareText} title="Recent Activity" information="The latest 3 contributions, newest first. View All shows up to 20. Times are in PHT." />}
 
       {error && (
         <DataErrorState
@@ -176,7 +176,7 @@ export default function UserRecentActivity({
           isOpen={isOpen}
           onClose={() => setIsOpen(false)}
           title="Recent Activity"
-          description="Available recent contributions, newest first · up to 20 records from the existing API · PHT"
+          description="Up to 20 recent contributions, newest first · PHT"
           maxWidth="max-w-3xl"
           scrollable
         >
