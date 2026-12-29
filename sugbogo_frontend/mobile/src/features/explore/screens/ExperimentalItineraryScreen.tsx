@@ -27,7 +27,10 @@ import {
   formatTransferCount,
   formatTripTime,
 } from "../utils/directJourney.utils";
-import { totalWalkingMeters } from "../utils/walkingPath.utils";
+import {
+  readSuggestedWalk,
+  totalWalkingMeters,
+} from "../utils/walkingPath.utils";
 import type {
   ItineraryOption,
   ItinerarySearchResult,
@@ -122,6 +125,21 @@ export default function ExperimentalItineraryScreen({
       walking={result.walking}
       origin={result.origin}
       destination={result.destination}
+      onOpenMap={
+        readSuggestedWalk(result)
+          ? () => {
+              useItinerarySelectionStore.getState().selectWalk({
+                businessId,
+                search: result,
+                destinationName: name,
+              });
+              router.push({
+                pathname: "/(explorer)/business/[businessId]/walking-map",
+                params: { businessId },
+              });
+            }
+          : undefined
+      }
     />
   ) : null;
 
@@ -280,13 +298,14 @@ export default function ExperimentalItineraryScreen({
               isLoading={search.isPending}
             />
           )}
+        {/* Without options, the empty state already mentions other routes. */}
         {result && result.options.length > 0 && (
-          <AppText className="mb-1 text-center text-xs leading-5 text-text-secondary">
-            Times are estimates and do not include traffic.
-          </AppText>
-        )}
-        {result && result.reason !== "walking_is_shorter" && (
-          <ItineraryCoverageNotice result={result} />
+          <>
+            <AppText className="mb-1 text-center text-xs leading-5 text-text-secondary">
+              Times are estimates and do not include traffic.
+            </AppText>
+            <ItineraryCoverageNotice result={result} />
+          </>
         )}
       </ScrollView>
     </SafeAreaView>

@@ -52,6 +52,12 @@ const PIN_BOX = { width: 36, above: 50 };
 const OVERVIEW_BUTTON = { margin: 12, size: 48 };
 const SCREEN_MARGIN = 8;
 /**
+ * Android applies new map padding by moving the camera to where it already is,
+ * which cancels a camera animation that has just started. So a fit waits this
+ * long after the padding changes, such as when a tapped step opens the sheet.
+ */
+export const PADDING_SETTLE_MS = 200;
+/**
  * Every layer keeps its place, and everything drawn stays mounted. On Android,
  * react-native-maps 1.27 loses track of lines and markers when one is inserted
  * or moved below others, which leaves old lines over the route. So selecting a
@@ -73,7 +79,7 @@ const TEXT_OUTLINE = [-1.5, 0, 1.5].flatMap((x) =>
  * Both platforms hide Google's place names, so that only this trip's landmarks
  * show. Street names are darker than on other maps because they cross the route.
  */
-const JOURNEY_MAP_STYLE: MapStyleElement[] = [
+export const JOURNEY_MAP_STYLE: MapStyleElement[] = [
   ...ANDROID_LIGHT_MAP_STYLE,
   {
     featureType: "road",
@@ -393,7 +399,7 @@ function OutlinedName({
   );
 }
 /** Show the avatar or business photo at an end of the trip, and redraw it once the picture loads. */
-function PictureMarker({
+export function PictureMarker({
   coordinate,
   title,
   testID,
@@ -427,7 +433,7 @@ function PictureMarker({
   );
 }
 /** Mark the start with a dot when the avatar would repeat the live location or cover the first stop. */
-function StartDot({
+export function StartDot({
   coordinate,
   visible,
 }: {
@@ -489,6 +495,8 @@ export default function ExperimentalItineraryMap({
   const [ready, setReady] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const projectionVersion = useRef(0);
+  /** The map padding during the last camera fit. */
+  const settledPadding = useRef<string | null>(null);
   const labels = useMemo(() => journeyLabels(itinerary), [itinerary]);
   /** Which side of its stop each bubble uses, or null when it has no space. */
   const [bubbleSides, setBubbleSides] = useState<
@@ -563,8 +571,9 @@ export default function ExperimentalItineraryMap({
       points = selectedLandmark
         ? [...selectedWalkLine, selectedLandmark.location]
         : selectedWalkLine;
-    // Wait until native layout is committed, as in the existing route-map camera.
-    const frame = requestAnimationFrame(() => {
+    const mapPadding = `${headerBottom}:${sheetHeight}`;
+    const fit = () => {
+      settledPadding.current = mapPadding;
       if (points?.length) {
         const focus = validItineraryPath(points)
           ? points
@@ -583,7 +592,13 @@ export default function ExperimentalItineraryMap({
           animated: true,
         });
       } else overview();
-    });
+    };
+    if (settledPadding.current !== mapPadding) {
+      const timer = setTimeout(fit, PADDING_SETTLE_MS);
+      return () => clearTimeout(timer);
+    }
+    // Wait until native layout is committed, as in the existing route-map camera.
+    const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
   }, [
     ready,

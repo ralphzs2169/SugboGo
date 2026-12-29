@@ -21,8 +21,9 @@ import {
   spotPhrase,
 } from "../../utils/itinerarySpot.utils";
 import {
+  FOOTPATH_NOTE,
   formatWalk,
-  isGuidedWalk,
+  isLinkedWalk,
   journeyWalks,
   type WalkingPath,
 } from "../../utils/walkingPath.utils";
@@ -34,7 +35,8 @@ const SAME_CORNER_GAP_METERS = 30;
 /** Shorter gaps are within the accuracy of a suggested spot. */
 const SAME_SPOT_GAP_METERS = 5;
 
-const OPENSTREETMAP_COPYRIGHT = "https://www.openstreetmap.org/copyright";
+export const OPENSTREETMAP_COPYRIGHT =
+  "https://www.openstreetmap.org/copyright";
 
 /** Group presentation only when the supplied points and landmark context agree. */
 export function sharesTransferArea(
@@ -207,29 +209,33 @@ function TimelineRow({
   );
 }
 
-/** Offer live navigation in Google Maps for a walk that is long enough to need it. */
-function DirectionsLink({
-  walk,
+/** Offer Google's own directions for a walk, and prepare the passenger for a different route. */
+export function GoogleMapsLink({
+  usesFootpaths = false,
   hasFailed,
-  onOpen,
+  onPress,
 }: {
-  walk: ItineraryWalk;
+  usesFootpaths?: boolean;
   hasFailed: boolean;
-  onOpen?: (walk: ItineraryWalk) => void;
+  onPress: () => void;
 }) {
-  if (!onOpen || !isGuidedWalk(walk)) return null;
   return (
     <>
+      {usesFootpaths && (
+        <AppText className="text-xs leading-5 text-text-secondary">
+          {FOOTPATH_NOTE}
+        </AppText>
+      )}
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel="Open in Google Maps for walking directions"
+        accessibilityLabel="Walking directions in Google Maps"
         hitSlop={{ left: 8, right: 12 }}
-        onPress={() => onOpen(walk)}
+        onPress={onPress}
         // The padding makes a 44 px tap area without adding space around the text.
         className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
       >
         <AppText weight="bold" className="text-xs leading-5 text-brand">
-          Open in Google Maps
+          Directions in Google Maps
         </AppText>
         <MaterialCommunityIcons
           name="arrow-top-right"
@@ -251,6 +257,28 @@ function DirectionsLink({
         </View>
       )}
     </>
+  );
+}
+
+/** Link a step's walk to Google Maps when it is long enough to need it. */
+function DirectionsLink({
+  walk,
+  path,
+  hasFailed,
+  onOpen,
+}: {
+  walk: ItineraryWalk;
+  path?: WalkingPath | null;
+  hasFailed: boolean;
+  onOpen?: (walk: ItineraryWalk) => void;
+}) {
+  if (!onOpen || !isLinkedWalk(walk, path)) return null;
+  return (
+    <GoogleMapsLink
+      usesFootpaths={path?.usesFootpaths}
+      hasFailed={hasFailed}
+      onPress={() => onOpen(walk)}
+    />
   );
 }
 
@@ -315,6 +343,7 @@ export function JourneyTimeline({
           </Pressable>
           <DirectionsLink
             walk={detail.access_walk}
+            path={walkingPaths[0]}
             hasFailed={failedDirections === detail.access_walk}
             onOpen={onOpenDirections}
           />
@@ -445,6 +474,7 @@ export function JourneyTimeline({
               </Pressable>
               <DirectionsLink
                 walk={walk}
+                path={walkingPaths[index + 1]}
                 hasFailed={failedDirections === walk}
                 onOpen={onOpenDirections}
               />

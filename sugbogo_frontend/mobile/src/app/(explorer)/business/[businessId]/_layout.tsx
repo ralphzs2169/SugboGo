@@ -59,6 +59,8 @@ export default function BusinessLayout() {
 
         <Stack.Screen name="journey-map" options={{ headerShown: false }} />
 
+        <Stack.Screen name="walking-map" options={{ headerShown: false }} />
+
         <Stack.Screen name="journey-details" options={{ headerShown: false }} />
 
         <Stack.Screen

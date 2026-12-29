@@ -14,15 +14,18 @@ import {
 } from "../../utils/directJourney.utils";
 import { walkingMeters } from "../../utils/walkingPath.utils";
 
-/** Offer a short trip on foot beside the jeepney options, with directions in Google Maps. */
+/** Offer a short trip on foot beside the jeepney options, on our map when we know its path. */
 export default function WalkingSuggestionCard({
   walking,
   origin,
   destination,
+  onOpenMap,
 }: {
   walking: ItineraryWalkingSuggestion;
   origin: ItineraryCoordinate;
   destination: ItineraryCoordinate;
+  /** Shows the measured path. Without one, the card opens Google Maps. */
+  onOpenMap?: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -40,9 +43,9 @@ export default function WalkingSuggestionCard({
     <Pressable
       testID="walking-suggestion"
       accessibilityRole="button"
-      accessibilityLabel={`Walk there, about ${formatTripTime(walking.estimated_minutes)}. Open walking directions in Google Maps`}
+      accessibilityLabel={`Walk there, about ${formatTripTime(walking.estimated_minutes)}. ${onOpenMap ? "Show the walk on the map" : "Open walking directions in Google Maps"}`}
       accessibilityState={{ busy: pending }}
-      onPress={openDirections}
+      onPress={onOpenMap ?? openDirections}
       className="mb-3 cursor-pointer rounded-3xl border border-border-primary bg-white p-4 active:bg-surface-secondary"
     >
       <View className="flex-row items-center gap-2">
@@ -63,9 +66,12 @@ export default function WalkingSuggestionCard({
       <AppText className="mt-3 text-xs text-text-secondary">
         ~{formatJourneyDistance(walkingMeters(walking))} walk
       </AppText>
-      <AppText weight="bold" className="mt-2 text-xs text-brand">
-        Walking directions in Google Maps
-      </AppText>
+      {/* Like the jeepney cards, a card that opens our map needs no link. */}
+      {!onOpenMap && (
+        <AppText weight="bold" className="mt-2 text-xs text-brand">
+          Directions in Google Maps
+        </AppText>
+      )}
       {failed && (
         <AppText
           accessibilityLiveRegion="polite"
