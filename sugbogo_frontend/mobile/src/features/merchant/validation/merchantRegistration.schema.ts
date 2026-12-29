@@ -1,3 +1,4 @@
+import { isCebuCityBarangay } from "../utils/cebuCityBarangays";
 import { z } from "zod";
 
 import { MAX_SELECTED_LANDMARKS } from "../constants/registration/map.constants";
@@ -101,7 +102,10 @@ export const merchantRegistrationSchema = z.object({
     .trim()
     .min(2, "City / Municipality must be at least 2 characters."),
 
-  barangay: z.string().trim().min(2, "Barangay must be at least 2 characters."),
+  barangay: z
+    .string()
+    .trim()
+    .refine(isCebuCityBarangay, "Select a valid Cebu City barangay."),
 
   streetAddress: z
     .string()

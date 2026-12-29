@@ -128,9 +128,8 @@ export default function BusinessLocationPickerPage() {
     confirmation.current = operation;
     setIsRefreshingLandmarks(true);
 
-    const isCurrentOperation = () => (
-      confirmation.current === operation && isCurrentSession()
-    );
+    const isCurrentOperation = () =>
+      confirmation.current === operation && isCurrentSession();
 
     try {
       const result = await searchNearbyLandmarks(
@@ -153,7 +152,7 @@ export default function BusinessLocationPickerPage() {
       setSelectedAddress({
         province: location.province,
         city: location.city,
-        barangay: location.barangay,
+        barangay: "", // Reconfirm the barangay after every confirmed map selection.
         streetAddress: location.streetAddress,
         unit: "",
       });

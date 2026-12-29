@@ -61,6 +61,7 @@ export type MerchantBusinessLandmark = {
 
 export type MerchantBusinessLocation = {
   address: string;
+  barangay?: string;
   city: string;
   province: string;
   postal_code: string | null;

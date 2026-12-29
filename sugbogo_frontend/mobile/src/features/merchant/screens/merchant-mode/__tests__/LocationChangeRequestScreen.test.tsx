@@ -13,6 +13,31 @@ import { useLocationChangeDraftStore } from "../../../stores/locationChangeDraft
 import { useLocationChangeReviewStore } from "../../../stores/locationChangeReviewStore";
 import LocationChangeRequestScreen from "../LocationChangeRequestScreen";
 
+jest.mock("../../../components/registration/location/BarangaySelect", () => ({
+  __esModule: true,
+  default: ({
+    value,
+    onChange,
+    error,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+  }) => {
+    const { TextInput, Text, View } = require("react-native");
+    return (
+      <View>
+        <TextInput
+          accessibilityLabel="Barangay"
+          value={value}
+          onChangeText={onChange}
+        />
+        <Text>{error}</Text>
+      </View>
+    );
+  },
+}));
+
 const mockProfile = jest.fn();
 const mockRequests = jest.fn();
 const mockSubmit = jest.fn();
@@ -106,6 +131,7 @@ const business = {
     latitude: 10.31,
     longitude: 123.88,
     address: "Current flat address",
+    barangay: "Lahug",
     city: "Cebu City",
     province: "Cebu",
     postal_code: "6000",
@@ -194,6 +220,7 @@ describe("Location change request form", () => {
         latitude: 10.31,
         longitude: 123.88,
         address: "New flat address",
+        barangay: "Lahug",
         city: "Cebu City",
         province: "Cebu",
         postal_code: "6000",
