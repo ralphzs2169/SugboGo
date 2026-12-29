@@ -91,7 +91,7 @@ export default function BusinessApplicationSummary({ application }) {
             ))}
           </dl>
           <p className="mt-4 text-xs text-text-secondary">
-            Dates shown in Philippine time.
+            Dates are in PHT.
           </p>
           <div className="mt-4 flex justify-end border-t border-stroke pt-4">
             <Link

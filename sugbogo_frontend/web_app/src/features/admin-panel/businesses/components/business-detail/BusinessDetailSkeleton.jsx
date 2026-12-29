@@ -29,7 +29,7 @@ export default function BusinessDetailSkeleton() {
         <h2 className="mb-4 text-xs font-bold uppercase tracking-widest text-text-secondary">
           Business Engagement
         </h2>
-        <MetricCardsSkeleton count={4} />
+        <MetricCardsSkeleton count={4} short />
       </section>
       {/* Review interpretation before bounded community content */}
       <div className="overflow-hidden rounded-xl border border-stroke bg-background">
