@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   getLandmarkDiff,
   getLocationFieldChanges,
+  hasLandmarkChanges,
   locationBaselineMatches,
 } from "./locationDiff.js";
 
@@ -20,9 +21,24 @@ test("arrival designation and directions are visible review differences", () => 
     access_directions: "Enter the lane.",
   };
   const diff = getLandmarkDiff([previous], [proposed]);
-  assert.equal(diff.added.length, 1);
-  assert.equal(diff.removed.length, 1);
-  assert.equal(diff.added[0].access_directions, "Enter the lane.");
+  assert.equal(diff.added.length, 0);
+  assert.equal(diff.removed.length, 0);
+  assert.deepEqual(diff.changed, [{ previous, proposed }]);
+  assert.equal(hasLandmarkChanges(diff), true);
+});
+
+test("a changed or cleared note is one changed landmark, and an equal one is not", () => {
+  const previous = { ...landmark(1, "A"), access_directions: "Take the alley." };
+  for (const note of ["Take the stairs.", ""]) {
+    const proposed = { ...previous, id: null, access_directions: note };
+    assert.deepEqual(getLandmarkDiff([previous], [proposed]).changed, [
+      { previous, proposed },
+    ]);
+  }
+  assert.equal(
+    hasLandmarkChanges(getLandmarkDiff([previous], [{ ...previous, id: null }])),
+    false,
+  );
 });
 
 const location = {

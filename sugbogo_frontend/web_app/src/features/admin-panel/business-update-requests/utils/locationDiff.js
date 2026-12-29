@@ -33,6 +33,15 @@ function landmarkValueKey(landmark) {
   return JSON.stringify(landmarkValues(landmark));
 }
 
+/** Identifies the same place, whatever its note or arrival choice. */
+function landmarkPlaceKey(landmark) {
+  return JSON.stringify([
+    landmark.name ?? null,
+    Number(landmark.latitude),
+    Number(landmark.longitude),
+  ]);
+}
+
 function landmarkBaselineKey(landmark) {
   return JSON.stringify([landmark.id ?? null, ...landmarkValues(landmark)]);
 }
@@ -96,7 +105,7 @@ export function getLocationFieldChanges(previous, proposed) {
 /** Groups landmarks by stored values so proposal order and absent proposed IDs do not affect the diff. */
 export function getLandmarkDiff(previous = [], proposed = []) {
   const unmatchedPrevious = [...previous];
-  const added = [];
+  const unmatchedProposed = [];
   const retained = [];
 
   for (const landmark of proposed) {
@@ -105,11 +114,31 @@ export function getLandmarkDiff(previous = [], proposed = []) {
       (candidate) => landmarkValueKey(candidate) === key,
     );
     if (matchIndex === -1) {
-      added.push(landmark);
+      unmatchedProposed.push(landmark);
     } else {
       retained.push(landmark);
       unmatchedPrevious.splice(matchIndex, 1);
     }
   }
-  return { added, removed: unmatchedPrevious, retained };
+  // The same place on both sides was edited, not removed and added again.
+  const changed = [];
+  const added = unmatchedProposed.filter((proposedLandmark) => {
+    const key = landmarkPlaceKey(proposedLandmark);
+    const matchIndex = unmatchedPrevious.findIndex(
+      (candidate) => landmarkPlaceKey(candidate) === key,
+    );
+    if (matchIndex === -1) return true;
+
+    const [previousLandmark] = unmatchedPrevious.splice(matchIndex, 1);
+    changed.push({ previous: previousLandmark, proposed: proposedLandmark });
+    return false;
+  });
+  return { added, removed: unmatchedPrevious, retained, changed };
+}
+
+/** Tells whether a landmark diff has anything to review. */
+export function hasLandmarkChanges(diff) {
+  return Boolean(
+    diff.added.length || diff.removed.length || diff.changed.length,
+  );
 }

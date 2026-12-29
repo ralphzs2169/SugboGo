@@ -1,8 +1,9 @@
 import { CircleMinus, CirclePlus } from "lucide-react";
 
-import { getLandmarkDiff } from "../utils/locationDiff";
+import LandmarkNote from "../../components/LandmarkNote";
+import { getLandmarkDiff, hasLandmarkChanges } from "../utils/locationDiff";
 
-/** Shows only landmarks added or removed in the stored request snapshots. */
+/** Shows only landmarks added, removed or changed in the stored request snapshots. */
 export default function LocationLandmarkDiff({ previous, proposed, status }) {
   const diff = getLandmarkDiff(previous ?? [], proposed ?? []);
   const groups = [
@@ -18,7 +19,7 @@ export default function LocationLandmarkDiff({ previous, proposed, status }) {
     },
   ];
 
-  if (!diff.added.length && !diff.removed.length) {
+  if (!hasLandmarkChanges(diff)) {
     return null;
   }
 
@@ -46,12 +47,6 @@ export default function LocationLandmarkDiff({ previous, proposed, status }) {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      {landmark.is_arrival_point && (
-                        <p className="mb-1 whitespace-pre-wrap text-sm text-text-primary">
-                          Arrival landmark - directions to entrance:{" "}
-                          {landmark.access_directions}
-                        </p>
-                      )}
                       <p className="break-words text-sm font-medium leading-5 text-text-primary">
                         {landmark.name}
                       </p>
@@ -65,6 +60,7 @@ export default function LocationLandmarkDiff({ previous, proposed, status }) {
                           {landmark.source}
                         </p>
                       )}
+                      <LandmarkNote landmark={landmark} />
                     </div>
                   </li>
                 ))}
@@ -72,6 +68,41 @@ export default function LocationLandmarkDiff({ previous, proposed, status }) {
             </div>
           ))}
       </div>
+
+      {/* Same landmark, with its old and new directions side by side */}
+      {diff.changed.map(({ previous: before, proposed: after }, index) => (
+        <div
+          key={`${after.name}-${index}`}
+          className="mt-3 rounded-lg bg-surface p-4"
+        >
+          <p className="break-words text-sm font-medium leading-5 text-text-primary">
+            {after.name}
+          </p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            {[
+              { label: "Previous", landmark: before },
+              {
+                label: status === "approved" ? "Approved" : "Requested",
+                landmark: after,
+              },
+            ].map(({ label, landmark }) => (
+              <div key={label} className="min-w-0">
+                <h5 className="text-xs font-semibold text-text-secondary">
+                  {label}
+                </h5>
+                {landmark.is_arrival_point ||
+                landmark.access_directions?.trim() ? (
+                  <LandmarkNote landmark={landmark} />
+                ) : (
+                  <p className="mt-1 text-sm text-text-primary">
+                    No directions
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import LandmarkNote from "../../components/LandmarkNote";
+
 /** Shows one location and landmark snapshot when a pending baseline is stale. */
 export default function LocationStateCard({ title, snapshot }) {
   const location = snapshot?.location;
@@ -28,12 +30,7 @@ export default function LocationStateCard({ title, snapshot }) {
               key={`${landmark.id ?? landmark.place_id ?? landmark.name}-${index}`}
             >
               {landmark.name}
-              {landmark.is_arrival_point && (
-                <p className="mt-1 whitespace-pre-wrap text-sm text-text-secondary">
-                  Arrival landmark - directions to entrance:{" "}
-                  {landmark.access_directions}
-                </p>
-              )}
+              <LandmarkNote landmark={landmark} />
               {landmark.address && (
                 <span className="block text-xs text-text-secondary">
                   {landmark.address}

@@ -5,7 +5,7 @@ import StatusBadge from "@/shared/components/StatusBadge";
 import { formatLabel } from "@/shared/utils/stringUtils";
 
 import { UPDATE_REQUEST_STATUS_VARIANTS } from "../constants/businessUpdateRequestStatus";
-import { getLandmarkDiff } from "../utils/locationDiff";
+import { getLandmarkDiff, hasLandmarkChanges } from "../utils/locationDiff";
 import { validLocationPosition } from "../utils/locationMapMarkers";
 import InfoTooltip from "../../components/InfoTooltip";
 import LocationComparisonMap, {
@@ -31,8 +31,6 @@ export default function LocationReviewCase({ request, isStalePendingRequest }) {
     request.previous?.landmarks,
     request.proposed?.landmarks,
   );
-  const hasLandmarkChanges =
-    landmarkDiff.added.length > 0 || landmarkDiff.removed.length > 0;
   const previousLocation = request.previous?.location;
   const currentLocation = request.current?.location;
   const proposedLocation = request.proposed?.location;
@@ -121,7 +119,7 @@ export default function LocationReviewCase({ request, isStalePendingRequest }) {
           </div>
 
           {/* Only changed landmarks are listed. */}
-          {hasLandmarkChanges && (
+          {hasLandmarkChanges(landmarkDiff) && (
             <div className="mt-6 border-t border-stroke pt-6">
               <LocationLandmarkDiff
                 previous={request.previous?.landmarks}

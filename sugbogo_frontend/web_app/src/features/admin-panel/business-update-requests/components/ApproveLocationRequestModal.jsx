@@ -3,7 +3,7 @@ import { MapPin } from "lucide-react";
 import Button from "@/shared/components/Button";
 import Modal from "@/shared/components/modals/Modal";
 
-import { getLandmarkDiff } from "../utils/locationDiff";
+import { getLandmarkDiff, hasLandmarkChanges } from "../utils/locationDiff";
 import LocationLandmarkDiff from "./LocationLandmarkDiff";
 import LocationRequestedChanges from "./LocationRequestedChanges";
 
@@ -19,8 +19,6 @@ export default function ApproveLocationRequestModal({
     request?.previous?.landmarks,
     request?.proposed?.landmarks,
   );
-  const hasLandmarkChanges =
-    landmarkDiff.added.length > 0 || landmarkDiff.removed.length > 0;
 
   return (
     <Modal
@@ -47,7 +45,7 @@ export default function ApproveLocationRequestModal({
                 proposed={request.proposed?.location}
                 status={request.status}
               />
-              {hasLandmarkChanges && (
+              {hasLandmarkChanges(landmarkDiff) && (
                 <div className="border-t border-stroke pt-5">
                   <LocationLandmarkDiff
                     previous={request.previous?.landmarks}
