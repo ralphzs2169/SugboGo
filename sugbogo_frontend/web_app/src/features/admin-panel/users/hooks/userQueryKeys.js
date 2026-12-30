@@ -1,5 +1,6 @@
 export const userQueryKeys = {
   all: ["admin", "users"],
+  adminLimit: () => [...userQueryKeys.all, "admin-limit"],
   lists: () => [...userQueryKeys.all, "list"],
   list: (params) => [...userQueryKeys.lists(), params],
   details: () => [...userQueryKeys.all, "detail"],

@@ -54,7 +54,7 @@ export function reportCsv(title, report, records, context = {}) {
   const period = report.meta?.period;
   const headers = ["Report", "Period from", "Period through", "Reporting timezone", "Prepared at", "Coverage", ...Object.keys(context), "Dataset", "Item", "Measure", "Value", "Observation scope"];
   const coverage = report.meta?.coverage_verified === true ? "Verified" : report.meta?.coverage_verified === false ? "Unverified" : "Not confirmed";
-  const prefix = [title, period?.start_date ?? "Current snapshot", period?.end_date ?? "Current snapshot", "Philippine time", report.meta?.generated_at ?? report.coverage?.snapshot_at ?? report.as_of ?? "Not available", coverage, ...Object.values(context)];
+  const prefix = [title, period?.start_date ?? "Current snapshot", period?.end_date ?? "Current snapshot", "PHT", report.meta?.generated_at ?? report.coverage?.snapshot_at ?? report.as_of ?? "Not available", coverage, ...Object.values(context)];
   function scope(row) {
     if (row[0].startsWith("Current") || title === "Specialty Support") return "Current snapshot; selected dates do not filter these counts";
     if (title === "Geographic Distribution") return "Current business inventory and support; visits and saves use the selected period";

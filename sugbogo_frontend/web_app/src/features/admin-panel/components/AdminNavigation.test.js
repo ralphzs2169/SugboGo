@@ -14,10 +14,14 @@ let container;
 let SidebarLink;
 let navigation;
 const pages = {};
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -61,6 +65,8 @@ afterEach(async () => {
   container.remove();
 });
 after(async () => {
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   await server.close();
   dom.window.close();
   for (const key of ["window", "document", "HTMLElement", "IS_REACT_ACT_ENVIRONMENT"]) {
@@ -74,9 +80,9 @@ async function render(children, path) {
     children,
   )));
 }
-for (const [name, path] of [
-  ["BusinessesPage", "/admin-panel/businesses"],
-  ["BusinessApplicationsPage", "/admin-panel/businesses/applications"],
+for (const [name, path, group] of [
+  ["BusinessesPage", "/admin-panel/businesses", "Management"],
+  ["BusinessApplicationsPage", "/admin-panel/businesses/applications", "Approvals & Moderation"],
 ]) {
   test(`${name}: breadcrumb links to dashboard and organizational labels remain text`, async () => {
     await render(React.createElement(Routes, null,
@@ -91,7 +97,7 @@ for (const [name, path] of [
     assert.equal(links.length, 1);
     assert.equal(links[0].textContent, "SugboGo Admin");
     assert.equal(links[0].getAttribute("href"), "/admin-panel/dashboard");
-    assert.equal([...breadcrumb.querySelectorAll("span")].some((node) => node.textContent === "Management"), true);
+    assert.equal([...breadcrumb.querySelectorAll("span")].some((node) => node.textContent === group), true);
     await act(async () => links[0].dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })));
     assert.equal(container.querySelector("h1").textContent, "Dashboard destination");
   });

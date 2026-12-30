@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 
+import InfoTooltip from "@/features/admin-panel/components/InfoTooltip";
 import Button from "@/shared/components/Button";
 import TextInput from "@/shared/components/forms/TextInput";
 
@@ -76,12 +77,15 @@ export default function RouteForm({
       <p className="text-xs font-semibold uppercase tracking-wide text-primary">
         {isEditing ? "Edit route" : "Create route"}
       </p>
-      <h2 className="mt-1 font-semibold text-text-primary">
-        {isEditing ? `Route ${route.code}` : "New Jeepney Route"}
-      </h2>
-      <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-        Route codes identify a service; directional paths are managed separately.
-      </p>
+      <div className="mt-1 flex items-center gap-1">
+        <h2 className="font-semibold text-text-primary">
+          {isEditing ? `Route ${route.code}` : "New Jeepney Route"}
+        </h2>
+        <InfoTooltip
+          title="Route Codes"
+          text="A route code names the jeepney service. You add the path for each travel direction separately."
+        />
+      </div>
 
       {/* Route code */}
       <div className="mt-5">

@@ -1,5 +1,5 @@
 import { createColumnHelper } from "@tanstack/react-table";
-import { Eye, Send, UserCheck, UserX } from "lucide-react";
+import { Eye, MailX, Send, UserCheck, UserMinus, UserX } from "lucide-react";
 
 import ActionMenu from "@/features/admin-panel/components/ActionMenu";
 import StatusBadge from "@/shared/components/StatusBadge";
@@ -11,7 +11,12 @@ import {
   USER_ROLE_BADGE_VARIANT,
   USER_STATUS_BADGE_VARIANT,
 } from "../constants/userManagement";
-import { canResendAdminInvitation } from "../utils/adminInvitationUi";
+import {
+  canCancelAdminInvitation,
+  canRemoveAdminAccess,
+  canResendAdminInvitation,
+  isDisabledAdmin,
+} from "../utils/adminInvitationUi";
 import {
   formatUserJoinedDate,
   formatUserJoinedTime,
@@ -25,6 +30,8 @@ export default function getUserColumns({
   onSuspendUser,
   onReactivateUser,
   onResendInvitation,
+  onRemoveAdminAccess,
+  onCancelInvitation,
   isResendingInvitation = false,
 }) {
   return [
@@ -179,7 +186,7 @@ export default function getUserColumns({
           });
           items.push({
             key: "reactivate",
-            label: "Reactivate User",
+            label: isDisabledAdmin(user) ? "Restore Admin" : "Reactivate User",
             icon: UserCheck,
             onClick: () => onReactivateUser(user),
           });
@@ -197,6 +204,26 @@ export default function getUserColumns({
             icon: Send,
             disabled: isResendingInvitation,
             onClick: () => onResendInvitation(user),
+          });
+        }
+
+        if (canCancelAdminInvitation(currentUser, user)) {
+          items.push({
+            key: "cancel-invitation",
+            label: "Cancel Invitation",
+            icon: MailX,
+            destructive: true,
+            onClick: () => onCancelInvitation(user),
+          });
+        }
+
+        if (canRemoveAdminAccess(currentUser, user)) {
+          items.push({
+            key: "remove-admin-access",
+            label: "Remove Admin Access",
+            icon: UserMinus,
+            destructive: true,
+            onClick: () => onRemoveAdminAccess(user),
           });
         }
 

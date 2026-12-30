@@ -100,7 +100,6 @@ export default function CreateAdminModal({ isOpen, onClose, onCreated }) {
       isOpen={isOpen}
       onClose={handleClose}
       title="Add Admin"
-      description="Create a pending Admin account and send an account setup invitation."
       showCloseButton={!isCreating}
     >
       <form onSubmit={handleSubmit} className="space-y-5">

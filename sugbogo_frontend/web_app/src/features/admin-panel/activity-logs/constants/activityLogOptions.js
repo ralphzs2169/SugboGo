@@ -24,6 +24,10 @@ export const ACTIVITY_MODULES = [
 
 const ADMIN_ACTIONS = [
   "admin_created",
+  "admin_limit_changed",
+  "admin_access_removed",
+  "admin_invitation_cancelled",
+  "admin_restored",
   "user_suspended",
   "user_reactivated",
   "business_suspended",
@@ -84,6 +88,7 @@ export const STATE_LABELS = {
   category_id: "Category ID",
   cluster_id: "Cluster ID",
   specialty_tag_ids: "Specialty tag IDs",
+  admin_limit: "Admin limit",
   closure_reason: "Closure reason",
   sentiment_min_classified_reviews: "Minimum classified reviews for sentiment",
   narrative_min_eligible_reviews: "Minimum reviews for narrative",

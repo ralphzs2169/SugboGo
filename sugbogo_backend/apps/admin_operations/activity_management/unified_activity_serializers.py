@@ -10,6 +10,7 @@ from apps.admin_operations.system_configuration.analytics_policy_definitions imp
 )
 from apps.users.models import User
 
+from .models import AdminActivity
 from .services import AdminActivityService
 from .unified_activity_service import UnifiedActivityService
 
@@ -96,7 +97,7 @@ def safe_state(
             ):
                 result[key] = item
             elif (
-                key in ("category_id", "cluster_id")
+                key in ("category_id", "cluster_id", "admin_limit")
                 and type(item) is int
                 and item > 0
             ):
@@ -260,6 +261,11 @@ class UnifiedActivityDetailSerializer(UnifiedActivitySerializer):
         obj,
     ):
         """Return bounded decision text only, never stringify JSON evidence as a reason."""
+        if not AdminActivity.reason_visible_to(
+            obj["occurrence"],
+            self.context.get("viewer"),
+        ):
+            return None
         value = obj["reason"]
         if (
             isinstance(value, str)

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, CircleX, Gavel, History, UserRoundCheck, UserRoundX } from "lucide-react";
+import { Check, ChevronRight, CircleX, Gavel, History, UserRoundCheck, UserRoundX, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatTimestamp } from "../../analytics/utils/presentation";
 import {
@@ -25,6 +25,10 @@ const DECISION_ICONS = {
   reported_review_rejected: REJECTED_ICON,
   user_suspended: { icon: UserRoundX, tone: "bg-warning/10 text-warning" },
   user_reactivated: { icon: UserRoundCheck, tone: "bg-success/10 text-success" },
+  admin_access_removed: { icon: UserRoundX, tone: "bg-danger/10 text-danger" },
+  admin_invitation_cancelled: { icon: UserRoundX, tone: "bg-warning/10 text-warning" },
+  admin_restored: { icon: UserRoundCheck, tone: "bg-success/10 text-success" },
+  admin_limit_changed: { icon: UsersRound, tone: "bg-info/10 text-info" },
   review_dispute_upheld: { icon: Gavel, tone: "bg-success/10 text-success" },
   review_dispute_dismissed: { icon: Gavel, tone: "bg-info/10 text-info" },
 };
@@ -41,7 +45,7 @@ export default function RecentDecisions({ items }) {
   }
   if (items.length === 0) {
     return (
-      <p className="py-6 text-sm text-text-secondary">
+      <p className="my-auto py-6 text-center text-sm text-text-secondary">
         No recorded administrative decisions yet.
       </p>
     );
@@ -60,7 +64,7 @@ export default function RecentDecisions({ items }) {
         return (
           <li
             key={event.id}
-            className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-4 first:pt-1 last:pb-1"
+            className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-2.5"
           >
             <div className="flex min-w-0 flex-1 basis-52 items-start gap-3">
               {/* Decorative action markers supplement the unchanged decision labels. */}
@@ -74,7 +78,7 @@ export default function RecentDecisions({ items }) {
                 <p className="text-sm font-medium text-text-primary">
                   {event.action_label}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
                   {destination ? (
                     <Link
                       className={`${dashboardLinkClass} inline-flex max-w-full items-center gap-1 text-xs`}

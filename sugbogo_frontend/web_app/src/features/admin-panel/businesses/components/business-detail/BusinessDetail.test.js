@@ -379,6 +379,23 @@ test("map action opens the existing modal without a Static Maps request", async 
   );
 });
 
+test("the merchant's arrival directions appear on the page and in the map panel", async () => {
+  business = businessFixture({
+    landmarks: [
+      { id: 1, name: "City Bakery", source: "custom", latitude: 10.3, longitude: 123.9, is_arrival_point: true, access_directions: "Enter the green gate beside the bakery." },
+      { id: 2, name: "Town Plaza", source: "custom", latitude: 10.31, longitude: 123.91, is_arrival_point: false, access_directions: "" },
+    ],
+  });
+  await page();
+  assert.match(content(), /Directions from City Bakery/);
+  assert.match(content(), /Enter the green gate beside the bakery\./);
+  assert.doesNotMatch(content(), /Directions from Town Plaza/);
+  await click(button("View map"));
+  const dialog = document.querySelector('[role="dialog"]').textContent;
+  assert.match(dialog, /City BakeryArrival landmarkEnter the green gate beside the bakery\./);
+  assert.equal(dialog.match(/Arrival landmark/g).length, 1);
+});
+
 for (const label of ["View map", "Refresh Review Insights"]) {
   test(`${label} dialog traps keyboard focus and restores its opener`, async () => {
     await page();
@@ -939,7 +956,7 @@ test("weekly hours expand by keyboard-accessible button and mark absent days una
   );
   await click(button("View all hours"));
   assert.equal(button("Hide hours").getAttribute("aria-expanded"), "true");
-  assert.match(content(), /Asia\/Manila/);
+  assert.match(content(), /Times are in PHT/);
   assert.match(content(), /Hours unavailable/);
 });
 

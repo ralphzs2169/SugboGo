@@ -26,6 +26,13 @@ export const USER_ROLE_BADGE_VARIANT = {
   super_admin: "purple",
 };
 
+export const ADMIN_REMOVAL_REASONS = [
+  { value: "resigned", label: "Resigned" },
+  { value: "contract_ended", label: "Contract ended" },
+  { value: "terminated", label: "Terminated" },
+  { value: "other", label: "Other" },
+];
+
 export function canManageUserStatus(actor, targetUser) {
   if (!actor || !targetUser || Number(actor.id) === Number(targetUser.id)) {
     return false;

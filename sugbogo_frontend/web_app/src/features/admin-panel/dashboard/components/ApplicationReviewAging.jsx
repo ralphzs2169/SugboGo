@@ -64,7 +64,7 @@ export default function ApplicationReviewAging({
           .join("; ")
       : "No applications awaiting review.";
   return (
-    <div className="min-w-0">
+    <div className="flex min-w-0 flex-1 flex-col">
       {/* The summary and all segments share the same submitted-application inventory. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -115,7 +115,7 @@ export default function ApplicationReviewAging({
         </p>
       )}
       {/* Exact counts and named weekday ranges remain readable even for zero-width segments. */}
-      <dl className="mt-4 space-y-3 text-xs">
+      <dl className="mt-4 flex flex-1 flex-col justify-around gap-3 text-xs">
         {rows.map((row) => (
           <div
             key={row.key}
@@ -143,9 +143,6 @@ export default function ApplicationReviewAging({
           </div>
         ))}
       </dl>
-      <p className="mt-4 border-t border-stroke pt-3 text-xs leading-relaxed text-text-secondary">
-        Submission day and weekends excluded.
-      </p>
     </div>
   );
 }

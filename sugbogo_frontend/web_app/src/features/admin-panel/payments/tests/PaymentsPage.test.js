@@ -32,6 +32,8 @@ let queries;
 let stateUtils;
 let navigation;
 const originalFormData = globalThis.FormData;
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
 
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
@@ -40,6 +42,8 @@ before(async () => {
   });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -120,6 +124,8 @@ after(async () => {
   await server.close();
   dom.window.close();
   globalThis.FormData = originalFormData;
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   for (const key of [
     "window",
     "document",
@@ -420,7 +426,10 @@ test("opens all safe drawer sections and chronological provider-event metadata o
   const attentionIcon = summary().querySelector("svg.lucide-flag");
   assert.equal(attentionIcon?.getAttribute("aria-hidden"), "true");
   assert.match(dialog().textContent, /Conflicting provider evidence/);
-  assert.match(dialog().textContent, /Oldest received first/);
+  assert.match(
+    dialog().querySelector('[aria-label="About Provider events"]').getAttribute("data-tooltip-content"),
+    /oldest first/,
+  );
   assert.match(dialog().textContent, /Sandbox \/ test activity/);
   assert.ok(reads.every((read) => read.signal instanceof AbortSignal));
   await act(async () =>

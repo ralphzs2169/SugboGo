@@ -14,6 +14,11 @@ urlpatterns = [
         name="admin-create",
     ),
     path(
+        "admin-limit/",
+        views.AdminLimitView.as_view(),
+        name="admin-limit",
+    ),
+    path(
         "<int:user_id>/",
         views.AdminUserDetailView.as_view(),
         name="admin-user-detail",
@@ -37,6 +42,16 @@ urlpatterns = [
         "<int:user_id>/resend-invitation/",
         views.AdminInvitationResendView.as_view(),
         name="admin-invitation-resend",
+    ),
+    path(
+        "<int:user_id>/remove-admin-access/",
+        views.AdminAccessRemovalView.as_view(),
+        name="admin-access-remove",
+    ),
+    path(
+        "<int:user_id>/cancel-invitation/",
+        views.AdminInvitationCancelView.as_view(),
+        name="admin-invitation-cancel",
     ),
     path(
         "<int:user_id>/activity/",

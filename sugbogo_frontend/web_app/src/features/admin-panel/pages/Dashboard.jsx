@@ -4,7 +4,6 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   History,
-  Info,
   ListChecks,
   Timer,
   Users,
@@ -35,6 +34,7 @@ import {
   useDashboardRecentDecisions,
   useDashboardSummary,
 } from "../dashboard/hooks/useDashboardQueries";
+import InfoTooltip from "../components/InfoTooltip";
 import PageHeader from "../components/PageHeader";
 import AnalyticsDetailDrawer from "../analytics/components/AnalyticsDetailDrawer";
 import AnalyticsExactTable from "../analytics/components/AnalyticsExactTable";
@@ -44,16 +44,16 @@ import {
   activitySeries,
   platformActivityDays,
 } from "../dashboard/utils/platformActivity";
-import { dashboardInformation } from "../dashboard/utils/dashboardInformation";
+import {
+  dashboardInformation,
+  queueInformation,
+} from "../dashboard/utils/dashboardInformation";
 
 /** Present independently recoverable Dashboard sections using their existing query contracts. */
 export default function Dashboard() {
   useDocumentTitle("Dashboard | SugboGo Admin");
 
-  const [details, setDetails] = useState({
-    title: "Platform Activity Trend",
-    mode: null,
-  });
+  const [isActivityDataOpen, setIsActivityDataOpen] = useState(false);
   const summary = useDashboardSummary();
   const recentDecisions = useDashboardRecentDecisions();
   const platformOverview = useDashboardPlatformOverview();
@@ -80,18 +80,8 @@ export default function Dashboard() {
     definitions: activity?.definitions,
     meta: { generated_at: platformOverview.data?.as_of, period },
   };
-  function informationTrigger(title) {
-    return (
-      <button
-        type="button"
-        aria-label={`About ${title}`}
-        aria-haspopup="dialog"
-        onClick={() => setDetails({ title, mode: "about" })}
-        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
-      >
-        <Info aria-hidden="true" className="h-4 w-4" />
-      </button>
-    );
+  function information(title) {
+    return <InfoTooltip title={title} {...dashboardInformation[title]} />;
   }
 
   const scores = useDiscoveryScoreAnalytics(
@@ -115,55 +105,29 @@ export default function Dashboard() {
         </div>
         {updatedAt && (
           <p className="text-xs leading-relaxed text-text-secondary sm:text-right">
-            Latest source update{" "}
+            Updated{" "}
             <time dateTime={updatedAt}>{formatTimestamp(updatedAt)}</time>{" "}
             PHT
-            <span className="block">Sections refresh independently.</span>
           </p>
         )}
       </div>
 
-      {/* Period KPIs and current inventory remain separate from pending queues */}
-      <PlatformOverviewKpis
-        overview={platformOverview}
-        summary={summary}
-        informationAction={informationTrigger("Platform Overview")}
-      />
+      {/* Waiting work comes first, then platform numbers, then supporting records. */}
       <DashboardQuerySection
         query={summary}
         label="Administrative Queues"
         skeletonVariant="queues"
-        informationAction={informationTrigger("Administrative Queues")}
+        informationAction={
+          <InfoTooltip
+            title="Administrative Queues"
+            {...queueInformation(summary.data)}
+          />
+        }
         icon={ClipboardList}
-        description="Open review workflows and pending cases. Categories may overlap."
         framed={false}
       >
         {(data) => <NeedsAttention summary={data} />}
       </DashboardQuerySection>
-
-      {/* Seven-day activity beside current account composition */}
-      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
-          <PlatformActivity
-            query={platformOverview}
-            onAbout={() =>
-              setDetails({ title: "Platform Activity Trend", mode: "about" })
-            }
-            onData={() =>
-              setDetails({ title: "Platform Activity Trend", mode: "data" })
-            }
-          />
-        </div>
-        <DashboardQuerySection
-          query={platformOverview}
-          label="User Distribution"
-          informationAction={informationTrigger("User Distribution")}
-          icon={Users}
-          description="Registered accounts by role"
-        >
-          {(data) => <UserDistribution distribution={data.user_distribution} />}
-        </DashboardQuerySection>
-      </div>
 
       {/* Mixed pending work keeps its backend ordering and dedicated workflow links */}
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
@@ -171,9 +135,8 @@ export default function Dashboard() {
           <DashboardQuerySection
             query={priorityWorklist}
             label="Priority Worklist"
-            informationAction={informationTrigger("Priority Worklist")}
+            informationAction={information("Priority Worklist")}
             icon={ListChecks}
-            description="Up to 5 priority items · Overdue applications first · PHT"
           >
             {(data) => <PriorityWorklist items={data.items} />}
           </DashboardQuerySection>
@@ -181,9 +144,8 @@ export default function Dashboard() {
         <DashboardQuerySection
           query={summary}
           label="Application Review Aging"
-          informationAction={informationTrigger("Application Review Aging")}
+          informationAction={information("Application Review Aging")}
           icon={Timer}
-          description="Submitted applications · Elapsed weekdays"
         >
           {(data) => (
             <ApplicationReviewAging
@@ -196,26 +158,49 @@ export default function Dashboard() {
         </DashboardQuerySection>
       </div>
 
+      {/* Platform numbers follow the work that is waiting */}
+      <PlatformOverviewKpis
+        overview={platformOverview}
+        summary={summary}
+        informationAction={information("Platform Overview")}
+      />
+
+      {/* Seven-day activity beside current account composition */}
+      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
+          <PlatformActivity
+            query={platformOverview}
+            information={information("Platform Activity Trend")}
+            onData={() => setIsActivityDataOpen(true)}
+          />
+        </div>
+        <DashboardQuerySection
+          query={platformOverview}
+          label="User Distribution"
+          informationAction={information("User Distribution")}
+          icon={Users}
+        >
+          {(data) => <UserDistribution distribution={data.user_distribution} />}
+        </DashboardQuerySection>
+      </div>
+
       {/* Persisted decisions and score markers describe separate operational concerns */}
       <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-3">
+        <BusinessHealth
+          scores={scores}
+          canViewScores={canViewScores}
+          informationAction={information("Discovery Score Health")}
+        />
         <div className="min-w-0 lg:col-span-2 [&>section]:h-full">
           <DashboardQuerySection
             query={recentDecisions}
             label="Recent Administrative Decisions"
-            informationAction={informationTrigger(
-              "Recent Administrative Decisions",
-            )}
+            informationAction={information("Recent Administrative Decisions")}
             icon={History}
-            description="Latest 5 administrative decisions · PHT"
           >
             {(data) => <RecentDecisions items={data.items} />}
           </DashboardQuerySection>
         </div>
-        <BusinessHealth
-          scores={scores}
-          canViewScores={canViewScores}
-          informationAction={informationTrigger("Discovery Score Health")}
-        />
       </div>
 
       {/* The existing navigation policy controls the Analytics entry point */}
@@ -241,53 +226,26 @@ export default function Dashboard() {
           <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
         </Link>
       )}
-      {/* The existing Analytics drawer serves every Dashboard explanation and the activity's exact data. */}
+      {/* The existing Analytics drawer shows the activity's exact data. */}
       <AnalyticsDetailDrawer
         className="dashboard-contrast"
-        mode={details?.mode}
-        title={details?.title ?? "Platform Activity Trend"}
-        onClose={() => setDetails((current) => ({ ...current, mode: null }))}
+        mode={isActivityDataOpen ? "data" : null}
+        title="Platform Activity Trend"
+        onClose={() => setIsActivityDataOpen(false)}
         report={report}
         interval="daily"
         series={activitySeries}
         showComparison={false}
         periodContent={
-          details?.title === "Platform Activity Trend" ? (
-            <div className="space-y-1 text-xs text-text-secondary">
-              <AnalyticsPeriodLabel period={period} />
-              <p>PHT · Start inclusive · End exclusive</p>
-              <p>
-                Through {formatTimestamp(activity?.window?.end_exclusive)} PHT
-                {activity?.window?.includes_partial_day
-                  ? " · Today is partial"
-                  : ""}
-              </p>
-            </div>
-          ) : (
-            <p className="text-xs text-text-secondary">
-              Dashboard section information
+          <div className="space-y-1 text-xs text-text-secondary">
+            <AnalyticsPeriodLabel period={period} />
+            <p>PHT · Start inclusive · End exclusive</p>
+            <p>
+              Through {formatTimestamp(activity?.window?.end_exclusive)} PHT
+              {activity?.window?.includes_partial_day
+                ? " · Today is partial"
+                : ""}
             </p>
-          )
-        }
-        aboutContent={
-          <div className="space-y-4 text-sm text-text-secondary">
-            {/* Match Analytics' icon-led explanations without adding another help surface. */}
-            {dashboardInformation[details?.title]?.map(
-              ({ icon: Icon, heading, text, definition }) => (
-                <div key={heading}>
-                  <h3 className="mb-1 flex items-center gap-2 font-semibold text-text-primary">
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    {heading}
-                  </h3>
-                  <p>
-                    {definition
-                      ? (activity?.definitions?.[definition] ??
-                        "Definition unavailable.")
-                      : text}
-                  </p>
-                </div>
-              ),
-            )}
           </div>
         }
         dataContent={

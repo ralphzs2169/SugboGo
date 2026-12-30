@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardList, Clock3, FilePenLine, Hourglass } from "lucide-react";
 
 import { LoadGroupFeedback } from "../../components/PageLoadFeedback";
-import MetricCard from "../../components/MetricCard";
 import MetricCardsSkeleton from "../../components/MetricCardsSkeleton";
+import SectionHeading from "../../components/SectionHeading";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import {
   fetchUpdateRequestMetrics,
   updateRequestSummaryKey,
@@ -72,20 +73,24 @@ export default function UpdateRequestMetrics({
       title: "Resolved Today",
       icon: CheckCircle2,
       value: data?.resolved_today,
-      description: "Approved or rejected since midnight · PHT",
+      description: "Decisions since midnight · PHT",
       action: () => onFilterQueue("resolved_today"),
     },
   ];
 
   return (
     <section className="mb-8" aria-label="Update request overview" aria-busy={query.isFetching}>
-      <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-        <FilePenLine aria-hidden="true" className="h-4 w-4 shrink-0" />
-        Update Request Overview
-      </h2>
-      <p className="-mt-2 mb-3 text-xs text-text-secondary">
-        {typeLabel}{businessId ? ` · Business #${businessId}` : " · All businesses"} · PHT
-      </p>
+      <SectionHeading
+        icon={FilePenLine}
+        title="Update Request Overview"
+        information="How many merchant change requests are waiting, and how long. The totals cover every page of the queue. Search and the status filter do not change them. Waiting hours include weekends. Resolved means approved or rejected. Times are in PHT."
+      />
+      {/* A narrowed scope stays visible, because the totals follow it. */}
+      {(requestType !== "all" || businessId) && (
+        <p className="-mt-2 mb-3 text-xs text-text-secondary">
+          {typeLabel}{businessId ? ` · Business #${businessId}` : " · All businesses"}
+        </p>
+      )}
       <div className="[&:not(:empty)]:mb-3">
         <LoadGroupFeedback
           section="overview"
@@ -94,24 +99,16 @@ export default function UpdateRequestMetrics({
           queries={[query]}
         />
       </div>
-      {query.isPending && !query.isError ? <MetricCardsSkeleton /> : (
+      {query.isPending && !query.isError ? <MetricCardsSkeleton short /> : (
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {metrics.map((metric) => {
-            let value = metric.value;
-            if (value != null) {
-              value = (
-                <span className={`text-4xl tabular-nums${metric.warning ? " text-warning" : ""}`}>
-                  {value}
-                </span>
-              );
-            }
             const card = (
-              <MetricCard
-                wrapTitle
+              <SummaryMetricCard
                 title={metric.title}
                 icon={metric.icon}
-                value={value}
-                footerValue={metric.description}
+                value={metric.value}
+                tone={metric.warning ? "text-warning" : undefined}
+                caption={metric.description}
               />
             );
             if (!data || !metric.action) {
@@ -131,10 +128,9 @@ export default function UpdateRequestMetrics({
           })}
         </div>
       )}
-      <p className="mt-2 text-xs text-text-secondary">
-        Totals across all pages within this scope, independent of search and status filters.
-        {data && query.isFetching && <span role="status"> Refreshing metrics…</span>}
-      </p>
+      {data && query.isFetching && (
+        <p role="status" className="mt-2 text-xs text-text-secondary">Refreshing metrics…</p>
+      )}
     </section>
   );
 }

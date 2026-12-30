@@ -46,7 +46,7 @@ export function populatePrintDocument(target, source, { tab, title, period, now 
   target.head.append(style);
   const header = target.createElement("header");
   header.className = "pdf-heading";
-  for (const [tag, text] of [["p", "SugboGo Admin Analytics"], ["h1", title], ["p", `${readablePeriod(period)} · Philippine time`], ["p", `Generated ${formatTimestamp(now)} PHT`]]) {
+  for (const [tag, text] of [["p", "SugboGo Admin Analytics"], ["h1", title], ["p", `${readablePeriod(period)} · PHT`], ["p", `Generated ${formatTimestamp(now)} PHT`]]) {
     const element = target.createElement(tag);
     element.textContent = text;
     header.append(element);

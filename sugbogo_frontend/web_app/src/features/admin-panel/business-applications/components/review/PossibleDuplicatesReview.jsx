@@ -471,7 +471,7 @@ export default function PossibleDuplicatesReview({
         <ApplicationReviewSection
           icon={AlertTriangle}
           title="Duplicate Review"
-          description="Investigate potentially matching businesses."
+          information="Businesses that may be the same as this one. Check each before deciding."
           headerAction={
             <StatusBadge
               variant={outstandingCount ? "warningSoft" : "successSoft"}

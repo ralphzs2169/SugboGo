@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardList, Clock3, Hourglass, ShieldCheck } from "lucide-react";
 
 import DataErrorState from "@/shared/components/errors/DataErrorState";
-import MetricCard from "../../components/MetricCard";
+import SectionHeading from "../../components/SectionHeading";
+import SummaryMetricCard from "../../components/SummaryMetricCard";
 import { fetchModerationMetrics } from "../services/moderationMetricsService";
 
 /** Express elapsed queue age without implying a response SLA. */
@@ -82,15 +83,16 @@ export default function ModerationMetrics({
       actionLabel: "Show aging cases",
       warning: data?.aging_cases > 0,
     },
-    {
+  ];
+  // Suspicious signals are advisory and have no resolution to count.
+  if (!advisory) {
+    metrics.push({
       title: "Resolved Today",
       icon: CheckCircle2,
-      value: data && advisory ? "Not tracked" : data?.resolved_today,
-      description: advisory
-        ? "Advisory signals have no resolution action"
-        : "Decisions since midnight · Philippine time",
-    },
-  ];
+      value: data?.resolved_today,
+      description: "Decisions since midnight · PHT",
+    });
+  }
 
   return (
     <section
@@ -98,13 +100,11 @@ export default function ModerationMetrics({
       aria-label={`${tabLabel} metrics`}
       aria-busy={query.isFetching}
     >
-      <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-text-primary">
-        <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
-        Moderation Overview
-      </h2>
-      <p className="mb-3 text-xs text-text-secondary">
-        {tabLabel} workload and decisions today · PHT
-      </p>
+      <SectionHeading
+        icon={ShieldCheck}
+        title="Moderation Overview"
+        information={`${tabLabel} workload${advisory ? "" : " and decisions today"}. The totals cover every page of this tab, and the queue filters do not change them.${advisory ? " They include both review and vouch findings." : ""} Times are in PHT.`}
+      />
       {query.error && (
         <DataErrorState
           compact
@@ -116,7 +116,7 @@ export default function ModerationMetrics({
           retrying={query.isFetching}
         />
       )}
-      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={`grid min-w-0 grid-cols-1 gap-4 ${advisory ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
         {metrics.map((metric) => {
           let value = metric.value;
           if (loading) {
@@ -126,16 +126,14 @@ export default function ModerationMetrics({
                 className="block h-9 w-20 rounded bg-skeleton motion-safe:animate-pulse"
               />
             );
-          } else if (metric.warning) {
-            value = <span className="tabular-nums text-warning">{metric.value}</span>;
           }
           const card = (
-            <MetricCard
-              wrapTitle
+            <SummaryMetricCard
               title={metric.title}
               icon={metric.icon}
               value={value}
-              footerValue={loading ? "Loading…" : metric.description}
+              tone={!loading && metric.warning ? "text-warning" : undefined}
+              caption={loading ? "Loading…" : metric.description}
             />
           );
           if (!data || !metric.action) {
@@ -158,14 +156,14 @@ export default function ModerationMetrics({
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-text-secondary">
-        {tabLabel} totals across all pages, independent of queue filters.
-        {advisory && " Suspicious totals include review and vouch findings."}
-        {data?.unknown_age_count > 0 && (
-          <span> {data.unknown_age_count} with unrecorded entry times excluded from age metrics.</span>
-        )}
-        {data && query.isFetching && <span role="status"> Refreshing metrics…</span>}
-      </p>
+      {data?.unknown_age_count > 0 && (
+        <p className="mt-2 text-xs text-text-secondary">
+          {data.unknown_age_count} with unrecorded entry times excluded from age metrics.
+        </p>
+      )}
+      {data && query.isFetching && (
+        <p role="status" className="mt-2 text-xs text-text-secondary">Refreshing metrics…</p>
+      )}
     </section>
   );
 }

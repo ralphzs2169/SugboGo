@@ -190,7 +190,7 @@ test("initial skeletons resolve to real counts with no charts and deduplicated r
   await until(() => container.textContent.includes("9 active businesses"));
   assert.match(card("Total Businesses").textContent, /12.*9 active businesses/);
   assert.match(card("Suspended Businesses").textContent, /2Currently suspended/);
-  assert.match(card("New Businesses").textContent, /5Added this month3 morePrev. equivalent period: 2/);
+  assert.match(card("New Businesses").textContent, /53 more· previous period: 2/);
   assert.match(card("Pending Business Updates").textContent, /7Awaiting review/);
   assert.equal(container.querySelectorAll("h3").length, 4);
   assert.doesNotMatch(container.textContent, /248|241|Sugbo Bistro|7\.8%|97\.2%/);
@@ -207,16 +207,16 @@ test("zero counts remain zero and comparison is omitted when unavailable", async
   await render(React.createElement(Metrics));
   await until(() => Boolean(card("Total Businesses")));
   for (const title of ["Total Businesses", "Suspended Businesses", "New Businesses", "Pending Business Updates"]) {
-    assert.equal(card(title).querySelector(".tabular-nums").textContent, "0");
+    assert.equal(card(title).querySelector(".text-3xl").textContent, "0");
   }
-  assert.doesNotMatch(container.textContent, /Prev\.|more|fewer|No change|Unavailable/);
+  assert.doesNotMatch(container.textContent, /previous period|more|fewer|No change|Unavailable/);
 });
 
 test("failure shows one persistent Retry, never zero, then recovers without reload", async () => {
   transport = async () => { throw new Error("Offline"); };
   await render(React.createElement(Metrics));
   await until(() => container.textContent.includes("Unable to load business overview"));
-  assert.equal(container.querySelectorAll(".tabular-nums").length, 0);
+  assert.equal(container.querySelectorAll(".text-3xl").length, 0);
   assert.equal(notifications.length, 0);
   transport = async () => ({ data: { data: fixture() } });
   const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry overview");
@@ -247,7 +247,7 @@ test("additions comparisons handle zero baseline, fewer, unchanged, and invalid 
     }));
     await render(React.createElement(Metrics));
     if (label) assert.match(card("New Businesses").textContent, new RegExp(label));
-    else assert.doesNotMatch(card("New Businesses").textContent, /Prev\.|more|fewer/);
+    else assert.doesNotMatch(card("New Businesses").textContent, /previous period|more|fewer/);
     assert.equal(card("New Businesses").querySelectorAll(".text-danger, .text-success").length, 0);
   }
 });
@@ -286,10 +286,10 @@ test("missing metric fields remain unavailable without fabricated zeroes", async
   client.setQueryData(queryKey, { as_of: fixture().as_of });
   await render(React.createElement(Metrics));
   assert.deepEqual(
-    [...container.querySelectorAll(".tabular-nums")].map((value) => value.textContent),
+    [...container.querySelectorAll(".text-3xl")].map((value) => value.textContent),
     ["Unavailable", "Unavailable", "Unavailable", "Unavailable"],
   );
-  assert.doesNotMatch(container.textContent, /Prev\.|more|fewer/);
+  assert.doesNotMatch(container.textContent, /previous period|more|fewer/);
 });
 
 test("application approval and every update approval/rejection invalidate the overview cache", async () => {

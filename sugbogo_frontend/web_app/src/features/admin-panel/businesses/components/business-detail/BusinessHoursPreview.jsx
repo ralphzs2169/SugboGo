@@ -106,7 +106,7 @@ export default function BusinessHoursPreview({ operatingHours = EMPTY_HOURS }) {
           className="mt-4 space-y-1 rounded-lg border border-stroke p-1"
         >
           <p className="px-4 py-2 text-xs text-text-secondary">
-            Philippine time · Asia/Manila
+            Times are in PHT
           </p>
           {DAYS.map((day) => {
             const schedule = operatingHours.find(

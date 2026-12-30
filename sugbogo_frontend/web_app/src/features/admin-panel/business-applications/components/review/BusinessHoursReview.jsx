@@ -34,7 +34,7 @@ export default function BusinessHoursReview({
     <ApplicationReviewSection
       icon={Clock}
       title="Operating Hours"
-      description="Review the weekly operating schedule submitted by the merchant."
+      information="The weekly schedule submitted by the merchant."
     >
       <ApplicationReviewChangeStatus
         feedback={feedback}

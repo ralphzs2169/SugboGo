@@ -15,6 +15,7 @@ import ReviewDisputeHistory from "./review-dispute-detail/ReviewDisputeHistory";
 import ReviewDisputeReports from "./review-dispute-detail/ReviewDisputeReports";
 import ReviewDisputeRequest from "./review-dispute-detail/ReviewDisputeRequest";
 import ReviewDisputeReview from "./review-dispute-detail/ReviewDisputeReview";
+import InfoTooltip from "../../components/InfoTooltip";
 
 export default function DisputeInvestigation({ disputeId, onDecision, decisionPending }) {
   const { dispute, isLoading, isFetching, error, refetch } = useReviewDisputeDetail(disputeId);
@@ -88,10 +89,14 @@ export default function DisputeInvestigation({ disputeId, onDecision, decisionPe
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-text-primary">Review Decision</h3>
-              <p className="mt-0.5 text-xs leading-5 text-text-secondary">
-                Review the dispute and determine the appropriate outcome.
-              </p>
+              <div className="flex items-center gap-1">
+                <h3 className="text-sm font-semibold text-text-primary">Review Decision</h3>
+                <InfoTooltip
+                  size="sm"
+                  title="Review Decision"
+                  text="Read the dispute, then choose the right outcome."
+                />
+              </div>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
               <Button

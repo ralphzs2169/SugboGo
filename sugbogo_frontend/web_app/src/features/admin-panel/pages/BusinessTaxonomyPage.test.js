@@ -290,11 +290,11 @@ function card(title) {
 test("four fixed inventories, final columns, and canonical counts survive tab changes", async () => {
   await render();
   assert.equal(container.querySelector("h1").textContent, "Business Taxonomy Management");
-  assert.match(container.textContent, /Manage business clusters, categories, and specialty tags used throughout SugboGo\./);
+  assert.match(container.querySelector('[aria-label="About Business Taxonomy Management"]').getAttribute("data-tooltip-content"), /business clusters, categories, and specialty tags used across SugboGo, and the discovery shortcuts shown to Explorers\./);
   assert.match(card("Total Clusters").textContent, /Total Clusters2Business groupings/);
   assert.match(card("Total Categories").textContent, /Total Categories2Business classifications/);
   assert.match(card("Specialty Tags").textContent, /Specialty Tags2Available specialty labels/);
-  assert.match(card("Classified Businesses").textContent, /Classified Businesses12Total retained businesses/);
+  assert.match(card("Classified Businesses").textContent, /Classified Businesses12All businesses on record/);
   assert.deepEqual(headers(), ["No.", "Cluster", "Categories", "Businesses", "Date Added", "Actions"]);
   const tabs = container.querySelector('[role="tablist"]');
   const managementContainer = tabs.closest(".rounded-2xl");
@@ -493,10 +493,8 @@ test("existing routes remain registered and navigation exposes only the new dest
   const activeNavigation = navigation.split("\n").filter(
     (line) => !line.trim().startsWith("//"),
   ).join("\n");
-  for (const path of ["business-taxonomy", "explore-configuration"]) {
-    assert.match(activeNavigation, new RegExp(`to: "/admin-panel/${path}"`));
-  }
-  for (const path of ["cluster-category", "specialty-tags"]) {
+  assert.match(activeNavigation, /to: "\/admin-panel\/business-taxonomy"/);
+  for (const path of ["cluster-category", "specialty-tags", "explore-configuration"]) {
     assert.doesNotMatch(activeNavigation, new RegExp(`to: "/admin-panel/${path}"`));
   }
 });
@@ -505,6 +503,7 @@ test("taxonomy direct links select the matching tab without duplicating the work
   for (const [selected, table] of [
     ["categories", "Categories"],
     ["specialty-tags", "Specialty Tags"],
+    ["discovery-shortcuts", "Discovery Shortcuts"],
     ["clusters", "Clusters"],
   ]) {
     await render(Page, `/admin-panel/business-taxonomy?tab=${selected}`);
@@ -512,6 +511,19 @@ test("taxonomy direct links select the matching tab without duplicating the work
     assert.equal(panel().querySelector("table").getAttribute("aria-label"), table);
     assert.equal(container.querySelectorAll('[role="tabpanel"]:not([hidden])').length, 1);
   }
+});
+
+test("discovery shortcuts are managed in their own tab and load only when it is opened", async () => {
+  await render();
+  assert.deepEqual(
+    [...container.querySelectorAll('[role="tab"]')].map((item) => item.textContent.trim()),
+    ["Clusters", "Categories", "Specialty Tags", "Discovery Shortcuts"],
+  );
+  assert.equal(reads.some((item) => item.url === `${API}discovery-shortcuts/`), false);
+  await tab("discovery-shortcuts");
+  assert.match(panel().querySelector("tbody").textContent, /Find a mealPlaces to eat/);
+  assert.ok(button("Add Discovery Shortcut"));
+  assert.equal(reads.filter((item) => item.url === `${API}discovery-shortcuts/`).length, 1);
 });
 
 function optionDeferred() {

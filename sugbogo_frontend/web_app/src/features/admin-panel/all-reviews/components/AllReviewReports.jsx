@@ -1,6 +1,7 @@
 import { REPORT_REASONS } from "../../reported-reviews/utils/reportedReviewPresentation";
 import ReviewDate from "./ReviewDate";
 import ReviewStateBadge from "./ReviewStateBadge";
+import InfoTooltip from "../../components/InfoTooltip";
 
 /** Inspect retained report reasons and decisions without inferring reporter identities. */
 export default function AllReviewReports({ review }) {
@@ -10,9 +11,16 @@ export default function AllReviewReports({ review }) {
       className="border-t border-stroke pt-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-text-primary">
-          Reports ({review.report_count})
-        </h3>
+        <div className="flex items-center gap-1">
+          <h3 className="text-base font-semibold text-text-primary">
+            Reports ({review.report_count})
+          </h3>
+          <InfoTooltip
+            size="sm"
+            title="Reports"
+            text="Includes resolved and withdrawn reports."
+          />
+        </div>
         <p className="text-xs text-text-secondary">
           {review.pending_report_count} pending
         </p>
@@ -23,9 +31,6 @@ export default function AllReviewReports({ review }) {
         </p>
       ) : (
         <>
-          <p className="mt-1 text-xs text-text-secondary">
-            Includes resolved and withdrawn reports.
-          </p>
           <ul className="mt-3 divide-y divide-stroke">
             {review.reports.map((report) => {
               return (

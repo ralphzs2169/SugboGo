@@ -5,6 +5,7 @@ import { FileText, List, Tag } from "lucide-react";
 import DataTable from "@/features/admin-panel/components/data-table/DataTable";
 import FilterMenu from "@/features/admin-panel/components/data-table/FilterMenu";
 import PageHeader from "@/features/admin-panel/components/PageHeader";
+import SectionHeading from "@/features/admin-panel/components/SectionHeading";
 import useTableState from "@/shared/hooks/useTableState";
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 
@@ -179,7 +180,7 @@ export default function UpdateRequestsPage() {
       <PageHeader
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Management" },
+          { label: "Approvals & Moderation" },
           { label: "Update Requests" },
         ]}
         title="Update Requests"
@@ -206,10 +207,7 @@ export default function UpdateRequestsPage() {
           onOpenRequest={openRequest}
         />
 
-        <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-          <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-          Update Request Queue
-        </h2>
+        <SectionHeading icon={List} title="Update Request Queue" />
         {queueView && (
           <div className="mb-4 flex flex-wrap items-center gap-3 text-xs text-text-secondary">
             <span>{queueView === "aging" ? "Aging Requests: 48+ elapsed hours pending" : "Resolved Today: Approved or rejected · PHT"}</span>

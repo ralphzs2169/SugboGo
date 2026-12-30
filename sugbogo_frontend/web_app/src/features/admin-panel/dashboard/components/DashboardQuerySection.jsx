@@ -25,8 +25,8 @@ export default function DashboardQuerySection({
       aria-busy={query.isFetching}
       className={
         framed
-          ? "min-w-0 rounded-xl border border-stroke bg-background p-4 sm:p-5"
-          : "min-w-0"
+          ? "flex min-w-0 flex-col rounded-xl border border-stroke bg-background p-4 sm:p-5"
+          : "flex min-w-0 flex-1 flex-col"
       }
     >
       {/* Match Analytics headings and keep independent refresh feedback unobtrusive */}

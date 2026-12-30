@@ -86,6 +86,17 @@ export default function LandmarksPanel({
                           {landmark.name}
                         </p>
 
+                        {landmark.is_arrival_point && (
+                          <div className="mt-1 text-xs text-text-secondary">
+                            <p className="font-medium text-text-primary">
+                              Arrival landmark
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                              {landmark.access_directions}
+                            </p>
+                          </div>
+                        )}
+
                         {landmark.source === "custom" && (
                           <p className="mt-1 text-xs text-text-secondary">
                             Custom Landmark

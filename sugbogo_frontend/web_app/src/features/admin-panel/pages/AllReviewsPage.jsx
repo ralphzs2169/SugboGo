@@ -5,6 +5,7 @@ import { MessageSquareText, List } from "lucide-react";
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import Button from "@/shared/components/Button";
 import PageHeader from "../components/PageHeader";
+import SectionHeading from "../components/SectionHeading";
 import DataTable from "../components/data-table/DataTable";
 import SortMenu from "../components/data-table/SortMenu";
 import RowsPerPageMenu from "../components/data-table/RowsPerPageMenu";
@@ -39,13 +40,14 @@ export default function AllReviewsPage() {
     <div className="min-w-0">
       <PageHeader
         title="All Reviews"
+        information="Every review submitted across SugboGo. One review can be counted in more than one card, and Reported includes resolved and withdrawn reports."
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel" },
-          { label: "Trust & Safety" },
+          { label: "Management" },
           { label: "All Reviews" },
         ]}
       />
-      {state.business_id ? (
+      {state.business_id && (
         <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-text-secondary">
           <span>Reviews for business #{state.business_id}</span>
           <button
@@ -56,18 +58,11 @@ export default function AllReviewsPage() {
             Show all businesses
           </button>
         </div>
-      ) : (
-        <p className="mb-6 text-sm text-text-secondary">
-          Inspect reviews submitted across SugboGo.
-        </p>
       )}
       <PageLoadScope>
         <AllReviewMetrics filters={state} onFilterChange={table.changeFilters} />
         <section aria-label="Reviews directory" className="min-w-0">
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Reviews directory
-          </h2>
+          <SectionHeading icon={List} title="Reviews directory" />
           <DataTable
             data={list.data?.items ?? []}
             columns={columns}

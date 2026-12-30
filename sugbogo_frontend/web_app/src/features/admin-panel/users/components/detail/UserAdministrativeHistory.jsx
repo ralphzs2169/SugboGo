@@ -1,4 +1,4 @@
-import { Flag, Gavel, History, MailCheck, MessageSquareText, Store, UserCheck, UserPlus, UserX } from "lucide-react";
+import { Flag, Gavel, History, MailCheck, MailX, MessageSquareText, Store, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 
@@ -43,6 +43,21 @@ const ACTION_CONFIG = {
   user_reactivated: {
     icon: UserCheck,
     label: "Account reactivated",
+    iconClassName: "text-success",
+  },
+  admin_access_removed: {
+    icon: UserMinus,
+    label: "Admin access removed",
+    iconClassName: "text-danger",
+  },
+  admin_invitation_cancelled: {
+    icon: MailX,
+    label: "Admin invitation cancelled",
+    iconClassName: "text-danger",
+  },
+  admin_restored: {
+    icon: UserCheck,
+    label: "Admin restored with a new invitation",
     iconClassName: "text-success",
   },
   user_email_manually_verified: {
@@ -122,7 +137,7 @@ export default function UserAdministrativeHistory({
 
   return (
     <section aria-label={expanded ? "Available administrative history" : "Administrative history"} className={expanded ? "min-w-0" : "min-w-0 rounded-xl border border-stroke bg-background p-4 sm:p-5"}>
-      {!expanded && <UserDetailHeading icon={History} title="Administrative History" description="Latest 3 recorded decisions · newest first · PHT" />}
+      {!expanded && <UserDetailHeading icon={History} title="Administrative History" information="The latest 3 recorded decisions, newest first. View All shows the rest. Times are in PHT." />}
 
       {error && (
         <DataErrorState
@@ -249,7 +264,7 @@ export default function UserAdministrativeHistory({
           isOpen={isOpen}
           onClose={() => setIsOpen(false)}
           title="Administrative History"
-          description="Recorded decisions available through the existing paginated history API · newest first · PHT"
+          description="Recorded decisions, newest first · PHT"
           maxWidth="max-w-3xl"
           scrollable
         >

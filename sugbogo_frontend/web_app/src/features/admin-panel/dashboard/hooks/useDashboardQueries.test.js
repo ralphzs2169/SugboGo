@@ -325,6 +325,19 @@ async function render(children, route = "/admin-panel/dashboard") {
   );
 }
 
+/** Open an info icon and return the explanation it shows. */
+async function openInformation(title) {
+  const trigger = container.querySelector(
+    `button[aria-label="About ${title}"]`,
+  );
+  await act(async () => {
+    trigger.focus();
+    trigger.click();
+  });
+  await until(() => document.querySelector('[role="tooltip"]'));
+  return document.querySelector('[role="tooltip"]');
+}
+
 async function until(predicate) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (predicate()) return;
@@ -478,7 +491,9 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
         (node) => node.textContent === count,
       ),
     );
-    assert.ok(card.querySelector("p").textContent.includes(scope));
+    // The caption sits directly below the shared card's number.
+    const caption = card.querySelector(".text-3xl").nextElementSibling;
+    assert.ok(caption.textContent.includes(scope));
   }
   assert.match(
     overview.querySelector(".grid").className,
@@ -502,7 +517,7 @@ test("top sections retain formatted KPI values and explicit measurement scopes",
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
-    /active status.*Explorer or Merchant/,
+    /active status.*Explorer or Merchant role\. Admins are not counted\./,
   );
   assert.match(
     help.getAttribute("data-tooltip-content"),
@@ -525,10 +540,7 @@ test("top sections queue semantics, links and focus targets stay accurate", asyn
   const queues = container.querySelector(
     'section[aria-label="Administrative Queues"]',
   );
-  assert.match(
-    queues.textContent,
-    /Open review workflows and pending cases. Categories may overlap./,
-  );
+  assert.doesNotMatch(queues.textContent, /Open review workflows/);
   const cards = [...queues.querySelectorAll("article")];
   const destinations = [
     "/admin-panel/businesses/applications?status=submitted",
@@ -561,20 +573,35 @@ test("top sections queue semantics, links and focus targets stay accurate", asyn
     overdue.getAttribute("href"),
     `${destinations[0]}&queue_status=overdue`,
   );
-  for (const type of ["business_name", "classification", "location"]) {
-    assert.ok(
-      cards[1].querySelector(
-        `a[href="/admin-panel/businesses/update-requests?type=${type}&status=pending"]`,
-      ),
-    );
-  }
-  assert.match(cards[2].textContent, /Includes automated processing/);
-  assert.match(cards[2].textContent, /Under review/);
-  assert.match(
-    cards[3].textContent,
-    /Pending casesDistinct reviews with pending reports/,
+  assert.equal(
+    cards[0]
+      .querySelector('a[aria-label="4 applications approaching deadline"]')
+      .getAttribute("href"),
+    `${destinations[0]}&queue_status=approaching`,
   );
-  assert.match(cards[4].textContent, /Pending disputesAwaiting resolution/);
+  // Each card shows one guide line; the details open from the section's info icon.
+  for (const [index, line] of [
+    "Awaiting review",
+    "Pending requests",
+    "Under review",
+    "Pending cases",
+    "Pending disputes",
+  ].entries()) {
+    assert.ok(cards[index].textContent.endsWith(line));
+    assert.equal(cards[index].querySelector("button"), null);
+  }
+  assert.match(cards[0].textContent, /5 overdue4 approaching/);
+  const help = await openInformation("Administrative Queues");
+  for (const detail of [
+    /Open review workflows and pending cases. One review can appear in more than one card./,
+    /2 age unavailable/,
+    /3 name · 7 classification · 9 location/,
+    /including automated processing/,
+    /at least one pending report/,
+    /awaiting resolution/,
+  ]) {
+    assert.match(help.textContent, detail);
+  }
   assert.doesNotMatch(cards[3].textContent, /Counted by distinct case/);
   assert.equal(cards[4].querySelector('[class*="bg-success"]'), null);
   assert.match(
@@ -612,7 +639,10 @@ test("top sections zero aging stays neutral while unknown aging remains separate
   ]) {
     assert.equal(application.querySelector(`a[aria-label="${label}"]`), null);
   }
-  assert.match(application.textContent, /2 age unavailable/);
+  assert.match(
+    (await openInformation("Administrative Queues")).textContent,
+    /2 age unavailable/,
+  );
 });
 
 for (const [name, breakdown, expected] of [
@@ -639,19 +669,17 @@ for (const [name, breakdown, expected] of [
     const changes = container.querySelectorAll(
       'section[aria-label="Administrative Queues"] article',
     )[1];
-    assert.match(changes.textContent, expected);
+    const help = await openInformation("Administrative Queues");
+    assert.match(help.textContent, expected);
     assert.doesNotMatch(
-      changes.textContent,
+      help.textContent,
       /0 location|0 name|0 classification/,
     );
     assert.equal(
       changes.querySelector('[class*="rounded-full"], [class*="border-t"]'),
       null,
     );
-    assert.equal(
-      changes.querySelectorAll("a").length,
-      name === "nonzero" ? 3 : 1,
-    );
+    assert.equal(changes.querySelectorAll("a").length, 1);
     assert.equal(
       changes.querySelector("h3 a").getAttribute("href"),
       "/admin-panel/businesses/update-requests?type=all&status=pending",
@@ -659,7 +687,7 @@ for (const [name, breakdown, expected] of [
   });
 }
 
-test("compact queues show approaching counts neutrally only when no application is overdue", async () => {
+test("compact queues show approaching counts neutrally when no application is overdue", async () => {
   transport = async (url) => {
     const data = dashboardFixture(url);
     if (data.applications)
@@ -846,9 +874,8 @@ test("top sections freshness identifies independent source updates, not decision
   const freshness = container.querySelector(
     'time[datetime="2026-11-01T05:00:00Z"]',
   ).parentElement;
-  assert.match(freshness.textContent, /Latest source update/);
+  assert.match(freshness.textContent, /Updated/);
   assert.match(freshness.textContent, /PHT/);
-  assert.match(freshness.textContent, /Sections refresh independently./);
   assert.equal(
     presentation.latestDashboardTimestamp(undefined, "invalid", null),
     undefined,
@@ -912,9 +939,10 @@ test("real query values populate attention, activity, inventory, decisions and b
     );
   }
   assert.match(attention.textContent, /5\s*overdue/);
-  assert.match(attention.textContent, /3\s*name/);
-  assert.match(attention.textContent, /7\s*classification/);
-  assert.match(attention.textContent, /9\s*location/);
+  assert.match(
+    (await openInformation("Administrative Queues")).textContent,
+    /3 name · 7 classification · 9 location/,
+  );
   assert.equal(
     container
       .querySelector('a[aria-label^="Applications:"]')
@@ -983,9 +1011,14 @@ test("real query values populate attention, activity, inventory, decisions and b
   const distribution = container.querySelector(
     'section[aria-label="User Distribution"]',
   );
-  assert.match(distribution.textContent, /Registered accounts118/);
+  assert.match(distribution.textContent, /Accounts118/);
   assert.match(distribution.textContent, /Unknown role3/);
-  assert.match(distribution.textContent, /All account statuses included/);
+  assert.match(
+    distribution
+      .querySelector('button[aria-label="About User Distribution"]')
+      .getAttribute("data-tooltip-content"),
+    /Registered accounts by role. All account statuses are included/,
+  );
   assert.ok(
     container.querySelector('a[href="/admin-panel/business/application/12"]'),
   );
@@ -1147,7 +1180,8 @@ test("chart enhancements role legends use the shared native tooltip without cust
     sector.focus();
   });
   assert.equal(document.activeElement, sector);
-  assert.equal(sector.getAttribute("tabindex"), "0");
+  // Slices stay out of the Tab order; the legend buttons give the same values.
+  assert.equal(sector.getAttribute("tabindex"), "-1");
   assert.equal(sector.getAttribute("data-tooltip-id"), null);
   assert.match(sector.getAttribute("class"), /focus-visible/);
 });
@@ -1293,37 +1327,24 @@ test("chart enhancements respect reduced motion for lines and both donuts", asyn
   );
 });
 
-test("trend title information and View data use the shared Analytics methodology and exact-data drawers", async () => {
+test("trend title information opens beside the title and View data uses the exact-data drawer", async () => {
   await render(React.createElement(Page));
   await until(() => loadedSectionCount() === 4);
   const section = container.querySelector(
     'section[aria-label="Platform Activity Trend"]',
   );
   assert.equal(section.querySelector("details"), null);
-  const about = section.querySelector(
-    'button[aria-label="About Platform Activity Trend"]',
-  );
-  about.focus();
-  await act(async () => about.click());
-  let dialog = document.querySelector("dialog[open]");
-  assert.ok(dialog);
-  assert.match(dialog.textContent, /About Platform Activity Trend/);
-  assert.match(dialog.textContent, /Persisted first publications/);
-  assert.match(dialog.textContent, /Retained latest submissions/);
-  await act(async () =>
-    dialog
-      .querySelector(
-        'button[aria-label="Close Platform Activity Trend details"]',
-      )
-      .click(),
+  const help = await openInformation("Platform Activity Trend");
+  assert.match(
+    help.textContent,
+    /Applications, reviews, and vouches recorded in the last 7 days/,
   );
   assert.equal(document.querySelector("dialog[open]"), null);
-  assert.equal(document.activeElement, about);
   const data = [...section.querySelectorAll("button")].find((button) =>
     button.textContent.includes("View data"),
   );
   await act(async () => data.click());
-  dialog = document.querySelector("dialog[open]");
+  const dialog = document.querySelector("dialog[open]");
   assert.match(dialog.textContent, /Platform Activity Trend — Exact Data/);
   assert.equal(dialog.querySelectorAll("tbody tr").length, 7);
   assert.match(dialog.textContent, /2026-10-26/);
@@ -1336,14 +1357,14 @@ test("Dashboard follows the agreed eight-section hierarchy and removes the mixed
   assert.deepEqual(
     [...container.querySelectorAll("h2")].map((heading) => heading.textContent),
     [
-      "Platform Overview",
       "Administrative Queues",
-      "Platform Activity Trend",
-      "User Distribution",
       "Priority Worklist",
       "Application Review Aging",
-      "Recent Administrative Decisions",
+      "Platform Overview",
+      "Platform Activity Trend",
+      "User Distribution",
       "Discovery Score Health",
+      "Recent Administrative Decisions",
     ],
   );
   const worklist = container.querySelector(
@@ -1355,9 +1376,8 @@ test("Dashboard follows the agreed eight-section hierarchy and removes the mixed
   );
   assert.equal(worklist.querySelectorAll("li > a").length, 2);
   assert.match(
-    container.querySelector('section[aria-label="Discovery Score Health"]')
-      .textContent,
-    /Counts may overlap. Failed indicates recorded error markers./,
+    (await openInformation("Discovery Score Health")).textContent,
+    /One business can be in more than one count.*Failed: a score update recorded an error/,
   );
 });
 
@@ -1717,8 +1737,8 @@ test("worklist final scope and empty state do not imply the entire backlog is em
     'section[aria-label="Priority Worklist"]',
   );
   assert.match(
-    section.textContent,
-    /Up to 5 priority items · Overdue applications first · PHT/,
+    (await openInformation("Priority Worklist")).textContent,
+    /Up to 5 pending items, not the full list. Overdue applications come first/,
   );
   assert.doesNotMatch(
     section.textContent,
@@ -1930,7 +1950,10 @@ test("worklist polish preserves five backend-ordered rows, metadata and internal
     labels.slice(0, 5),
   );
   assert.equal(section.textContent.includes(labels[5]), false);
-  assert.equal(section.textContent.match(/PHT/g).length, 1);
+  assert.match(
+    (await openInformation("Priority Worklist")).textContent,
+    /Times are in PHT/,
+  );
   assert.equal(section.querySelector(".lucide-arrow-up-right"), null);
   assert.equal(section.querySelectorAll(".lucide-chevron-right").length, 4);
   assert.match(rows[2].textContent, /3 pending reports/);
@@ -1994,7 +2017,10 @@ for (const [name, aging] of [
     assert.match(section.textContent, /0–2 weekdays/);
     assert.match(section.textContent, /3–4 weekdays/);
     assert.match(section.textContent, /5\+ weekdays/);
-    assert.match(section.textContent, /Submission day and weekends excluded/);
+    assert.match(
+      (await openInformation("Application Review Aging")).textContent,
+      /submission day and weekends are not counted/,
+    );
     assert.equal(section.querySelector('[data-chart-kind="bar"]'), null);
     const segments = [...section.querySelectorAll("[data-aging-segment]")];
     assert.equal(
@@ -2240,7 +2266,7 @@ test("Discovery health failure leaves other Dashboard data visible and retries o
   const previousReads = reads.length;
   failing = false;
   await act(async () => section().querySelector("button").click());
-  await until(() => section().textContent.includes("Counts may overlap"));
+  await until(() => section().textContent.includes("fresh scores"));
   assert.equal(reads.length, previousReads + 1);
   assert.equal(reads.at(-1).url, "/admin/analytics/discovery-scores/");
 });
@@ -2274,10 +2300,9 @@ test("recent decisions polish preserves five recorded actors, timestamps and saf
     'section[aria-label="Recent Administrative Decisions"]',
   );
   assert.match(
-    section.textContent,
-    /Latest 5 administrative decisions · PHT/,
+    (await openInformation("Recent Administrative Decisions")).textContent,
+    /latest 5 decisions recorded by admins.*Times are in PHT/,
   );
-  assert.equal(section.textContent.match(/PHT/g).length, 1);
   const rows = [...section.querySelectorAll("li")];
   assert.equal(rows.length, 5);
   assert.deepEqual(
@@ -2360,10 +2385,6 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
   assert.match(section.textContent, /5 \/ 15fresh scores/);
   assert.match(section.textContent, /Stale4Pending7Failed3/);
   assert.match(section.textContent, /Missing 2 · Provisional 3/);
-  assert.match(
-    section.textContent,
-    /Counts may overlap. Failed indicates recorded error markers./,
-  );
   assert.doesNotMatch(
     section.textContent,
     /99|Healthy|All systems operational/,
@@ -2371,16 +2392,11 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
   const help = section.querySelector(
     'button[aria-label="About Discovery Score Health"]',
   );
-  await act(async () => help.click());
-  const dialog = document.querySelector("dialog[open]");
-  assert.match(dialog.textContent, /26-hour freshness threshold/);
-  assert.match(dialog.textContent, /may be historical/);
-  await act(async () =>
-    dialog
-      .querySelector(
-        'button[aria-label="Close Discovery Score Health details"]',
-      )
-      .click(),
+  const information = await openInformation("Discovery Score Health");
+  assert.match(information.textContent, /Fresh: updated within the last 26 hours/);
+  assert.match(
+    information.textContent,
+    /One business can be in more than one count.*Failed: a score update recorded an error/,
   );
   assert.match(help.className, /cursor-pointer/);
   assert.match(help.className, /focus-visible/);
@@ -2401,7 +2417,8 @@ test("compact score health uses authoritative fresh coverage and overlapping cou
     null,
   );
   assert.equal(section.querySelectorAll("a").length, 1);
-  assert.match(section.className, /self-start/);
+  // The panel stretches to match the height of the decisions beside it.
+  assert.doesNotMatch(section.className, /self-start/);
   assert.match(section.textContent, /Data as of/);
   assert.doesNotMatch(
     section.textContent,
@@ -2767,24 +2784,18 @@ test("sparse activity retains zero series, uses API legend totals, and preserves
   );
 });
 
-test("dashboard contextual help reuses one Analytics drawer for every section with icon-led accurate explanations", async () => {
+test("dashboard info icons explain every section in plain words and close with Escape", async () => {
   await render(React.createElement(Page));
   await until(() => loadedSectionCount() === 4);
   const cases = [
-    ["Platform Overview", /does not measure recent engagement/],
-    [
-      "Administrative Queues",
-      /distinct reviews with at least one pending report/,
-    ],
-    ["Platform Activity Trend", /not distinct users/],
-    ["User Distribution", /all registered account statuses/],
-    ["Priority Worklist", /limited selection, not the complete backlog/],
-    ["Application Review Aging", /excludes the submission day and weekends/],
-    [
-      "Recent Administrative Decisions",
-      /current records rather than historical snapshots/,
-    ],
-    ["Discovery Score Health", /may overlap and must not be summed/],
+    ["Platform Overview", /current totals.*count the last 7 days/],
+    ["Administrative Queues", /reviews with at least one pending report/],
+    ["Platform Activity Trend", /events, not people/],
+    ["User Distribution", /All account statuses are included/],
+    ["Priority Worklist", /not the full list/],
+    ["Application Review Aging", /weekends are not counted/],
+    ["Recent Administrative Decisions", /not the full history/],
+    ["Discovery Score Health", /more than one count/],
   ];
   const initialReads = reads.length;
   assert.equal(document.querySelectorAll("dialog").length, 1);
@@ -2795,24 +2806,16 @@ test("dashboard contextual help reuses one Analytics drawer for every section wi
     assert.equal(triggers.length, 1);
     const trigger = triggers[0];
     assert.match(trigger.className, /cursor-pointer.*focus-visible/);
-    assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
-    trigger.focus();
-    await act(async () => trigger.click());
-    const dialog = document.querySelector("dialog[open]");
-    assert.ok(dialog);
-    assert.match(dialog.textContent, new RegExp(`About ${title}`));
-    assert.match(dialog.textContent, explanation);
-    assert.ok(
-      [...dialog.querySelectorAll("h3")].every((heading) =>
-        heading.querySelector('svg[aria-hidden="true"]'),
+    const information = await openInformation(title);
+    assert.match(information.textContent, explanation);
+    assert.equal(trigger.getAttribute("aria-describedby"), information.id);
+    assert.equal(document.querySelector("dialog[open]"), null);
+    await act(async () =>
+      window.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       ),
     );
-    assert.equal(document.querySelectorAll("dialog[open]").length, 1);
-    // Native Escape is represented by dialog's cancel event in this DOM harness.
-    await act(async () =>
-      dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
-    );
-    assert.equal(document.querySelector("dialog[open]"), null);
+    await until(() => !document.querySelector('[role="tooltip"]'));
     assert.equal(document.activeElement, trigger);
   }
   assert.equal(reads.length, initialReads);
@@ -2831,19 +2834,12 @@ test("dashboard contextual help remains available during an independent activity
     'button[aria-label="About Platform Activity Trend"]',
   );
   assert.equal(trigger.disabled, false);
-  await act(async () => trigger.click());
-  const dialog = document.querySelector("dialog[open]");
-  assert.match(dialog.textContent, /Definition unavailable/);
-  assert.match(dialog.textContent, /current partial day/);
+  assert.match(
+    (await openInformation("Platform Activity Trend")).textContent,
+    /recorded in the last 7 days/,
+  );
   assert.ok(
     container.querySelector('section[aria-label="Priority Worklist"] li'),
-  );
-  await act(async () =>
-    dialog
-      .querySelector(
-        'button[aria-label="Close Platform Activity Trend details"]',
-      )
-      .click(),
   );
   const beforeRetry = reads.length;
   transport = async (url) => ({ data: { data: dashboardFixture(url) } });

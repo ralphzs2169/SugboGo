@@ -90,12 +90,17 @@ function listData() {
   return { items, pagination: { total_items: items.length, total_pages: 1 } };
 }
 
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
+
 before(async () => {
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost",
     pretendToBeVisual: true,
   });
   globalThis.window = dom.window;
+  globalThis.Event = dom.window.Event;
+  globalThis.CustomEvent = dom.window.CustomEvent;
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
   globalThis.Element = dom.window.Element;
@@ -208,6 +213,8 @@ afterEach(async () => {
 after(async () => {
   await server?.close();
   dom?.window.close();
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
   delete globalThis.__disputeTransport;
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });

@@ -1,7 +1,8 @@
 import { ArrowRight, MapPin } from "lucide-react";
 
 /** Display a complete address and open the existing interactive map without static-image requests. */
-export default function BusinessLocationPreview({ location, onClick }) {
+export default function BusinessLocationPreview({ location, landmarks = [], onClick }) {
+  const arrival = landmarks.find((landmark) => landmark.is_arrival_point);
   const hasCoordinates =
     location?.latitude != null &&
     location?.longitude != null &&
@@ -27,6 +28,17 @@ export default function BusinessLocationPreview({ location, onClick }) {
           <p className="mt-1 text-xs text-text-secondary">
             Map location unavailable
           </p>
+        )}
+        {/* Merchant directions from the arrival landmark to the entrance */}
+        {arrival && (
+          <div className="mt-3 text-sm text-text-secondary">
+            <p className="font-medium text-text-primary">
+              Directions from {arrival.name}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {arrival.access_directions}
+            </p>
+          </div>
         )}
       </div>
       {hasCoordinates && (

@@ -31,9 +31,9 @@ export default function BusinessHealth({ canViewScores, informationAction, score
   return (
     <section
       aria-label="Discovery Score Health"
-      className="min-w-0 self-start rounded-xl border border-stroke bg-background p-4 sm:p-5"
+      className="flex min-w-0 flex-col rounded-xl border border-stroke bg-background p-4 sm:p-5"
     >
-      {/* Definitions use the existing Analytics information control rather than permanent technical paragraphs. */}
+      {/* The shared info icon explains each count. */}
       <header className="mb-3 flex items-center gap-1">
         <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
           <Activity aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -64,7 +64,7 @@ export default function BusinessHealth({ canViewScores, informationAction, score
                   No active businesses to assess.
                 </p>
               ) : (
-                <div>
+                <div className="flex flex-1 flex-col">
                   {/* Counters come directly from coverage; overlapping states are never added together. */}
                   <p className="text-3xl font-semibold tabular-nums tracking-tight text-text-primary">
                     {formatCount(data.coverage.fresh)} /{" "}
@@ -90,14 +90,17 @@ export default function BusinessHealth({ canViewScores, informationAction, score
                       />
                     </div>
                   )}
-                  <dl className="mt-2 grid grid-cols-3 gap-3">
+                  <dl className="mt-3 flex flex-1 flex-col justify-around gap-2">
                     {STATUSES.map((status) => (
-                      <div key={status.key} className="min-w-0">
+                      <div
+                        key={status.key}
+                        className="flex items-center justify-between gap-3"
+                      >
                         <dt className="text-xs text-text-secondary">
                           {status.label}
                         </dt>
                         <dd
-                          className={`mt-1 break-words text-xl font-semibold tabular-nums ${data.coverage[status.key] > 0 ? status.tone : "text-text-primary"}`}
+                          className={`text-xl font-semibold tabular-nums ${data.coverage[status.key] > 0 ? status.tone : "text-text-primary"}`}
                         >
                           {formatCount(data.coverage[status.key])}
                         </dd>
@@ -119,9 +122,6 @@ export default function BusinessHealth({ canViewScores, informationAction, score
                         .join(" · ")}
                     </p>
                   )}
-                  <p className="mt-3 text-xs leading-relaxed text-text-secondary">
-                    Counts may overlap. Failed indicates recorded error markers.
-                  </p>
                 </div>
               )
             }

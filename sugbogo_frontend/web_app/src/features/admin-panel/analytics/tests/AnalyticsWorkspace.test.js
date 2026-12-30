@@ -730,7 +730,7 @@ test("report titles open readable About drawers while footer reliability stays i
       assert.equal(document.querySelector("dialog[open]"), null);
       await act(async () => trigger.focus());
       if (title === "First Profile Visit Source") {
-        await until(() => document.querySelector('[role="tooltip"]')?.textContent.includes("Subsequent visits that day are deduplicated."));
+        await until(() => document.querySelector('[role="tooltip"]')?.textContent.includes("Later visits to the same business that day are not counted again."));
       }
       await click(trigger);
       const drawer = document.querySelector("dialog[open]");
@@ -738,7 +738,7 @@ test("report titles open readable About drawers while footer reliability stays i
       assert.match(drawer.textContent, /How the numbers are calculated/);
       assert.match(drawer.textContent, /Important limitations/);
       assert.match(drawer.textContent, /Data reliability/);
-      assert.match(drawer.textContent, /Philippine time/);
+      assert.match(drawer.textContent, /PHT/);
       assert.equal(drawer.querySelector("h2 svg"), null);
       assert.ok([...drawer.querySelectorAll("h3")].every((heading) => heading.querySelector('svg[aria-hidden="true"]')));
       assert.equal(drawer.querySelector("pre"), null);
@@ -746,8 +746,8 @@ test("report titles open readable About drawers while footer reliability stays i
       if (title === "First Profile Visit Source") {
         assert.match(drawer.textContent, /latest fully captured date has not been confirmed/);
         const description = document.getElementById(report.getAttribute("aria-describedby"));
-        assert.equal(description.textContent, "Where explorers first accessed business profiles each day.");
-        assert.equal(trigger.getAttribute("data-tooltip-content"), "Shows the first recorded source per explorer and business each UTC day. Subsequent visits that day are deduplicated.");
+        assert.equal(description.textContent, "Where explorers first opened each business profile each day. Later visits to the same business that day are not counted again.");
+        assert.equal(trigger.getAttribute("data-tooltip-content"), "Where explorers first opened each business profile each day. Later visits to the same business that day are not counted again. Select for more details.");
         assert.match(drawer.textContent, /Explorer or Merchant account/);
         assert.match(drawer.textContent, /first recorded source/);
         assert.match(drawer.textContent, /can differ from where the visitor originally discovered the business/);

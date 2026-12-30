@@ -124,7 +124,7 @@ export default function LocationUpdateRequestReviewPage() {
       <DetailPageLayout
         breadcrumbs={[
           { label: "SugboGo Admin", href: "/admin-panel/dashboard" },
-          { label: "Management" },
+          { label: "Approvals & Moderation" },
           {
             label: "Update Requests",
             href: "/admin-panel/businesses/update-requests?type=location&status=pending",

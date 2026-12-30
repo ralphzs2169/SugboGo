@@ -1,4 +1,5 @@
 import { CheckCircle2, Mail, UserRound, XCircle } from "lucide-react";
+import InfoTooltip from "../../../components/InfoTooltip";
 import UserDetailHeading from "./UserDetailHeading";
 
 import StatusBadge from "@/shared/components/StatusBadge";
@@ -32,7 +33,8 @@ export default function UserAccountInformation({ user, profileRef }) {
     details.push({
       label: "Reputation Score",
       value: formatUserReputation(user.reputation),
-      description: "0–1 scale. Changes through contribution rewards and confirmed-violation penalties.",
+      description: "0–1 scale",
+      information: "The score goes up with rewarded contributions and down when violations are confirmed.",
     });
   }
 
@@ -75,6 +77,9 @@ export default function UserAccountInformation({ user, profileRef }) {
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 {detail.label}
+                {detail.information && (
+                  <InfoTooltip size="sm" title={detail.label} text={detail.information} />
+                )}
               </dt>
               <dd className="mt-1 min-w-0 text-sm font-medium text-text-primary [overflow-wrap:anywhere]">
                 {detail.value}

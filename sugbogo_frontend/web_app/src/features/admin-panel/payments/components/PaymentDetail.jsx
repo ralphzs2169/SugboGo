@@ -3,6 +3,7 @@ import StatusBadge from "@/shared/components/StatusBadge";
 import ReviewDate from "../../all-reviews/components/ReviewDate";
 import BusinessImage from "../../businesses/components/business-detail/BusinessImage";
 import { reviewDateParts } from "../../all-reviews/utils/allReviewPresentation";
+import InfoTooltip from "../../components/InfoTooltip";
 import PaymentBadge from "./PaymentBadge";
 import {
   checkoutOutcomeState,
@@ -15,12 +16,13 @@ import {
 } from "../utils/paymentPresentation";
 
 /** Follow the All Reviews drawer's section rhythm and wrapping definition-list treatment. */
-function Section({ title, children }) {
+function Section({ title, information, children }) {
   return (
     <section aria-label={title} className="border-t border-stroke pt-5">
-      <h3 className="mb-3 text-base font-semibold text-text-primary">
-        {title}
-      </h3>
+      <div className="mb-3 flex items-center gap-1">
+        <h3 className="text-base font-semibold text-text-primary">{title}</h3>
+        {information && <InfoTooltip size="sm" title={title} text={information} />}
+      </div>
       {children}
     </section>
   );
@@ -191,7 +193,10 @@ export default function PaymentDetail({ payment }) {
           ]}
         />
       </Section>
-      <Section title="Checkout history">
+      <Section
+        title="Checkout history"
+        information="Each checkout started for this purchase. The creation lease is how long SugboGo reserved the work of creating it."
+      >
         {payment.checkouts.length === 0 ? (
           <p className="text-sm text-text-secondary">
             No checkout operation is recorded.
@@ -240,11 +245,11 @@ export default function PaymentDetail({ payment }) {
             ))}
           </ol>
         )}
-        <p className="mt-3 text-xs text-text-secondary">
-          Creation leases track how long SugboGo reserved checkout creation work.
-        </p>
       </Section>
-      <Section title="Verification">
+      <Section
+        title="Verification"
+        information="Verification details already saved for this payment."
+      >
         <Fields
           rows={[
             [
@@ -280,9 +285,6 @@ export default function PaymentDetail({ payment }) {
             ]}
           />
         </div>
-        <p className="mt-3 text-xs text-text-secondary">
-          Shows verification evidence already stored for this payment.
-        </p>
       </Section>
       <Section title="Fulfilment / Merchant Plus entitlement">
         <Fields
@@ -310,16 +312,16 @@ export default function PaymentDetail({ payment }) {
           ]}
         />
       </Section>
-      <Section title="Provider events">
-        <p className="text-xs text-text-secondary">
-          Oldest received first · Processing metadata only
-        </p>
+      <Section
+        title="Provider events"
+        information="Messages received from the payment provider, oldest first. Only processing details are shown."
+      >
         {payment.events.length === 0 ? (
-          <p className="mt-3 text-sm text-text-secondary">
+          <p className="text-sm text-text-secondary">
             No provider events are recorded for this purchase.
           </p>
         ) : (
-          <ol className="mt-4 divide-y divide-stroke border-t border-stroke">
+          <ol className="divide-y divide-stroke border-t border-stroke">
             {payment.events.map((event) => (
               <li key={event.id} className="space-y-3 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">

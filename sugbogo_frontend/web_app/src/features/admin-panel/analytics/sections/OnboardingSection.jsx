@@ -7,7 +7,8 @@ import AnalyticsExactTable from "../components/AnalyticsExactTable";
 import AnalyticsRanking from "../components/AnalyticsRanking";
 import AnalyticsDetailDrawer from "../components/AnalyticsDetailDrawer";
 import AnalyticsReportFooter from "../components/AnalyticsReportFooter";
-import OperationsStats, { OperationsHelp } from "../components/OperationsStats";
+import InfoTooltip from "../../components/InfoTooltip";
+import OperationsStats from "../components/OperationsStats";
 import { AnalyticsDrilldown, AnalyticsSummary } from "../components/AnalyticsReportContext";
 import { formatCount, formatDuration, formatPercentage } from "../utils/presentation";
 import { growthBucketLabel } from "../utils/growthPresentation";
@@ -100,7 +101,7 @@ export default function OnboardingSection({ period }) {
         dataContent={<div className="space-y-4 border-t border-stroke pt-4 text-sm text-text-secondary">
           <div className="flex items-center gap-1">
             <h3 className="text-sm font-semibold text-text-primary">Application workload</h3>
-            <OperationsHelp label="About application workload">Submissions and review decisions are independent event counts and may refer to different applications. Decisions can review earlier applications; new applications may be reviewed later. Their difference is not backlog change or conversion.</OperationsHelp>
+            <InfoTooltip title="application workload" text="Submissions and review decisions are independent event counts and may refer to different applications. Decisions can review earlier applications; new applications may be reviewed later. Their difference is not backlog change or conversion." />
           </div>
           <AnalyticsExactTable caption="Merchant Onboarding exact reporting buckets" rows={data?.weekly_activity} columns={[
             { key: "date", label: "Effective dates", render: growthBucketLabel },
@@ -116,7 +117,7 @@ export default function OnboardingSection({ period }) {
           ]} />
           <p>Only corresponding submission/review cycles qualify. Missing timestamps: {formatCount(duration?.missing_timestamp_count)}; invalid chronology: {formatCount(duration?.invalid_chronology_count)}; unrelated records: {formatCount(duration?.unrelated_record_count)}. Unassignable missing decision times across all dates: {formatCount(duration?.missing_decision_timestamp_count)}.</p>
           <p>Overall SLA compliance uses classified outcomes across all recorded reviews; unknowns are excluded. It is not filtered by global dates. Recovery is the share of applications with recorded rejection that submitted again strictly after a rejection, counted once per application as of now; global dates do not filter it.</p>
-          <p>Applications submitted include resubmissions. Review decisions include approvals and rejections, including older reviews without a linked submission. Each series follows its own event date, with clipped partial Manila weeks. A decision may concern an earlier application; a new application may be reviewed later. Their difference does not measure backlog change.</p>
+          <p>Applications submitted include resubmissions. Review decisions include approvals and rejections, including older reviews without a linked submission. Each series follows its own event date, with clipped partial PHT weeks. A decision may concern an earlier application; a new application may be reviewed later. Their difference does not measure backlog change.</p>
           <p>Rejected decisions: {formatCount(rejected?.rejected_decisions)}; distinct applications: {formatCount(rejected?.distinct_applications)}; decisions without section feedback: {formatCount(rejected?.decisions_without_section_feedback)}. Sections overlap; shares need not total 100%.</p>
 
         </div>}

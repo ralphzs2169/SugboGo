@@ -258,16 +258,18 @@ function renderPage(url, {
   );
 }
 
-test("sidebar has one Trust & Safety destination", () => {
+test("sidebar has one Moderation & Integrity destination under Approvals & Moderation", () => {
   const section = navigation.find(
-    (item) => item.section === "Trust & Safety",
+    (item) => item.section === "Approvals & Moderation",
+  );
+  const entries = section.items.filter(
+    (item) => item.label === "Moderation & Integrity",
   );
 
-  assert.equal(section.items.length, 1);
-  assert.equal(section.items[0].label, "Moderation & Integrity");
-  assert.equal(section.items[0].to, "/admin-panel/moderation-integrity");
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].to, "/admin-panel/moderation-integrity");
   assert.ok(
-    section.items[0].activePaths.includes(
+    entries[0].activePaths.includes(
       "/admin-panel/review-disputes/[disputeId]",
     ),
   );
@@ -1058,7 +1060,7 @@ test("selected Suspicious detail separates detection evidence and live activity"
   assert.match(html, /Suspicious Activity Signals/);
   assert.match(html, /Reliability Check: <!-- -->Completed/);
   assert.match(html, /Why This Review Was Flagged/);
-  assert.match(html, /Stored evidence from when each suspicious activity signal was detected/);
+  assert.match(html, /Evidence saved when each suspicious activity signal was detected/);
   assert.equal((html.match(/Detected during review submission/g) ?? []).length, 2);
   assert.match(html, /The same normalized review text was detected in previous reviews/);
   assert.match(html, /Prior matches/);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ClipboardList, History } from "lucide-react";
 
 import ReportRow from "./ReportRow";
+import InfoTooltip from "../../components/InfoTooltip";
 
 function IndividualReports({ review }) {
   const [showPrevious, setShowPrevious] = useState(false);
@@ -27,11 +28,12 @@ function IndividualReports({ review }) {
           <h3 className="text-base font-semibold text-text-primary">
             Individual Reports
           </h3>
+          <InfoTooltip
+            size="sm"
+            title="Individual Reports"
+            text="Community reports submitted about this review."
+          />
         </div>
-
-        <p className="mt-1 text-sm text-text-secondary">
-          Community reports submitted about this review.
-        </p>
       </div>
       {/* Pending reports */}
       <div className="mt-4">

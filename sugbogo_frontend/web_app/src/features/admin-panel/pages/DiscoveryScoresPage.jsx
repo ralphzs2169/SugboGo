@@ -14,6 +14,7 @@ import Modal from "@/shared/components/modals/Modal";
 import useApiErrorNotification from "@/shared/hooks/useApiErrorNotification";
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import PageHeader from "../components/PageHeader";
+import SectionHeading from "../components/SectionHeading";
 import getDiscoveryScoreColumns from "../discovery-scores/columns/discoveryScoreColumns";
 import useDiscoveryScores from "../discovery-scores/hooks/useDiscoveryScores";
 import DiscoveryScoreDetailsModal from "../discovery-scores/components/DiscoveryScoreDetailsModal";
@@ -182,6 +183,7 @@ export default function DiscoveryScoresPage() {
           { label: "Discovery Scores" },
         ]}
         title="Discovery Scores"
+        information="Each business's Discovery Score, whether it is up to date, and the visibility data used to find Hidden Gems."
         actions={(
           <Button variant="secondary" icon={RotateCw} loading={isRecomputing}
             onClick={() => { recompute.reset(); setConfirmOpen(true); }}>
@@ -189,26 +191,20 @@ export default function DiscoveryScoresPage() {
           </Button>
         )}
       />
-      <p className="mb-6 text-sm text-text-secondary">
-        Monitor business discovery scores, calculation health, and visibility data for Hidden Gems.
-      </p>
 
       <PageLoadScope>
         <section className="mb-6" aria-label="Discovery Score Overview">
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <BarChart3 aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Discovery Score Overview
-          </h2>
-          <p className="-mt-2 mb-3 text-xs text-text-secondary">Current scoring health and freshness · PHT</p>
+          <SectionHeading
+            icon={BarChart3}
+            title="Discovery Score Overview"
+            information="Whether the scores of active businesses are complete and up to date. A score can fail to refresh and still show its last successful value. Times are in PHT."
+          />
           <DiscoveryScoreOverview />
         </section>
         <DiscoveryScoringInfo />
 
         <section aria-label="Business Discovery Scores">
-          <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-text-primary">
-            <List aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Business Discovery Scores
-          </h2>
+          <SectionHeading icon={List} title="Business Discovery Scores" />
 
           {/* The shared table owns search, skeleton, empty, error, and pagination UI. */}
           <DataTable

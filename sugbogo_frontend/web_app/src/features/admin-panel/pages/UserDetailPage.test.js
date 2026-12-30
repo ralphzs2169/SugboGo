@@ -34,6 +34,9 @@ let postWait;
 let notifications;
 let historyPages;
 
+const originalEvent = globalThis.Event;
+const originalCustomEvent = globalThis.CustomEvent;
+
 before(async () => {
   process.env.TZ = "UTC";
   dom = new JSDOM("<!doctype html><html><body></body></html>", {
@@ -42,6 +45,8 @@ before(async () => {
   });
   Object.assign(globalThis, {
     window: dom.window,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
     Element: dom.window.Element,
@@ -202,6 +207,8 @@ after(async () => {
     "requestAnimationFrame", "cancelAnimationFrame", "IS_REACT_ACT_ENVIRONMENT",
     "__userDetailGet", "__userDetailPost",
   ]) delete globalThis[key];
+  globalThis.Event = originalEvent;
+  globalThis.CustomEvent = originalCustomEvent;
 });
 
 function section(label) {
@@ -239,7 +246,11 @@ test("account information uses the stored reputation scale, role badge, and PHT 
   await renderPage();
   const info = section("Account information");
   assert.match(info.textContent, /0\.23456 \/ 1\.00/);
-  assert.match(info.textContent, /0–1 scale.*contribution rewards and confirmed-violation penalties/);
+  assert.match(info.textContent, /0–1 scale/);
+  assert.match(
+    info.querySelector('[aria-label="About Reputation Score"]').getAttribute("data-tooltip-content"),
+    /rewarded contributions.*violations are confirmed/,
+  );
   assert.match(info.textContent, /Verified Nov 5, 2026, 12:30 AM · PHT/);
   assert.match(info.textContent, /Date JoinedNov 5, 2026.*12:30 AM · PHT/);
   const email = [...info.querySelectorAll("dd")].find((element) => element.textContent === account.email);
@@ -299,7 +310,7 @@ test("activity and history expose accurate event context and supported record de
   assert.equal(recent.parentElement, section("Activity summary").parentElement);
   await act(async () => button("View All", recent).click());
   assert.equal(container.querySelector('[role="dialog"]').querySelectorAll("ol > li").length, 6);
-  assert.match(container.querySelector('[role="dialog"]').textContent, /up to 20 records/);
+  assert.match(container.querySelector('[role="dialog"]').textContent, /Up to 20 recent contributions/);
   assert.match(recent.textContent, /Submitted a review/);
   assert.doesNotMatch(recent.textContent, /Posted a review/);
   assert.match(recent.textContent, /Status: Under Review/);

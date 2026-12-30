@@ -1,18 +1,9 @@
-const TAXONOMY_TABS = ["clusters", "categories", "specialty-tags"];
+const TAXONOMY_TABS = ["clusters", "categories", "specialty-tags", "discovery-shortcuts"];
 
 /** Resolve an existing combined-page tab to its new management destination. */
 export function getLegacyTaxonomyDestination(search, tab) {
   const searchParams = new URLSearchParams(search);
   const selectedTab = tab ?? searchParams.get("tab") ?? "clusters";
-
-  if (selectedTab === "discovery-shortcuts") {
-    searchParams.delete("tab");
-    const query = searchParams.toString();
-    return {
-      pathname: "/admin-panel/explore-configuration",
-      search: query ? `?${query}` : "",
-    };
-  }
 
   searchParams.set(
     "tab",
