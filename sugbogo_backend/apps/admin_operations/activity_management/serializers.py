@@ -57,7 +57,10 @@ class AdminActivitySerializer(serializers.ModelSerializer):
 
     def get_context(self, obj):
         """Include a separately stored reason where the history shows its context."""
-        if obj.AACT_REASON:
+        if obj.AACT_REASON and AdminActivity.reason_visible_to(
+            obj.AACT_ACTION,
+            self.context.get("viewer"),
+        ):
             return {**obj.AACT_CONTEXT, "reason": obj.AACT_REASON}
 
         return obj.AACT_CONTEXT

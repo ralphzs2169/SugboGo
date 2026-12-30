@@ -424,6 +424,7 @@ class AdminUserAdministrativeHistoryView(APIView):
         serializer = AdminActivitySerializer(
             page,
             many=True,
+            context={"viewer": request.user},
         )
 
         return paginator.get_paginated_response(

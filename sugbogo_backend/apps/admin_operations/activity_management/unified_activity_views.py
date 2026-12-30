@@ -69,6 +69,7 @@ class UnifiedActivityDetailView(APIView):
             activity,
             context={
                 "current_actors": UnifiedActivityService.resolve_current_actors([activity]),
+                "viewer": request.user,
             },
         )
         return success_response(data=serializer.data)
