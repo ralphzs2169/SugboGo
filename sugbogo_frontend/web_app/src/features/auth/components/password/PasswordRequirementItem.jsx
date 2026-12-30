@@ -8,7 +8,7 @@ export default function PasswordRequirementItem({ label, met }) {
   return (
     <li
       className={`flex items-center gap-2 text-xs transition-colors duration-200 sm:text-sm ${
-        met ? "text-green-600" : "text-red-500"
+        met ? "text-success" : "text-danger"
       }`}
     >
       {met ? (

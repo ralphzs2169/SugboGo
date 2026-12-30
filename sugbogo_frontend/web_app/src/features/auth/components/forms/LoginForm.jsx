@@ -182,7 +182,7 @@ function LoginForm() {
               id="remember-me"
               name="remember-me"
               type="checkbox"
-              className="h-4 w-4 cursor-pointer rounded border-gray-300 text-primary accent-primary focus:ring-primary"
+              className="h-4 w-4 cursor-pointer rounded border-stroke text-primary accent-primary focus:ring-primary"
             />
 
             <span>Remember me</span>
@@ -197,7 +197,7 @@ function LoginForm() {
         {displayedFormError && (
           <div
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-600 sm:text-sm"
+            className="rounded-lg border border-danger/25 bg-danger/10 p-3.5 text-xs font-medium text-text-primary sm:text-sm"
           >
             {displayedFormError}
           </div>
