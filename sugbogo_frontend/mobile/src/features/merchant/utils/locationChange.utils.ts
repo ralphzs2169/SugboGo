@@ -1,3 +1,7 @@
+import {
+  replaceAddressBarangay,
+  toOfficialBarangay,
+} from "./cebuCityBarangays";
 import type {
   MerchantBusinessLocation,
   MerchantBusinessProfileResponse,
@@ -18,6 +22,7 @@ export function liveLocationProposal(
     latitude: location.latitude,
     longitude: location.longitude,
     address: location.address,
+    barangay: location.barangay ?? "",
     city: location.city,
     province: location.province,
     postal_code: location.postal_code,
@@ -50,7 +55,7 @@ export function toPickerLocation(
     formattedAddress: location.address,
     city: location.city,
     province: location.province,
-    barangay: "",
+    barangay: location.barangay ?? "",
     streetAddress: "",
     isWithinServiceArea: true,
   };
@@ -63,10 +68,15 @@ export function selectedLocationProposal(
   const samePin =
     selected.latitude === previous.latitude &&
     selected.longitude === previous.longitude;
+  const barangay = toOfficialBarangay(selected.barangay);
   return {
     latitude: selected.latitude,
     longitude: selected.longitude,
-    address: selected.formattedAddress,
+    address: barangay
+      ? replaceAddressBarangay(selected.formattedAddress, barangay)
+      : selected.formattedAddress,
+    // Never carry over the previous pin's barangay when none was detected.
+    barangay,
     city: selected.city,
     province: selected.province,
     postal_code: samePin ? previous.postal_code : "",
@@ -82,6 +92,7 @@ export function buildLocationChangePayload(
       latitude: location.latitude,
       longitude: location.longitude,
       address: location.address.trim(),
+      barangay: location.barangay ?? "",
       city: location.city.trim(),
       province: location.province.trim(),
       postal_code: location.postal_code?.trim() || null,
@@ -132,6 +143,7 @@ export function locationPayloadSignature(
     location.latitude,
     location.longitude,
     location.address.trim(),
+    location.barangay ?? "",
     location.city.trim(),
     location.province.trim(),
     location.postal_code?.trim() || null,

@@ -189,3 +189,76 @@ class ApplicationLocationViewTests(
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data["data"]["landmarks"][0]["is_arrival_point"])
         self.assertEqual(response.data["data"]["landmarks"][0]["access_directions"], "")
+
+
+    def test_barangay_is_required_and_rejects_unsupported_values(self):
+        self._create_identity()
+        for value in [None, "", "Mandaue", "lahug", "0730600041"]:
+            payload = {**self.valid_payload}
+            if value is None:
+                payload.pop("barangay")
+            else:
+                payload["barangay"] = value
+            response = self.client.patch(self.url, payload, format="json")
+            self.assertEqual(response.status_code, 400, value)
+            self.assertIn("barangay", response.data["errors"])
+        self.assertFalse(MerchantApplicationLocation.objects.exists())
+
+    def test_barangay_change_persists_without_moving_pin(self):
+        self._create_identity()
+        self.client.patch(self.url, self.valid_payload, format="json")
+        response = self.client.patch(self.url, {"barangay": "Mabolo"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        location = MerchantApplicationLocation.objects.get()
+        self.assertEqual(location.MLOC_BARANGAY, "Mabolo")
+        self.assertEqual(location.MLOC_POINT.y, self.valid_payload["latitude"])
+        self.assertEqual(location.MLOC_POINT.x, self.valid_payload["longitude"])
+        self.assertEqual(response.data["data"]["barangay"], "Mabolo")
+
+    def test_all_official_barangays_can_be_saved(self):
+        from apps.shared.cebu_city_barangays import REFERENCE
+        self._create_identity()
+        self.assertEqual(len(REFERENCE["barangays"]), 80)
+        for barangay in REFERENCE["barangays"]:
+            payload = {**self.valid_payload, "barangay": barangay["name"], "landmarks": []}
+            response = self.client.patch(self.url, payload, format="json")
+            self.assertEqual(response.status_code, 200, barangay)
+            self.assertEqual(response.data["data"]["barangay"], barangay["name"])
+
+    def test_changed_pin_requires_explicit_barangay_confirmation(self):
+        self._create_identity()
+        self.client.patch(self.url, self.valid_payload, format="json")
+        response = self.client.patch(self.url, {"latitude": 10.32, "longitude": 123.89}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("barangay", response.data["errors"])
+
+    def test_legacy_blank_remains_readable_but_requires_completion_on_edit(self):
+        from apps.merchant_application.serializers.application_location_serializers import ApplicationLocationReadSerializer
+        self._create_identity()
+        self.client.patch(self.url, self.valid_payload, format="json")
+        location = MerchantApplicationLocation.objects.get()
+        location.MLOC_BARANGAY = ""
+        location.save(update_fields=["MLOC_BARANGAY"])
+        self.assertEqual(ApplicationLocationReadSerializer(location).data["barangay"], "")
+        response = self.client.patch(self.url, {"unit": "2F"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        response = self.client.patch(self.url, {"barangay": "Lahug"}, format="json")
+        self.assertEqual(response.status_code, 200)
+
+    def test_valid_barangay_does_not_bypass_service_area_check(self):
+        self._create_identity()
+        payload = {**self.valid_payload, "latitude": 14.6, "longitude": 121.0}
+        response = self.client.patch(self.url, payload, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(MerchantApplicationLocation.objects.exists())
+
+    def test_stored_invalid_barangay_cannot_be_submitted(self):
+        from apps.merchant_application.services.application_service import ApplicationService
+        from rest_framework.exceptions import ValidationError
+        application, _ = self._create_identity()
+        self.client.patch(self.url, self.valid_payload, format="json")
+        MerchantApplicationLocation.objects.update(MLOC_BARANGAY="Unsupported")
+        application.refresh_from_db()
+        with self.assertRaises(ValidationError) as raised:
+            ApplicationService.validate_application_for_submission(application)
+        self.assertIn("barangay", raised.exception.detail)

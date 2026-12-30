@@ -13,6 +13,31 @@ import { useLocationChangeDraftStore } from "../../../stores/locationChangeDraft
 import { useLocationChangeReviewStore } from "../../../stores/locationChangeReviewStore";
 import LocationChangeRequestScreen from "../LocationChangeRequestScreen";
 
+jest.mock("../../../components/registration/location/BarangaySelect", () => ({
+  __esModule: true,
+  default: ({
+    value,
+    onChange,
+    error,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+  }) => {
+    const { TextInput, Text, View } = require("react-native");
+    return (
+      <View>
+        <TextInput
+          accessibilityLabel="Barangay"
+          value={value}
+          onChangeText={onChange}
+        />
+        <Text>{error}</Text>
+      </View>
+    );
+  },
+}));
+
 const mockProfile = jest.fn();
 const mockRequests = jest.fn();
 const mockSubmit = jest.fn();
@@ -106,6 +131,7 @@ const business = {
     latitude: 10.31,
     longitude: 123.88,
     address: "Current flat address",
+    barangay: "Lahug",
     city: "Cebu City",
     province: "Cebu",
     postal_code: "6000",
@@ -194,6 +220,7 @@ describe("Location change request form", () => {
         latitude: 10.31,
         longitude: 123.88,
         address: "New flat address",
+        barangay: "Lahug",
         city: "Cebu City",
         province: "Cebu",
         postal_code: "6000",
@@ -213,6 +240,28 @@ describe("Location change request form", () => {
     );
     await screen.unmount();
     expect(useLocationChangeDraftStore.getState().location).toBeNull();
+  });
+
+  it("updates the barangay written inside the address", async () => {
+    mockProfile.mockReturnValue({
+      ...mockProfile(),
+      business: {
+        ...business,
+        location: { ...business.location, address: "Gorordo Ave, Lahug" },
+      },
+    });
+    const screen = await render(<LocationChangeRequestScreen />);
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("Gorordo Ave, Lahug")).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText("Barangay"), "Mabolo");
+    });
+    expect(screen.getByDisplayValue("Gorordo Ave, Mabolo")).toBeTruthy();
+    expect(useLocationChangeDraftStore.getState().location).toMatchObject({
+      address: "Gorordo Ave, Mabolo",
+      barangay: "Mabolo",
+    });
   });
 
   it("keeps a review-only reason when returning to address editing", async () => {

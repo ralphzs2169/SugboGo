@@ -8,6 +8,7 @@ export type LocationChangeLocation = {
   latitude: number;
   longitude: number;
   address: string;
+  barangay?: string;
   city: string;
   province: string;
   postal_code: string | null;

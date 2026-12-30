@@ -53,6 +53,7 @@ class MerchantChangeReasonTests(SimpleTestCase):
                         "latitude": 10.3,
                         "longitude": 123.9,
                         "address": "Some street",
+                        "barangay": "Lahug",
                         "city": "Cebu City",
                         "province": "Cebu",
                     },

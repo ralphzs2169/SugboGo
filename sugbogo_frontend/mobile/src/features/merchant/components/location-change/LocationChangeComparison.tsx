@@ -78,6 +78,9 @@ export default function LocationChangeComparison({
         </AppText>
 
         <AppText className="mt-1 text-xs text-text-secondary">
+          Barangay: {location.barangay || "Not provided"}
+        </AppText>
+        <AppText className="mt-1 text-xs text-text-secondary">
           {location.city}, {location.province}
           {location.postal_code ? ` ${location.postal_code}` : ""}
         </AppText>

@@ -100,11 +100,12 @@ export default function MerchantBusinessDetails({
 
   const hasOperatingHours = business.operating_hours.length > 0;
 
-  const hoursStatusLabel = hoursSummary.status === "unavailable"
-    ? "Hours unavailable"
-    : hoursSummary.isOpen
-      ? "Open now"
-      : "Closed now";
+  const hoursStatusLabel =
+    hoursSummary.status === "unavailable"
+      ? "Hours unavailable"
+      : hoursSummary.isOpen
+        ? "Open now"
+        : "Closed now";
 
   const canEdit = business.status === "active";
   const address = getBusinessAddressDisplay(business.location);
@@ -505,6 +506,10 @@ export default function MerchantBusinessDetails({
                     Address unavailable
                   </AppText>
                 ) : null}
+
+                <AppText className="mt-1 text-sm leading-5 text-text-secondary">
+                  Barangay: {business.location.barangay || "Not provided"}
+                </AppText>
 
                 {/* Landmark count and full-screen map action */}
                 <View className="mt-3 flex-row items-center gap-2 border-t border-border-primary/60 pt-2">

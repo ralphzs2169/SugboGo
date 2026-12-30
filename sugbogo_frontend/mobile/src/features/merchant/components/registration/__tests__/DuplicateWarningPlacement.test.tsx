@@ -27,6 +27,7 @@ jest.mock("../../../api/merchantApplication.service", () => ({
   getDuplicateWarning: jest.fn(),
 }));
 jest.mock("@/shared/components/form/RHFFormInput", () => () => null);
+jest.mock("../location/BarangaySelect", () => () => null);
 jest.mock("../landmark/LandmarksSection", () => () => null);
 jest.mock("../location/LocationPickerMap", () => {
   const { Text } = jest.requireActual("react-native");

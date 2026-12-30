@@ -1,6 +1,7 @@
 import useNearbyLandmarks from "@/features/merchant/hooks/registration/useNearbyLandmarks";
 import LocationPickerScreen from "@/features/merchant/screens/LocationPickerScreen";
 import { useMerchantRegistrationStore } from "@/features/merchant/stores/merchantRegistrationStore";
+import { toOfficialBarangay } from "@/features/merchant/utils/cebuCityBarangays";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import { BusinessLocation } from "@/shared/types/BusinessLocation.types";
 import { router, useFocusEffect, useNavigation } from "expo-router";
@@ -128,9 +129,8 @@ export default function BusinessLocationPickerPage() {
     confirmation.current = operation;
     setIsRefreshingLandmarks(true);
 
-    const isCurrentOperation = () => (
-      confirmation.current === operation && isCurrentSession()
-    );
+    const isCurrentOperation = () =>
+      confirmation.current === operation && isCurrentSession();
 
     try {
       const result = await searchNearbyLandmarks(
@@ -153,7 +153,8 @@ export default function BusinessLocationPickerPage() {
       setSelectedAddress({
         province: location.province,
         city: location.city,
-        barangay: location.barangay,
+        // Blank unless the detected name is on the official list.
+        barangay: toOfficialBarangay(location.barangay),
         streetAddress: location.streetAddress,
         unit: "",
       });

@@ -1268,6 +1268,8 @@ class ApplicationServiceTests(MerchantApplicationServiceMixin, TestCase):
             if part
         )
 
+        self.assertEqual(location.LOCT_BARANGAY, application_location.MLOC_BARANGAY)
+
         self.assertEqual(
             location.LOCT_ADDRESS,
             expected_address,

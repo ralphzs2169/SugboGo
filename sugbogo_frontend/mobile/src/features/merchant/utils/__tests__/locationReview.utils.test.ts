@@ -10,6 +10,18 @@ const current = {
 };
 
 describe("location request review changes", () => {
+  it("shows a barangay-only edit without moving the pin", () => {
+    const changes = getLocationReviewChanges(
+      current,
+      { ...current, barangay: "Lahug" },
+      [],
+      [],
+    );
+    expect(changes.pinMoved).toBe(false);
+    expect(changes.addressChanges).toEqual([
+      { label: "Barangay", previous: "", requested: "Lahug" },
+    ]);
+  });
   it("keeps an address-only edit separate from the business pin", () => {
     const changes = getLocationReviewChanges(
       current,

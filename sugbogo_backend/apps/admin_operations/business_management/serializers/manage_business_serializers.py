@@ -642,6 +642,7 @@ class AdminBusinessDetailSerializer(serializers.ModelSerializer):
 
         return {
             "address": obj.LOCT_ID.LOCT_ADDRESS,
+            "barangay": obj.LOCT_ID.LOCT_BARANGAY,
             "city": obj.LOCT_ID.LOCT_CITY,
             "province": obj.LOCT_ID.LOCT_PROVINCE,
             "postal_code": obj.LOCT_ID.LOCT_POSTAL_CODE,

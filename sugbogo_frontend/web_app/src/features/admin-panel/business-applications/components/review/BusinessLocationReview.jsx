@@ -62,7 +62,7 @@ export default function BusinessLocationReview({
 
             <ApplicationReviewField
               label="Barangay"
-              value={location.barangay}
+              value={location.barangay || "Not provided"}
             />
 
             <ApplicationReviewField label="Unit" value={location.unit} />
@@ -142,8 +142,12 @@ export default function BusinessLocationReview({
                         </p>
                         {landmark.is_arrival_point && (
                           <div className="mt-2 text-sm text-text-secondary">
-                            <p className="font-medium text-text-primary">Arrival landmark</p>
-                            <p className="whitespace-pre-wrap">{landmark.access_directions}</p>
+                            <p className="font-medium text-text-primary">
+                              Arrival landmark
+                            </p>
+                            <p className="whitespace-pre-wrap">
+                              {landmark.access_directions}
+                            </p>
                           </div>
                         )}
 

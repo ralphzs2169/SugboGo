@@ -21,6 +21,7 @@ jest.mock(
 jest.mock("../specialty-tags/SpecialtyTagsSection", () => () => null);
 jest.mock("../landmark/LandmarksSection", () => () => null);
 jest.mock("../location/LocationPickerMap", () => () => null);
+jest.mock("../location/BarangaySelect", () => () => null);
 jest.mock("../DuplicateBusinessWarning", () => () => null);
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 

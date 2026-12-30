@@ -26,6 +26,7 @@ export type ExploreBusinessSpecialtyTag = {
 
 export type ExploreBusinessLocation = {
   address: string;
+  barangay?: string;
   city: string;
   province: string;
   latitude: number;

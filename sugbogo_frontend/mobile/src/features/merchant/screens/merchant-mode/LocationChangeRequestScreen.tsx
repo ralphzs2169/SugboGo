@@ -1,3 +1,8 @@
+import BarangaySelect from "../../components/registration/location/BarangaySelect";
+import {
+  isCebuCityBarangay,
+  replaceAddressBarangay,
+} from "../../utils/cebuCityBarangays";
 import MerchantBusinessStatusNotice from "../../components/business-profile/MerchantBusinessStatusNotice";
 import { router, type Href } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -166,7 +171,14 @@ export default function LocationChangeRequestScreen() {
       return;
     }
 
-    setLocation({ ...location, [field]: value });
+    setLocation({
+      ...location,
+      // The saved address text can also contain the barangay.
+      ...(field === "barangay" && {
+        address: replaceAddressBarangay(location.address, value),
+      }),
+      [field]: value,
+    });
     setFieldErrors((errors) => ({ ...errors, [field]: "" }));
     setFormError(undefined);
   }
@@ -180,6 +192,10 @@ export default function LocationChangeRequestScreen() {
 
     if (!location.address.trim()) {
       errors.address = "Address is required.";
+    }
+
+    if (!isCebuCityBarangay(location.barangay ?? "")) {
+      errors.barangay = "Select a valid Cebu City barangay.";
     }
 
     if (!location.city.trim()) {
@@ -291,7 +307,13 @@ export default function LocationChangeRequestScreen() {
         const locationErrors = errors.proposed_location;
         const mappedErrors: Record<string, string> = {};
 
-        for (const field of ["address", "city", "province", "postal_code"]) {
+        for (const field of [
+          "address",
+          "barangay",
+          "city",
+          "province",
+          "postal_code",
+        ]) {
           const message =
             errors[field]?.[0] ?? errors[`proposed_location.${field}`]?.[0];
 
@@ -566,6 +588,13 @@ export default function LocationChangeRequestScreen() {
                 error={fieldErrors.address}
                 maxLength={255}
                 placeholder="Street address or building name"
+              />
+
+              <BarangaySelect
+                value={location.barangay ?? ""}
+                onChange={(value) => updateAddress("barangay", value)}
+                error={fieldErrors.barangay}
+                disabled={submitRequest.isPending || isSubmittingRequest}
               />
 
               <FormInput

@@ -21,6 +21,9 @@ export default function BusinessLocationPreview({ location, landmarks = [], onCl
         <p className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm font-medium text-text-primary">
           {location?.address || "Address unavailable"}
         </p>
+        <p className="mt-1 text-xs text-text-secondary">
+          Barangay: {location?.barangay || "Not provided"}
+        </p>
         {context && (
           <p className="mt-1 text-xs text-text-secondary">{context}</p>
         )}

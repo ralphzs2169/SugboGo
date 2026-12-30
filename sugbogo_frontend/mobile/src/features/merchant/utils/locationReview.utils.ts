@@ -6,10 +6,12 @@ import type {
   LocationChangeLocation,
 } from "../types/locationChange.types";
 
-type AddressField = "address" | "city" | "province" | "postal_code";
+type AddressField =
+  "address" | "barangay" | "city" | "province" | "postal_code";
 
 const ADDRESS_FIELDS: { key: AddressField; label: string }[] = [
   { key: "address", label: "Address" },
+  { key: "barangay", label: "Barangay" },
   { key: "city", label: "City / Municipality" },
   { key: "province", label: "Province" },
   { key: "postal_code", label: "Postal code" },

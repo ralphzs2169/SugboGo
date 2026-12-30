@@ -45,6 +45,7 @@ export default function LocationChangeSummary({
     previousLocation.latitude !== requestedLocation.latitude ||
     previousLocation.longitude !== requestedLocation.longitude ||
     previousLocation.address !== requestedLocation.address ||
+    (previousLocation.barangay ?? "") !== (requestedLocation.barangay ?? "") ||
     previousLocation.city !== requestedLocation.city ||
     previousLocation.province !== requestedLocation.province ||
     previousLocation.postal_code !== requestedLocation.postal_code;

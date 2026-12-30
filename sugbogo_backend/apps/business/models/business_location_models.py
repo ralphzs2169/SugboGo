@@ -8,6 +8,7 @@ class Location(models.Model):
     LOCT_ID = models.AutoField(primary_key=True)
     LOCT_POINT = gis_models.PointField(srid=4326)
     LOCT_ADDRESS = models.CharField(max_length=255)
+    LOCT_BARANGAY = models.CharField(max_length=100, blank=True, default="")
     LOCT_CITY = models.CharField(max_length=100, default='Cebu City')
     LOCT_PROVINCE = models.CharField(max_length=100, default='Cebu')
     LOCT_POSTAL_CODE = models.CharField(max_length=10, blank=True, null=True)

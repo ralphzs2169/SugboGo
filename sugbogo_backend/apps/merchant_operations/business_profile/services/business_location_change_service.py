@@ -127,6 +127,7 @@ class BusinessLocationChangeService:
             location.LOCT_POINT.x,
             location.LOCT_POINT.y,
             location.LOCT_ADDRESS,
+            location.LOCT_BARANGAY,
             location.LOCT_CITY,
             location.LOCT_PROVINCE,
             location.LOCT_POSTAL_CODE,
@@ -139,6 +140,7 @@ class BusinessLocationChangeService:
             change_request.BLCR_PREVIOUS_POINT.x,
             change_request.BLCR_PREVIOUS_POINT.y,
             change_request.BLCR_PREVIOUS_ADDRESS,
+            change_request.BLCR_PREVIOUS_BARANGAY,
             change_request.BLCR_PREVIOUS_CITY,
             change_request.BLCR_PREVIOUS_PROVINCE,
             change_request.BLCR_PREVIOUS_POSTAL_CODE,
@@ -151,6 +153,7 @@ class BusinessLocationChangeService:
             location["longitude"],
             location["latitude"],
             location["address"],
+            location.get("barangay", ""),
             location["city"],
             location["province"],
             location.get("postal_code"),
@@ -178,12 +181,16 @@ class BusinessLocationChangeService:
     def _validate_proposal(
         location,
         landmarks,
+        allow_legacy_barangay=False,
     ):
         """Apply the same complete payload rules at submission and approval."""
         serializer = BusinessLocationChangeCreateSerializer(data={
             "proposed_location": location,
             "proposed_landmarks": landmarks,
         })
+        # Only frozen requests created before this field existed may retain blanks.
+        if allow_legacy_barangay:
+            serializer.fields["proposed_location"].fields["barangay"].allow_blank = True
         serializer.is_valid(raise_exception=True)
         validated = serializer.validated_data
         BusinessLocationChangeService._validate_service_area(
@@ -299,6 +306,7 @@ class BusinessLocationChangeService:
                     BLCR_PREVIOUS_LOCT_ID=location.LOCT_ID,
                     BLCR_PREVIOUS_POINT=location.LOCT_POINT,
                     BLCR_PREVIOUS_ADDRESS=location.LOCT_ADDRESS,
+                    BLCR_PREVIOUS_BARANGAY=location.LOCT_BARANGAY,
                     BLCR_PREVIOUS_CITY=location.LOCT_CITY,
                     BLCR_PREVIOUS_PROVINCE=location.LOCT_PROVINCE,
                     BLCR_PREVIOUS_POSTAL_CODE=location.LOCT_POSTAL_CODE,
@@ -308,6 +316,7 @@ class BusinessLocationChangeService:
                         srid=4326,
                     ),
                     BLCR_PROPOSED_ADDRESS=location_data["address"],
+                    BLCR_PROPOSED_BARANGAY=location_data["barangay"],
                     BLCR_PROPOSED_CITY=location_data["city"],
                     BLCR_PROPOSED_PROVINCE=location_data["province"],
                     BLCR_PROPOSED_POSTAL_CODE=location_data.get("postal_code"),
@@ -440,6 +449,7 @@ class BusinessLocationChangeService:
             "latitude": change_request.BLCR_PROPOSED_POINT.y,
             "longitude": change_request.BLCR_PROPOSED_POINT.x,
             "address": change_request.BLCR_PROPOSED_ADDRESS,
+            "barangay": change_request.BLCR_PROPOSED_BARANGAY,
             "city": change_request.BLCR_PROPOSED_CITY,
             "province": change_request.BLCR_PROPOSED_PROVINCE,
             "postal_code": change_request.BLCR_PROPOSED_POSTAL_CODE,
@@ -458,7 +468,11 @@ class BusinessLocationChangeService:
             for snapshot in snapshots
             if snapshot.BLLS_SIDE == BusinessLocationLandmarkSnapshot.Side.PROPOSED
         ]
-        return BusinessLocationChangeService._validate_proposal(location, landmarks)
+        return BusinessLocationChangeService._validate_proposal(
+            location,
+            landmarks,
+            allow_legacy_barangay=not location["barangay"],
+        )
 
     @staticmethod
     @transaction.atomic
@@ -547,6 +561,7 @@ class BusinessLocationChangeService:
                 srid=4326,
             ),
             LOCT_ADDRESS=proposed_location["address"],
+            LOCT_BARANGAY=proposed_location["barangay"],
             LOCT_CITY=proposed_location["city"],
             LOCT_PROVINCE=proposed_location["province"],
             LOCT_POSTAL_CODE=proposed_location.get("postal_code"),

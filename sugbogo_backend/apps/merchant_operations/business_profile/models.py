@@ -199,6 +199,7 @@ class BusinessLocationChangeRequest(models.Model):
     BLCR_PREVIOUS_LOCT_ID = models.PositiveIntegerField()
     BLCR_PREVIOUS_POINT = gis_models.PointField(srid=4326)
     BLCR_PREVIOUS_ADDRESS = models.CharField(max_length=255)
+    BLCR_PREVIOUS_BARANGAY = models.CharField(max_length=100, blank=True, default="")
     BLCR_PREVIOUS_CITY = models.CharField(max_length=100)
     BLCR_PREVIOUS_PROVINCE = models.CharField(max_length=100)
     BLCR_PREVIOUS_POSTAL_CODE = models.CharField(
@@ -208,6 +209,7 @@ class BusinessLocationChangeRequest(models.Model):
     )
     BLCR_PROPOSED_POINT = gis_models.PointField(srid=4326)
     BLCR_PROPOSED_ADDRESS = models.CharField(max_length=255)
+    BLCR_PROPOSED_BARANGAY = models.CharField(max_length=100, blank=True, default="")
     BLCR_PROPOSED_CITY = models.CharField(max_length=100)
     BLCR_PROPOSED_PROVINCE = models.CharField(max_length=100)
     BLCR_PROPOSED_POSTAL_CODE = models.CharField(

@@ -435,6 +435,7 @@ class ApplicationService:
                 for part in location_address_parts
                 if part
             ),
+            LOCT_BARANGAY=application_location.MLOC_BARANGAY,
             LOCT_CITY=application_location.MLOC_CITY,
             LOCT_PROVINCE=application_location.MLOC_PROVINCE,
         )

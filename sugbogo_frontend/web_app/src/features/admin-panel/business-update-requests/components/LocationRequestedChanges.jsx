@@ -4,7 +4,6 @@ function LocationValue({ location, requested = false }) {
   const locality = [
     location?.unit,
     location?.street_address,
-    location?.barangay,
     location?.city,
     location?.province,
     location?.postal_code,
@@ -12,6 +11,9 @@ function LocationValue({ location, requested = false }) {
 
   return (
     <>
+      <p className="mt-2 text-xs text-text-secondary">
+        Barangay: {location?.barangay || "Not provided"}
+      </p>
       <p
         className={`mt-3 break-words leading-7 text-text-primary ${requested ? "text-xl font-bold" : "text-lg font-medium"}`}
       >

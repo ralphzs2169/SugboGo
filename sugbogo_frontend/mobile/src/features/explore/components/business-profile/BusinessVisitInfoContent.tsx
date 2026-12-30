@@ -140,6 +140,11 @@ export default function BusinessVisitInfoContent({
               </AppText>
             )}
 
+            {location?.barangay ? (
+              <AppText className="text-sm leading-5 text-text-secondary">
+                Barangay: {location.barangay}
+              </AppText>
+            ) : null}
             {cityLine && (
               <AppText className="text-sm leading-5 text-text-secondary">
                 {cityLine}

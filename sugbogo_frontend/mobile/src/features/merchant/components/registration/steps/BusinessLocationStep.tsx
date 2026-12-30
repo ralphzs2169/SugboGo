@@ -1,6 +1,7 @@
+import BarangaySelect from "../location/BarangaySelect";
 import { router } from "expo-router";
 import { useCallback, useEffect } from "react";
-import { useFormContext } from "react-hook-form";
+import { useFormContext, useWatch } from "react-hook-form";
 import { Text, View } from "react-native";
 
 import { useMerchantRegistrationStore } from "@/features/merchant/stores/merchantRegistrationStore";
@@ -50,6 +51,10 @@ export default function BusinessLocationStep({
     formState: { errors, disabled },
     clearErrors,
   } = useFormContext<MerchantRegistrationForm>();
+
+  const barangay = useWatch<MerchantRegistrationForm, "barangay">({
+    name: "barangay",
+  });
 
   const selectedLocation = useMerchantRegistrationStore(
     (state) => state.selectedLocation,
@@ -236,22 +241,16 @@ export default function BusinessLocationStep({
         </View>
 
         <View {...registerErrorScrollTarget("barangay")}>
-          <RHFFormInput
-            name="barangay"
-            label="Barangay"
-            required
-            editable={hasSelectedLocation}
-            showError={hasSelectedLocation}
-            placeholder={
-              hasSelectedLocation ? "Enter barangay" : "Select a location first"
+          <BarangaySelect
+            value={barangay}
+            disabled={!hasSelectedLocation || disabled}
+            error={hasSelectedLocation ? errors.barangay?.message : undefined}
+            onChange={(value) =>
+              setValue("barangay", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
             }
-            helperText={
-              addressLoadFailures.barangay
-                ? "Unable to detect automatically. Please enter it manually."
-                : undefined
-            }
-            minLength={2}
-            showCharacterCount
           />
         </View>
 
