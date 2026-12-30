@@ -73,6 +73,26 @@ describe("arrival landmarks during registration", () => {
     ).toBe(true);
   });
 
+  it("sends every landmark's own note and states when one is cleared", () => {
+    const send = (access_directions?: string) =>
+      buildLocationPayload({
+        ...MERCHANT_REGISTRATION_DEFAULT_VALUES,
+        latitude: 10.31,
+        longitude: 123.9,
+        landmarks: [{ ...arrival, is_arrival_point: false, access_directions }],
+      }).landmarks?.[0];
+    expect(send(" Take the alley. ")).toMatchObject({
+      access_directions: "Take the alley.",
+      clear_directions: false,
+    });
+    for (const blank of [undefined, "  ", "Look for \nOur entrance is "]) {
+      expect(send(blank)).toMatchObject({
+        access_directions: "",
+        clear_directions: true,
+      });
+    }
+  });
+
   it("restores the arrival selection and notes when resuming a saved application", () => {
     const application: ApplicationDetailResponse = {
       id: 1,

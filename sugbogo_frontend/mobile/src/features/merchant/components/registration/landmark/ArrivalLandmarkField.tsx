@@ -13,7 +13,6 @@ import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import SelectionBottomSheet from "@/shared/components/bottom-sheets/SelectionBottomSheet";
 import FormSelect from "@/shared/components/form/FormSelect";
-import FormTextArea from "@/shared/components/form/FormTextArea";
 import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
 
 import RegistrationSection from "../RegistrationSection";
@@ -28,7 +27,7 @@ type ArrivalLandmarkFieldProps = {
   >["registerErrorScrollTarget"];
 };
 
-/** Lets a merchant choose one roadside landmark and write directions to the entrance. */
+/** Lets a merchant choose which landmark visitors reach first by jeepney. */
 export default function ArrivalLandmarkField({
   registerErrorScrollTarget,
 }: ArrivalLandmarkFieldProps) {
@@ -43,28 +42,16 @@ export default function ArrivalLandmarkField({
   const setArrivalLandmark = useMerchantRegistrationStore(
     (state) => state.setArrivalLandmark,
   );
-  const setArrivalDirections = useMerchantRegistrationStore(
-    (state) => state.setArrivalDirections,
-  );
 
-  const arrivalIndex = landmarks.findIndex(
+  const arrivalLandmark = landmarks.find(
     (landmark) => landmark.is_arrival_point,
   );
-  const arrivalLandmark = landmarks[arrivalIndex];
   const landmarkError =
     errors.landmarks?.message ?? errors.landmarks?.root?.message;
-  const directionsField =
-    `landmarks.${arrivalIndex}.access_directions` as const;
-  const directionsError =
-    errors.landmarks?.[arrivalIndex]?.access_directions?.message;
   const landmarkErrorTarget = useMemo(
     () =>
       registerErrorScrollTarget("landmarks.message", "landmarks.root.message"),
     [registerErrorScrollTarget],
-  );
-  const directionsErrorTarget = useMemo(
-    () => registerErrorScrollTarget(directionsField),
-    [registerErrorScrollTarget, directionsField],
   );
 
   function syncLandmarks() {
@@ -90,17 +77,8 @@ export default function ArrivalLandmarkField({
       landmarks={landmarks}
       disabled={disabled}
       landmarkError={landmarkError}
-      directionsError={directionsError}
       landmarkErrorTarget={landmarkErrorTarget}
-      directionsErrorTarget={directionsErrorTarget}
       onSelect={selectLandmark}
-      onDirectionsChange={(directions) => {
-        setArrivalDirections(directions);
-        syncLandmarks();
-        if (directions.trim() && directionsError) {
-          clearErrors(directionsField);
-        }
-      }}
       onAddCustom={() =>
         router.push({
           pathname: "/(explorer)/merchant-registration/landmarks-picker",
@@ -115,24 +93,18 @@ type SelectionProps = {
   landmarks: BusinessLandmark[];
   disabled?: boolean;
   landmarkError?: string;
-  directionsError?: string;
   landmarkErrorTarget?: React.ComponentProps<typeof View>;
-  directionsErrorTarget?: React.ComponentProps<typeof View>;
   onSelect: (id: string | null) => void;
-  onDirectionsChange: (directions: string) => void;
   onAddCustom: () => void;
 };
 
-/** Shares the arrival picker and walking directions across merchant location forms. */
+/** Shares the arrival landmark picker across merchant location forms. */
 export function ArrivalLandmarkSelection({
   landmarks,
   disabled,
   landmarkError,
-  directionsError,
   landmarkErrorTarget,
-  directionsErrorTarget,
   onSelect,
-  onDirectionsChange,
   onAddCustom,
 }: SelectionProps) {
   const sheetRef = useRef<BottomSheetModal>(null);
@@ -161,10 +133,10 @@ export function ArrivalLandmarkSelection({
   return (
     <RegistrationSection
       title={ARRIVAL_LABEL}
-      description="If your entrance is hard to reach by jeepney, choose a recognizable roadside spot and tell visitors how to walk from there."
+      description="If your entrance is hard to reach by jeepney, choose a recognizable roadside spot. Its directions above become required."
       icon="map-marker-outline"
     >
-      {/* Arrival selection and entrance directions */}
+      {/* Arrival selection */}
       <View {...landmarkErrorTarget}>
         <FormSelect
           label={ARRIVAL_LABEL}
@@ -176,21 +148,6 @@ export function ArrivalLandmarkSelection({
           error={landmarkError}
         />
       </View>
-
-      {arrivalLandmark && (
-        <View key={arrivalLandmark.id} {...directionsErrorTarget}>
-          <FormTextArea
-            label="Walking directions to your entrance"
-            placeholder="Example: Take the alley beside the bakery. Our entrance is the green gate."
-            value={arrivalLandmark.access_directions ?? ""}
-            required
-            maxLength={1000}
-            editable={!disabled}
-            error={directionsError}
-            onChangeText={onDirectionsChange}
-          />
-        </View>
-      )}
 
       {/* Landmark options and the custom map picker entry point */}
       <SelectionBottomSheet

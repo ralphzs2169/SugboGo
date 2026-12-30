@@ -4,12 +4,16 @@ import { router } from "expo-router";
 import { FormProvider, useForm } from "react-hook-form";
 
 import Button from "@/shared/components/Button";
-import type { BusinessLandmark } from "@/shared/types/BusinessLocation.types";
+import type {
+  BusinessLandmark,
+  BusinessLocation,
+} from "@/shared/types/BusinessLocation.types";
 
 import { MERCHANT_REGISTRATION_DEFAULT_VALUES } from "../../../constants/registration/defaultValues.constants";
 import { useMerchantRegistrationStore } from "../../../stores/merchantRegistrationStore";
 import { merchantRegistrationSchema } from "../../../validation/merchantRegistration.schema";
 import ArrivalLandmarkField from "../landmark/ArrivalLandmarkField";
+import LandmarksSection from "../landmark/LandmarksSection";
 
 const mockDismiss = jest.fn();
 let mockOnDismiss: (() => void) | undefined;
@@ -17,6 +21,10 @@ let mockOnDismiss: (() => void) | undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useIsFocused: () => true,
+}));
+jest.mock("../../../hooks/location-selection/useNearbyLandmarks", () => ({
+  __esModule: true,
+  default: () => ({ searchNearbyLandmarks: jest.fn() }),
 }));
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -81,6 +89,12 @@ function Form({ onValidate }: { onValidate?: (valid: boolean) => void }) {
   });
   return (
     <FormProvider {...form}>
+      <LandmarksSection
+        registerErrorScrollTarget={() => ({
+          ref: () => {},
+          onLayout: () => {},
+        })}
+      />
       <ArrivalLandmarkField
         registerErrorScrollTarget={() => ({
           ref: () => {},
@@ -101,62 +115,101 @@ describe("registration arrival landmark field", () => {
   beforeEach(() => {
     useMerchantRegistrationStore.getState().reset();
     useMerchantRegistrationStore.getState().setSelectedLandmarks([bakery, plaza]);
+    useMerchantRegistrationStore.setState({
+      selectedLocation: { latitude: 10.31, longitude: 123.9 } as BusinessLocation,
+    });
   });
 
-  it("keeps directions for each landmark when switching or choosing none", async () => {
+  it("keeps every landmark's note when the arrival landmark changes", async () => {
     const screen = await render(<Form />);
-    await fireEvent.press(screen.getByRole("button", { name: /Choose landmark/ }));
-    expect(
-      screen.getByRole("radio", { name: "No arrival landmark", checked: true }),
-    ).toBeTruthy();
-    await fireEvent.press(screen.getByRole("radio", { name: /Bakery/ }));
     await fireEvent.changeText(
-      screen.getByLabelText("Walking directions to your entrance"),
+      screen.getByLabelText("Directions from Bakery"),
       "Walk to the green gate.",
     );
+    await fireEvent.changeText(
+      screen.getByLabelText("Directions from Roadside plaza"),
+      "Take the stairs.",
+    );
+    const notes = () =>
+      useMerchantRegistrationStore
+        .getState()
+        .selectedLandmarks.map((landmark) => [
+          Boolean(landmark.is_arrival_point),
+          landmark.access_directions,
+        ]);
 
-    await fireEvent.press(screen.getByRole("button", { name: /optional.*Bakery/ }));
-    await fireEvent.press(screen.getByRole("radio", { name: /Roadside plaza/ }));
-    expect(
-      screen.getByLabelText("Walking directions to your entrance"),
-    ).toHaveDisplayValue("");
+    await fireEvent.press(
+      screen.getByRole("button", { name: /Choose landmark/ }),
+    );
+    await fireEvent.press(screen.getByRole("radio", { name: /Bakery/ }));
+    expect(notes()).toEqual([
+      [true, "Walk to the green gate."],
+      [false, "Take the stairs."],
+    ]);
 
+    await fireEvent.press(
+      screen.getByRole("button", { name: /optional.*Bakery/ }),
+    );
+    await fireEvent.press(
+      screen.getByRole("radio", { name: /Roadside plaza/ }),
+    );
     await fireEvent.press(
       screen.getByRole("button", { name: /optional.*Roadside plaza/ }),
     );
     await fireEvent.press(
       screen.getByRole("radio", { name: "No arrival landmark" }),
     );
-    expect(screen.queryByLabelText("Walking directions to your entrance")).toBeNull();
-    expect(
-      useMerchantRegistrationStore.getState().selectedLandmarks.some(
-        (landmark) => landmark.is_arrival_point || landmark.access_directions,
-      ),
-    ).toBe(false);
-
-    await fireEvent.press(screen.getByRole("button", { name: /Choose landmark/ }));
-    await fireEvent.press(screen.getByRole("radio", { name: /Bakery/ }));
-    expect(screen.getByDisplayValue("Walk to the green gate.")).toBeTruthy();
+    expect(notes()).toEqual([
+      [false, "Walk to the green gate."],
+      [false, "Take the stairs."],
+    ]);
   });
 
-  it("places the required error on the directions field and clears it when corrected", async () => {
+  it("requires a finished note only for the arrival landmark", async () => {
     const onValidate = jest.fn();
     const screen = await render(<Form onValidate={onValidate} />);
-    await fireEvent.press(screen.getByRole("button", { name: /Choose landmark/ }));
-    await fireEvent.press(screen.getByRole("radio", { name: /Bakery/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
-    const directions = screen.getByLabelText(
-      "Walking directions to your entrance",
+    expect(onValidate).toHaveBeenLastCalledWith(true);
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: /Choose landmark/ }),
     );
+    await fireEvent.press(screen.getByRole("radio", { name: /Bakery/ }));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "What to look for, Bakery" }),
+    );
+    const directions = screen.getByLabelText("Directions from Bakery");
+    expect(directions).toHaveDisplayValue("Look for ");
+
+    // An untouched starter is not a finished note.
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(onValidate).toHaveBeenLastCalledWith(false);
     expect(directions).toHaveProp(
       "accessibilityHint",
       "Required field. Error: Enter walking directions.",
     );
-    await fireEvent.changeText(directions, "Enter the green gate.");
+    await fireEvent.changeText(directions, "Look for the green gate.");
     expect(directions).toHaveProp("accessibilityHint", "Required field.");
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(onValidate).toHaveBeenLastCalledWith(true);
+  });
+
+  it("adds prompts after typed text and removes the note with its landmark", async () => {
+    const screen = await render(<Form />);
+    await fireEvent.changeText(
+      screen.getByLabelText("Directions from Bakery"),
+      "Facing the bakery, turn left.",
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Which way to walk, Bakery" }),
+    );
+    expect(screen.getByLabelText("Directions from Bakery")).toHaveDisplayValue(
+      "Facing the bakery, turn left.\nWalk toward ",
+    );
+    await fireEvent.press(screen.getByLabelText("Remove Bakery"));
+    expect(useMerchantRegistrationStore.getState().selectedLandmarks).toEqual([
+      plaza,
+    ]);
   });
 
   it("opens the custom picker after the sheet closes, even with no suggestions", async () => {

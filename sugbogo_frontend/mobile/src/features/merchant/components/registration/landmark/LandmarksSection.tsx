@@ -1,10 +1,12 @@
 import { router } from "expo-router";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFormContext } from "react-hook-form";
 
 import { useMerchantRegistrationStore } from "@/features/merchant/stores/merchantRegistrationStore";
 import { MAX_SELECTED_LANDMARKS } from "@/features/merchant/constants/registration/map.constants";
 import { MerchantRegistrationForm } from "@/features/merchant/validation/merchantRegistration.schema";
+import type useRegistrationErrorScroll from "@/features/merchant/hooks/registration/useRegistrationErrorScroll";
+import { cleanLandmarkNote } from "@/features/merchant/utils/landmarkNote.utils";
 import useNearbyLandmarks from "@/features/merchant/hooks/location-selection/useNearbyLandmarks";
 import { isDuplicateLandmarkName } from "@/features/merchant/validation/duplicateLandmark";
 import { useAuthStore } from "@/features/auth/store/auth.store";
@@ -16,16 +18,33 @@ import {
 import SelectedLandmarksSection from "./SelectedLandmarksSection";
 
 /** Keeps the shared landmark selection surface bound to Registration state. */
-export default function LandmarksSection() {
+export default function LandmarksSection({
+  registerErrorScrollTarget,
+}: {
+  registerErrorScrollTarget: ReturnType<
+    typeof useRegistrationErrorScroll
+  >["registerErrorScrollTarget"];
+}) {
   const {
     clearErrors,
-    formState: { disabled },
+    setValue,
+    formState: { disabled, errors },
   } = useFormContext<MerchantRegistrationForm>();
   const selectedLandmarks = useMerchantRegistrationStore(
     (state) => state.selectedLandmarks,
   );
   const setSelectedLandmarks = useMerchantRegistrationStore(
     (state) => state.setSelectedLandmarks,
+  );
+  const setLandmarkDirections = useMerchantRegistrationStore(
+    (state) => state.setLandmarkDirections,
+  );
+  const directionsErrorTargets = useMemo(
+    () =>
+      Array.from({ length: MAX_SELECTED_LANDMARKS }, (_, index) =>
+        registerErrorScrollTarget(`landmarks.${index}.access_directions`),
+      ),
+    [registerErrorScrollTarget],
   );
   const selectedLocation = useMerchantRegistrationStore(
     (state) => state.selectedLocation,
@@ -110,6 +129,19 @@ export default function LandmarksSection() {
     }
   }
 
+  function updateDirections(id: string, directions: string) {
+    if (disabled) return;
+
+    setLandmarkDirections(id, directions);
+    const landmarks = useMerchantRegistrationStore.getState().selectedLandmarks;
+    setValue("landmarks", landmarks, { shouldDirty: true });
+
+    const index = landmarks.findIndex((landmark) => landmark.id === id);
+    if (cleanLandmarkNote(directions)) {
+      clearErrors(`landmarks.${index}.access_directions`);
+    }
+  }
+
   return (
     <SelectedLandmarksSection
       title="Nearby Landmarks (optional)"
@@ -118,6 +150,12 @@ export default function LandmarksSection() {
       nearbyLandmarksLoadFailed={nearbyLandmarksLoadFailed}
       onRetryNearby={disabled ? undefined : () => void retryNearbyLandmarks()}
       isRetryingNearby={isRetrying}
+      disabled={disabled}
+      onDirectionsChange={updateDirections}
+      directionsErrors={selectedLandmarks.map(
+        (_, index) => errors.landmarks?.[index]?.access_directions?.message,
+      )}
+      directionsErrorTargets={directionsErrorTargets}
       onRemove={(id) => {
         if (disabled) return;
         setSelectedLandmarks(

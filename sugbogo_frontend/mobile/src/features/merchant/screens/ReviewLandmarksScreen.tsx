@@ -10,6 +10,7 @@ import type {
   BusinessLocation,
 } from "@/shared/types/BusinessLocation.types";
 
+import LandmarkNoteText from "../components/registration/landmark/LandmarkNoteText";
 import LandmarkMap from "../components/registration/landmark/LanmarkMap";
 
 type ReviewLandmarksScreenProps = {
@@ -152,11 +153,7 @@ export default function ReviewLandmarksScreen({
                       >
                         {landmark.address || "Custom landmark"}
                       </AppText>
-                      {landmark.is_arrival_point && (
-                        <AppText className="mt-1 text-xs leading-4 text-text-secondary">
-                          Arrival landmark: {landmark.access_directions}
-                        </AppText>
-                      )}
+                      <LandmarkNoteText landmark={landmark} />
                     </View>
                   </View>
                 ))}

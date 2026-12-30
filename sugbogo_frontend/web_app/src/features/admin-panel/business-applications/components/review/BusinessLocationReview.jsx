@@ -2,6 +2,7 @@ import InfoTooltip from "../../../components/InfoTooltip";
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 
+import LandmarkNote from "../../../components/LandmarkNote";
 import ApplicationReviewField from "./ApplicationReviewField";
 import ApplicationReviewSection from "./ApplicationReviewSection";
 import BusinessLocationMap from "@/shared/components/maps/BusinessLocationMap";
@@ -140,16 +141,7 @@ export default function BusinessLocationReview({
                         <p className="text-sm font-medium text-text-primary">
                           {landmark.name}
                         </p>
-                        {landmark.is_arrival_point && (
-                          <div className="mt-2 text-sm text-text-secondary">
-                            <p className="font-medium text-text-primary">
-                              Arrival landmark
-                            </p>
-                            <p className="whitespace-pre-wrap">
-                              {landmark.access_directions}
-                            </p>
-                          </div>
-                        )}
+                        <LandmarkNote landmark={landmark} />
 
                         {landmark.source === "custom" && (
                           <p className="mt-1 text-xs text-text-secondary">

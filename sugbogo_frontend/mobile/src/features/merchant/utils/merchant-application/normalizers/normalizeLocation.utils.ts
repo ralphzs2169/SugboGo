@@ -1,3 +1,4 @@
+import { cleanLandmarkNote } from "../../landmarkNote.utils";
 import { z } from "zod";
 
 import { merchantRegistrationSchema } from "../../../validation/merchantRegistration.schema";
@@ -50,9 +51,7 @@ export function normalizeLocation(
       source: landmark.source,
       placeId: normalizeOptionalText(landmark.placeId),
       is_arrival_point: Boolean(landmark.is_arrival_point),
-      access_directions: landmark.is_arrival_point
-        ? (landmark.access_directions ?? "").trim()
-        : "",
+      access_directions: cleanLandmarkNote(landmark.access_directions),
     })),
   };
 }

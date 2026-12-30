@@ -1500,6 +1500,14 @@ class ApplicationServiceTests(MerchantApplicationServiceMixin, TestCase):
         arrival.MLMK_IS_ARRIVAL_POINT = True
         arrival.MLMK_ACCESS_DIRECTIONS = "Enter the green gate beside the bakery."
         arrival.save()
+        ordinary = application.location.landmarks.create(
+            MLMK_NAME="Ordinary landmark",
+            MLMK_ADDRESS="Cebu City",
+            MLMK_POINT=arrival.MLMK_POINT,
+            MLMK_SOURCE=arrival.MLMK_SOURCE,
+            MLMK_ACCESS_DIRECTIONS="Take the stairs.",
+        )
+        self.assertFalse(ordinary.MLMK_IS_ARRIVAL_POINT)
         self.assertIsNone(application.BUSN_ID)
 
         application_landmarks = list(

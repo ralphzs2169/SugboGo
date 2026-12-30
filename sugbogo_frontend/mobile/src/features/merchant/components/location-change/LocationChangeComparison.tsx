@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 
 import { theme } from "@/constants/theme";
 import AppText from "@/shared/components/AppText";
+import LandmarkNoteText from "../registration/landmark/LandmarkNoteText";
 import LocationPickerMap from "../registration/location/LocationPickerMap";
 import type { LocationChangeLocation } from "../../types/locationChange.types";
 
@@ -135,17 +136,17 @@ export default function LocationChangeComparison({
         />
       </Pressable>
 
-      {/* Arrival instructions remain visible in submitted snapshots. */}
+      {/* Landmark directions remain visible in submitted snapshots. */}
       {landmarks
-        .filter((landmark) => landmark.is_arrival_point)
-        .map((landmark) => (
-          <View key={landmark.name} className="mt-3">
+        .filter(
+          (landmark) => landmark.is_arrival_point || landmark.access_directions,
+        )
+        .map((landmark, index) => (
+          <View key={`${landmark.name}-${index}`} className="mt-3">
             <AppText weight="semibold" className="text-sm text-text-primary">
-              Arrival landmark: {landmark.name}
+              {landmark.name}
             </AppText>
-            <AppText className="mt-1 text-sm text-text-secondary">
-              {landmark.access_directions}
-            </AppText>
+            <LandmarkNoteText landmark={landmark} />
           </View>
         ))}
 

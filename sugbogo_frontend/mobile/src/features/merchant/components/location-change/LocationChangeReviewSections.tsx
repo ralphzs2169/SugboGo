@@ -14,6 +14,7 @@ import type {
 } from "../../types/locationChange.types";
 import { getLocationReviewChanges } from "../../utils/locationReview.utils";
 import RegistrationSection from "../registration/RegistrationSection";
+import LandmarkNoteText from "../registration/landmark/LandmarkNoteText";
 import LocationChangeComparison from "./LocationChangeComparison";
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -100,16 +101,23 @@ export default function LocationChangeReviewSections({
 
   const isDetail = variant === "detail";
 
-  const { addressChanges, pinMoved, addedLandmarks, removedLandmarks } =
-    getLocationReviewChanges(
-      currentLocation,
-      proposedLocation,
-      currentLandmarks,
-      proposedLandmarks,
-    );
+  const {
+    addressChanges,
+    pinMoved,
+    addedLandmarks,
+    removedLandmarks,
+    changedLandmarks,
+  } = getLocationReviewChanges(
+    currentLocation,
+    proposedLocation,
+    currentLandmarks,
+    proposedLandmarks,
+  );
 
   const landmarksChanged =
-    addedLandmarks.length > 0 || removedLandmarks.length > 0;
+    addedLandmarks.length > 0 ||
+    removedLandmarks.length > 0 ||
+    changedLandmarks.length > 0;
 
   const currentLabel = status ? "At submission" : "Currently live";
 
@@ -374,12 +382,7 @@ export default function LocationChangeReviewSections({
                       {landmark.name}
                     </AppText>
 
-                    {landmark.is_arrival_point && (
-                      <AppText className="mt-1 text-sm leading-5 text-text-secondary">
-                        Arrival landmark - directions to entrance:{" "}
-                        {landmark.access_directions}
-                      </AppText>
-                    )}
+                    <LandmarkNoteText landmark={landmark} />
                     {landmark.address ? (
                       <AppText className="mt-0.5 text-xs text-text-secondary">
                         {landmark.address}
@@ -424,18 +427,64 @@ export default function LocationChangeReviewSections({
                       {landmark.name}
                     </AppText>
 
-                    {landmark.is_arrival_point && (
-                      <AppText className="mt-1 text-sm leading-5 text-text-secondary">
-                        Arrival landmark - directions to entrance:{" "}
-                        {landmark.access_directions}
-                      </AppText>
-                    )}
+                    <LandmarkNoteText landmark={landmark} />
                     {landmark.address ? (
                       <AppText className="mt-0.5 text-xs text-text-secondary">
                         {landmark.address}
                       </AppText>
                     ) : null}
                   </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {/* Same landmark with a new note or arrival choice */}
+          {changedLandmarks.length > 0 ? (
+            <View
+              className={`rounded-xl bg-background px-4 py-3 ${
+                addedLandmarks.length > 0 || removedLandmarks.length > 0
+                  ? "mt-3"
+                  : ""
+              }`}
+            >
+              <AppText
+                weight="semibold"
+                className="mb-1 text-xs text-text-secondary"
+              >
+                Directions changed ({changedLandmarks.length})
+              </AppText>
+
+              {changedLandmarks.map(({ previous, proposed }, index) => (
+                <View
+                  key={`changed-${proposed.id ?? index}`}
+                  className="border-b border-border-primary/60 py-3 last:border-b-0 last:pb-0"
+                >
+                  <AppText
+                    weight="semibold"
+                    className="text-sm text-text-primary"
+                  >
+                    {proposed.name}
+                  </AppText>
+
+                  {[
+                    { label: currentLabel, landmark: previous },
+                    { label: proposedLabel, landmark: proposed },
+                  ].map(({ label, landmark }) => (
+                    <View key={label} className="mt-2">
+                      <AppText className="text-xs text-text-secondary">
+                        {label}
+                      </AppText>
+                      {landmark.is_arrival_point ||
+                      landmark.access_directions?.trim() ? (
+                        <LandmarkNoteText landmark={landmark} />
+                      ) : (
+                        <AppText className="mt-1 text-sm text-text-secondary">
+                          No directions
+                        </AppText>
+                      )}
+                    </View>
+                  ))}
                 </View>
               ))}
             </View>

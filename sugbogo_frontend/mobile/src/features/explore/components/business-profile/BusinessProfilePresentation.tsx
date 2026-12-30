@@ -290,6 +290,7 @@ export default function BusinessProfilePresentation({
                   email={business?.email ?? null}
                   website={business?.website ?? null}
                   accessDirections={business?.access_directions}
+                  landmarks={live?.landmarks}
                   isOwnBusiness={ownerPresentation}
                   readOnly={!live}
                   transportActions={

@@ -47,8 +47,6 @@ type MerchantRegistrationState = {
   /** Nearby landmarks currently selected for the business. */
   selectedLandmarks: BusinessLandmark[];
 
-  arrivalDirectionsDrafts: ReadonlyMap<string, string>;
-
   nearbyLandmarksLoadFailed: boolean;
   addressLoadFailed: boolean;
   addressLoadFailures: AddressLoadFailures;
@@ -68,7 +66,8 @@ type MerchantRegistrationState = {
   /** Sets the currently selected nearby landmarks. */
   setSelectedLandmarks: (landmarks: BusinessLandmark[]) => void;
   setArrivalLandmark: (id: string | null) => void;
-  setArrivalDirections: (directions: string) => void;
+  /** Updates the directions note of one selected landmark. */
+  setLandmarkDirections: (id: string, directions: string) => void;
 
   setAddressLoadFailed: (failed: boolean) => void;
 
@@ -89,7 +88,6 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
     selectedLocation: null,
     selectedAddress: null,
     selectedLandmarks: [],
-    arrivalDirectionsDrafts: new Map(),
     nearbyLandmarksLoadFailed: false,
     addressLoadFailed: false,
 
@@ -101,14 +99,9 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
     },
 
     setSelectedLocation: (location) =>
-      set((state) => ({
+      set({
         selectedLocation: location,
-        arrivalDirectionsDrafts:
-          state.selectedLocation?.latitude === location.latitude &&
-          state.selectedLocation?.longitude === location.longitude
-            ? state.arrivalDirectionsDrafts
-            : new Map(),
-      })),
+      }),
 
     setSelectedLandmarks: (landmarks) =>
       set({
@@ -116,18 +109,14 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
       }),
 
     setArrivalLandmark: (id) =>
-      set((state) => {
-        return selectArrivalLandmark(
-          state.selectedLandmarks,
-          state.arrivalDirectionsDrafts,
-          id,
-        );
-      }),
+      set((state) => ({
+        selectedLandmarks: selectArrivalLandmark(state.selectedLandmarks, id),
+      })),
 
-    setArrivalDirections: (directions) =>
+    setLandmarkDirections: (id, directions) =>
       set((state) => ({
         selectedLandmarks: state.selectedLandmarks.map((landmark) =>
-          landmark.is_arrival_point
+          landmark.id === id
             ? { ...landmark, access_directions: directions }
             : landmark,
         ),
@@ -146,7 +135,6 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
     clearSelectedLocation: () =>
       set({
         selectedLocation: null,
-        arrivalDirectionsDrafts: new Map(),
       }),
     clearSelectedAddress: () =>
       set({
@@ -156,7 +144,6 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
     clearSelectedLandmarks: () =>
       set({
         selectedLandmarks: [],
-        arrivalDirectionsDrafts: new Map(),
       }),
 
     setAddressLoadFailed: (failed) =>
@@ -174,7 +161,6 @@ export const useMerchantRegistrationStore = create<MerchantRegistrationState>(
         selectedLocation: null,
         selectedAddress: null,
         selectedLandmarks: [],
-        arrivalDirectionsDrafts: new Map(),
         nearbyLandmarksLoadFailed: false,
         addressLoadFailed: false,
         addressLoadFailures: {

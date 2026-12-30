@@ -46,7 +46,12 @@ function Form({ disabled = false }: { disabled?: boolean }) {
   });
   return (
     <FormProvider {...form}>
-      <LandmarksSection />
+      <LandmarksSection
+        registerErrorScrollTarget={() => ({
+          ref: () => {},
+          onLayout: () => {},
+        })}
+      />
     </FormProvider>
   );
 }

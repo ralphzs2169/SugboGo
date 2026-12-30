@@ -15,6 +15,7 @@ import AppText from "@/shared/components/AppText";
 import { theme } from "@/constants/theme";
 import Button from "@/shared/components/Button";
 import ErrorState from "@/shared/components/ErrorState";
+import { cleanLandmarkNote } from "../../utils/landmarkNote.utils";
 import { ArrivalLandmarkSelection } from "../../components/registration/landmark/ArrivalLandmarkField";
 import FormInput from "@/shared/components/form/FormInput";
 import MerchantChangeRequestSkeleton from "../../components/change-requests/MerchantChangeRequestSkeleton";
@@ -213,7 +214,8 @@ export default function LocationChangeRequestScreen() {
     if (
       landmarks.some(
         (landmark) =>
-          landmark.is_arrival_point && !landmark.access_directions?.trim(),
+          landmark.is_arrival_point &&
+          !cleanLandmarkNote(landmark.access_directions),
       )
     ) {
       errors.arrivalDirections = "Enter walking directions.";
@@ -631,6 +633,27 @@ export default function LocationChangeRequestScreen() {
               selectedLandmarks={landmarks}
               hasSelectedLocation
               nearbyLandmarksLoadFailed={nearbyLoadFailed}
+              disabled={submitRequest.isPending || isSubmittingRequest}
+              directionsErrors={landmarks.map((landmark) =>
+                landmark.is_arrival_point
+                  ? fieldErrors.arrivalDirections
+                  : undefined,
+              )}
+              onDirectionsChange={(id, directions) => {
+                setLandmarks(
+                  landmarks.map((landmark) =>
+                    landmark.id === id
+                      ? { ...landmark, access_directions: directions }
+                      : landmark,
+                  ),
+                );
+                if (cleanLandmarkNote(directions)) {
+                  setFieldErrors((errors) => ({
+                    ...errors,
+                    arrivalDirections: "",
+                  }));
+                }
+              }}
               onRemove={(id) =>
                 setLandmarks(landmarks.filter((landmark) => landmark.id !== id))
               }
@@ -643,7 +666,6 @@ export default function LocationChangeRequestScreen() {
             <ArrivalLandmarkSelection
               landmarks={landmarks}
               landmarkError={fieldErrors.landmarks}
-              directionsError={fieldErrors.arrivalDirections}
               disabled={submitRequest.isPending || isSubmittingRequest}
               onSelect={(id) => {
                 useLocationChangeDraftStore.getState().setArrivalLandmark(id);
@@ -651,21 +673,6 @@ export default function LocationChangeRequestScreen() {
                   ...errors,
                   arrivalDirections: "",
                 }));
-              }}
-              onDirectionsChange={(directions) => {
-                setLandmarks(
-                  landmarks.map((landmark) =>
-                    landmark.is_arrival_point
-                      ? { ...landmark, access_directions: directions }
-                      : landmark,
-                  ),
-                );
-                if (directions.trim()) {
-                  setFieldErrors((errors) => ({
-                    ...errors,
-                    arrivalDirections: "",
-                  }));
-                }
               }}
               onAddCustom={() =>
                 router.push({

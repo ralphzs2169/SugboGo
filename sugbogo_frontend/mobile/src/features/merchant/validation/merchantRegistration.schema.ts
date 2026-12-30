@@ -1,3 +1,7 @@
+import {
+  MAX_LANDMARK_NOTE_LENGTH,
+  cleanLandmarkNote,
+} from "../utils/landmarkNote.utils";
 import { isCebuCityBarangay } from "../utils/cebuCityBarangays";
 import { z } from "zod";
 
@@ -128,13 +132,16 @@ export const merchantRegistrationSchema = z.object({
           is_arrival_point: z.boolean().optional(),
           access_directions: z
             .string()
-            .max(1000, "Use 1,000 characters or fewer for walking directions.")
+            .max(
+              MAX_LANDMARK_NOTE_LENGTH,
+              "Use 1,000 characters or fewer for walking directions.",
+            )
             .optional(),
         })
         .refine(
           (landmark) =>
             !landmark.is_arrival_point ||
-            Boolean(landmark.access_directions?.trim()),
+            Boolean(cleanLandmarkNote(landmark.access_directions)),
           {
             path: ["access_directions"],
             message: "Enter walking directions.",

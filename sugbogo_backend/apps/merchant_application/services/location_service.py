@@ -2,6 +2,10 @@ from django.contrib.gis.geos import Point
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
+from apps.business.services.landmark_directions import (
+    resolve_directions,
+    saved_directions,
+)
 from apps.business.services.serviceable_boundary_service import (
     ServiceableBoundaryService,
 )
@@ -72,13 +76,32 @@ class LocationService:
                     raise ValidationError({
                         "landmarks": "Enter directions from the arrival landmark to your entrance.",
                     })
-                item["MLMK_ACCESS_DIRECTIONS"] = (
-                    directions if item.get("MLMK_IS_ARRIVAL_POINT") else ""
-                )
         latitude = validated_data.pop("latitude", None)
         longitude = validated_data.pop("longitude", None)
 
         location = getattr(application, "location", None)
+
+        if landmarks_data is not None:
+            # Notes lead to the entrance, so a moved pin starts without them.
+            pin_moved = (
+                location is None
+                or location.MLOC_POINT is None
+                or latitude not in (None, location.MLOC_POINT.y)
+                or longitude not in (None, location.MLOC_POINT.x)
+            )
+            saved = {} if pin_moved else saved_directions(
+                location.landmarks.all(), "MLMK",
+            )
+            for item in landmarks_data:
+                item["MLMK_ACCESS_DIRECTIONS"] = resolve_directions(
+                    item.get("MLMK_ACCESS_DIRECTIONS", ""),
+                    item.pop("clear_directions", False),
+                    saved,
+                    item["MLMK_NAME"],
+                    item["latitude"],
+                    item["longitude"],
+                    item.get("MLMK_PLACE_ID"),
+                )
 
         if (
             location is not None

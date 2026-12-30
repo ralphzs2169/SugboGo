@@ -48,6 +48,8 @@ export const useLocationChangeReviewStore = create<LocationChangeReviewState>(
           latitude: landmark.latitude,
           longitude: landmark.longitude,
           source: landmark.source,
+          is_arrival_point: landmark.is_arrival_point,
+          access_directions: landmark.access_directions,
           placeId:
             "place_id" in landmark
               ? (landmark.place_id ?? undefined)

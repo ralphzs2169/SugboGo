@@ -15,6 +15,8 @@ import type {
   BusinessLocation,
 } from "@/shared/types/BusinessLocation.types";
 
+import { landmarkNotePayload } from "./landmarkNote.utils";
+
 export function liveLocationProposal(
   location: MerchantBusinessLocation,
 ): LocationChangeLocation {
@@ -105,9 +107,7 @@ export function buildLocationChangePayload(
       source: landmark.source,
       place_id: landmark.placeId || null,
       is_arrival_point: landmark.is_arrival_point ?? false,
-      access_directions: landmark.is_arrival_point
-        ? landmark.access_directions?.trim() || ""
-        : "",
+      ...landmarkNotePayload(landmark),
     })),
   };
 }

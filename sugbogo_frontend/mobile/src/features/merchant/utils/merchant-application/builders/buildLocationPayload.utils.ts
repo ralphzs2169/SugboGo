@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { merchantRegistrationSchema } from "../../../validation/merchantRegistration.schema";
 
+import { landmarkNotePayload } from "../../landmarkNote.utils";
 import { ApplicationLocationPayload } from "../../../types/registration/registrationApi.types";
 
 type MerchantRegistrationFormInput = z.input<typeof merchantRegistrationSchema>;
@@ -32,9 +33,7 @@ export function buildLocationPayload(
       source: landmark.source,
       place_id: landmark.placeId,
       is_arrival_point: Boolean(landmark.is_arrival_point),
-      access_directions: landmark.is_arrival_point
-        ? (landmark.access_directions ?? "").trim()
-        : "",
+      ...landmarkNotePayload(landmark),
     })),
   };
 }

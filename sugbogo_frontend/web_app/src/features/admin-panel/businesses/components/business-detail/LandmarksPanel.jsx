@@ -1,6 +1,8 @@
 import { ChevronDown, MapPin } from "lucide-react";
 import { useState } from "react";
 
+import LandmarkNote from "../../../components/LandmarkNote";
+
 /**
  * Displays the business landmarks associated with a registered location.
  *
@@ -86,16 +88,7 @@ export default function LandmarksPanel({
                           {landmark.name}
                         </p>
 
-                        {landmark.is_arrival_point && (
-                          <div className="mt-1 text-xs text-text-secondary">
-                            <p className="font-medium text-text-primary">
-                              Arrival landmark
-                            </p>
-                            <p className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                              {landmark.access_directions}
-                            </p>
-                          </div>
-                        )}
+                        <LandmarkNote landmark={landmark} className="text-xs" />
 
                         {landmark.source === "custom" && (
                           <p className="mt-1 text-xs text-text-secondary">

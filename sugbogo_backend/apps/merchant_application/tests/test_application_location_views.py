@@ -182,13 +182,78 @@ class ApplicationLocationViewTests(
         self.assertEqual(response.status_code, 400)
         self.assertFalse(MerchantApplicationLocation.objects.exists())
 
-    def test_ordinary_landmark_discards_access_directions(self):
-        self._create_identity()
-        self.valid_payload["landmarks"][0]["access_directions"] = "Unused notes"
+    def _save_note(self, **changes):
+        """Save the single landmark with changes and return its response data."""
+        self.valid_payload["landmarks"][0].update(changes)
         response = self.client.patch(self.url, self.valid_payload, format="json")
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data["data"]["landmarks"][0]["is_arrival_point"])
-        self.assertEqual(response.data["data"]["landmarks"][0]["access_directions"], "")
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data["data"]["landmarks"][0]
+
+    def test_ordinary_landmark_keeps_its_own_note(self):
+        self._create_identity()
+        landmark = self._save_note(access_directions="  Take the alley on the left.  ")
+        self.assertFalse(landmark["is_arrival_point"])
+        self.assertEqual(landmark["access_directions"], "Take the alley on the left.")
+        self.assertEqual(
+            self._save_note(access_directions="Take the stairs.")["access_directions"],
+            "Take the stairs.",
+        )
+
+    def test_note_over_the_limit_is_rejected(self):
+        self._create_identity()
+        self.valid_payload["landmarks"][0]["access_directions"] = "a" * 1001
+        response = self.client.patch(self.url, self.valid_payload, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_older_app_request_keeps_a_saved_note(self):
+        """Older versions send blank or missing notes for ordinary landmarks."""
+        self._create_identity()
+        self._save_note(access_directions="Take the stairs.")
+        self.assertEqual(
+            self._save_note(access_directions="")["access_directions"],
+            "Take the stairs.",
+        )
+        del self.valid_payload["landmarks"][0]["access_directions"]
+        self.assertEqual(self._save_note()["access_directions"], "Take the stairs.")
+
+    def test_merchant_can_clear_a_saved_note(self):
+        self._create_identity()
+        self._save_note(access_directions="Take the stairs.")
+        landmark = self._save_note(access_directions="", clear_directions=True)
+        self.assertEqual(landmark["access_directions"], "")
+        self.assertNotIn("clear_directions", landmark)
+
+    def test_moved_pin_does_not_carry_over_a_blank_note(self):
+        self._create_identity()
+        self._save_note(access_directions="Take the stairs.")
+        self.valid_payload["latitude"] += 0.0005
+        self.assertEqual(self._save_note(access_directions="")["access_directions"], "")
+
+    def test_changing_the_arrival_landmark_keeps_both_notes(self):
+        self._create_identity()
+        first = self.valid_payload["landmarks"][0]
+        first.update(is_arrival_point=True, access_directions="Enter the green gate.")
+        second = {**first, "name": "Other landmark", "place_id": "other-place",
+                  "is_arrival_point": False, "access_directions": "Take the stairs."}
+        self.valid_payload["landmarks"].append(second)
+        self.client.patch(self.url, self.valid_payload, format="json")
+        first["is_arrival_point"] = False
+        second["is_arrival_point"] = True
+        response = self.client.patch(self.url, self.valid_payload, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            [(item["is_arrival_point"], item["access_directions"])
+             for item in response.data["data"]["landmarks"]],
+            [(False, "Enter the green gate."), (True, "Take the stairs.")],
+        )
+
+    def test_removed_landmark_loses_its_note(self):
+        application, _ = self._create_identity()
+        self._save_note(access_directions="Take the stairs.")
+        self.valid_payload["landmarks"] = []
+        self.client.patch(self.url, self.valid_payload, format="json")
+        application.refresh_from_db()
+        self.assertFalse(application.location.landmarks.exists())
 
 
     def test_barangay_is_required_and_rejects_unsupported_values(self):

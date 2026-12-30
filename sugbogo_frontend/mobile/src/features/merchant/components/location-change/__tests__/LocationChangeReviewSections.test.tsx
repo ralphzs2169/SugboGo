@@ -100,6 +100,35 @@ describe("Location change review sections", () => {
     await screen.unmount();
   });
 
+  it("shows the old and new note of the same landmark", async () => {
+    const church = {
+      id: 1,
+      name: "Church",
+      address: "Lahug",
+      latitude: 10.32,
+      longitude: 123.89,
+      source: "google" as const,
+      place_id: "place-1",
+      access_directions: "Take the alley.",
+    };
+    const screen = await render(
+      <LocationChangeReviewSections
+        currentLocation={location}
+        proposedLocation={location}
+        currentLandmarks={[church]}
+        proposedLandmarks={[
+          { ...church, access_directions: "Take the stairs." },
+        ]}
+        {...callbacks}
+      />,
+    );
+    expect(screen.getByText("Directions changed (1)")).toBeTruthy();
+    expect(screen.getByText("Directions: Take the alley.")).toBeTruthy();
+    expect(screen.getByText("Directions: Take the stairs.")).toBeTruthy();
+    expect(screen.queryByText(/To be (added|removed)/)).toBeNull();
+    await screen.unmount();
+  });
+
   it("separates removed landmarks from added landmarks", async () => {
     const screen = await render(
       <LocationChangeReviewSections

@@ -10,12 +10,14 @@ import BookRideOptionIcon from "../../assets/getting-there-icons/book-ride-optio
 import MapRouteOptionIcon from "../../assets/getting-there-icons/route-map-option.svg";
 
 import type {
+  ExploreBusinessLandmark,
   ExploreBusinessLocation,
   ExploreOperatingHours,
 } from "../../types/exploreBusiness.types";
 import { formatTime } from "../../utils/businessHours.utils";
 import useBusinessHours from "../../hooks/useBusinessHours";
 import { getBusinessAddressDisplay } from "../../utils/businessLocation.utils";
+import LandmarksNearby from "./LandmarksNearby";
 import BusinessVisitMapPreview from "./BusinessVisitMapPreview";
 import MerchantAccessDirections from "../getting-there/MerchantAccessDirections";
 import {
@@ -31,6 +33,7 @@ type Props = {
   email: string | null;
   website: string | null;
   accessDirections?: string;
+  landmarks?: ExploreBusinessLandmark[];
   onViewRoute?: () => void;
   onJeepneyGuide?: () => void;
   onRide?: () => void;
@@ -54,6 +57,7 @@ export default function BusinessVisitInfoContent({
   email,
   website,
   accessDirections,
+  landmarks,
   onViewRoute,
   onJeepneyGuide,
   onRide,
@@ -158,6 +162,9 @@ export default function BusinessVisitInfoContent({
           directions={accessDirections}
           presentation="inline"
         />
+
+        {/* Each landmark keeps its own directions to the entrance. */}
+        <LandmarksNearby landmarks={landmarks} />
 
         {!isOwnBusiness && (
           <View className="mt-4">

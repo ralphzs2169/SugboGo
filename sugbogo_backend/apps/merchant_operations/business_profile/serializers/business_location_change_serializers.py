@@ -72,6 +72,8 @@ class BusinessLocationLandmarkProposalSerializer(LocationCoordinateSerializer):
     access_directions = serializers.CharField(
         max_length=1000, allow_blank=True, default="", trim_whitespace=True,
     )
+    # States that an empty note was removed by the merchant, not left out.
+    clear_directions = serializers.BooleanField(default=False)
     address = serializers.CharField(
         max_length=255,
         required=False,
@@ -100,8 +102,6 @@ class BusinessLocationLandmarkProposalSerializer(LocationCoordinateSerializer):
             raise serializers.ValidationError({
                 "access_directions": "Describe how to reach your entrance from this arrival landmark.",
             })
-        if not attrs["is_arrival_point"]:
-            attrs["access_directions"] = ""
         if (
             attrs["source"] == BusinessLandmark.LandmarkSource.GOOGLE
             and not attrs.get("address")
