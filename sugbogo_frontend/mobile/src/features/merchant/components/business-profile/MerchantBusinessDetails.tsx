@@ -591,8 +591,19 @@ export default function MerchantBusinessDetails({
                 const canAdd =
                   !hasValue && canEdit && Boolean(onEditInformation);
                 const isDisabled = !hasValue && !canAdd;
+                const needsVerification =
+                  kind === "email" &&
+                  hasValue &&
+                  canEdit &&
+                  Boolean(onEditInformation) &&
+                  business.business_email_verified === false;
 
                 function handlePress() {
+                  if (needsVerification) {
+                    onEditInformation?.();
+                    return;
+                  }
+
                   if (hasValue) {
                     handleContactPress(kind, contactValue);
                     return;
@@ -608,10 +619,14 @@ export default function MerchantBusinessDetails({
                     key={kind}
                     onPress={handlePress}
                     disabled={isDisabled}
-                    accessibilityRole={hasValue ? "link" : "button"}
+                    accessibilityRole={
+                      hasValue && !needsVerification ? "link" : "button"
+                    }
                     accessibilityState={{ disabled: isDisabled }}
                     accessibilityLabel={
-                      hasValue
+                      needsVerification
+                        ? `Verify business email: ${contactValue}`
+                        : hasValue
                         ? `Open ${kind}: ${contactValue}`
                         : canAdd
                           ? `Add business ${kind}`
@@ -631,7 +646,7 @@ export default function MerchantBusinessDetails({
                     {/* Contact label and value */}
                     <View className="min-w-0 flex-1">
                       <AppText className="text-xs capitalize text-text-secondary">
-                        {kind}
+                        {needsVerification ? "Email · Not verified" : kind}
                       </AppText>
 
                       {hasValue ? (
@@ -650,19 +665,19 @@ export default function MerchantBusinessDetails({
                     </View>
 
                     {/* Open or add action */}
-                    {hasValue ? (
+                    {hasValue && !needsVerification ? (
                       <MaterialCommunityIcons
                         name="open-in-new"
                         size={16}
                         color={theme.extends.colors.text.secondary}
                       />
-                    ) : canAdd ? (
+                    ) : canAdd || needsVerification ? (
                       <View className="flex-row items-center gap-1">
                         <AppText
                           weight="semibold"
                           className="text-sm text-brand"
                         >
-                          Add
+                          {needsVerification ? "Verify" : "Add"}
                         </AppText>
 
                         <MaterialCommunityIcons

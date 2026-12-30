@@ -15,6 +15,9 @@ jest.setTimeout(15000);
 
 const mockProfile = jest.fn();
 const mockUpdateInformation = jest.fn();
+const mockApplyVerifiedEmail = jest.fn();
+const mockSendCode = jest.fn();
+const mockVerifyCode = jest.fn();
 const mockSetOptions = jest.fn();
 const mockConfirmModal = jest.fn((_props: unknown) => null);
 
@@ -29,10 +32,16 @@ jest.mock(
     __esModule: true,
     default: () => ({
       updateInformation: mockUpdateInformation,
+      applyVerifiedEmail: mockApplyVerifiedEmail,
       isSaving: false,
     }),
   }),
 );
+
+jest.mock("../../../api/businessEmail.service", () => ({
+  sendBusinessEmailCode: (...args: unknown[]) => mockSendCode(...args),
+  verifyBusinessEmailCode: (...args: unknown[]) => mockVerifyCode(...args),
+}));
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -327,6 +336,41 @@ describe("MerchantBusinessInformationEditScreen", () => {
       expect(screen.getByText("Directions are too long.")).toBeTruthy(),
     );
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("switches the business email with a code and never through Save Changes", async () => {
+    const email = "new@example.com";
+    mockSendCode.mockResolvedValue({ success: true, data: { email, resend_in: 60 } });
+    mockVerifyCode.mockResolvedValue({ success: true, data: { email, verified: true } });
+    const screen = await render(<MerchantBusinessInformationEditScreen />);
+    await fireEvent.changeText(
+      screen.getByDisplayValue(business.business_email),
+      email,
+    );
+    await fireEvent.changeText(
+      screen.getByDisplayValue(business.website),
+      "https://updated.example.com",
+    );
+    await fireEvent.press(screen.getByText("Save Changes"));
+    await waitFor(() =>
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text1: "Verify the new business email first",
+        }),
+      ),
+    );
+    expect(mockUpdateInformation).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText("Send Code"));
+    await fireEvent.changeText(
+      await screen.findByLabelText("6-digit code"),
+      "123456",
+    );
+    await fireEvent.press(screen.getByText("Verify Email"));
+    await waitFor(() =>
+      expect(mockApplyVerifiedEmail).toHaveBeenCalledWith(email),
+    );
+    expect(mockVerifyCode).toHaveBeenCalledWith("business", email, "123456");
   });
 
   it("disables Save again when an edit is reverted", async () => {

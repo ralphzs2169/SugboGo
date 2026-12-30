@@ -1,3 +1,4 @@
+import EmailVerifiedBadge from "../../../components/EmailVerifiedBadge";
 import { ContactRound, Globe, Mail, Phone } from "lucide-react";
 
 /**
@@ -9,6 +10,7 @@ import { ContactRound, Globe, Mail, Phone } from "lucide-react";
 export default function BusinessContactPreview({
   contactNumber,
   email,
+  emailVerified,
   website,
 }) {
   const hasAnyContact = contactNumber || email || website;
@@ -37,13 +39,16 @@ export default function BusinessContactPreview({
         )}
 
         {email && (
-          <a
-            href={`mailto:${email}`}
-            className="flex min-w-0 cursor-pointer items-start gap-2 text-sm text-text-secondary transition-colors hover:text-primary"
-          >
-            <Mail className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{email}</span>
-          </a>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <a
+              href={`mailto:${email}`}
+              className="flex min-w-0 cursor-pointer items-start gap-2 text-sm text-text-secondary transition-colors hover:text-primary"
+            >
+              <Mail className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{email}</span>
+            </a>
+            <EmailVerifiedBadge verified={emailVerified} />
+          </div>
         )}
 
         {website && (

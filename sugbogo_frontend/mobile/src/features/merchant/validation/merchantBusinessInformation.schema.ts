@@ -7,7 +7,6 @@ export const merchantBusinessInformationSchema = merchantRegistrationSchema
   .pick({
     businessDescription: true,
     contactNumber: true,
-    businessEmail: true,
     website: true,
   })
   .extend({

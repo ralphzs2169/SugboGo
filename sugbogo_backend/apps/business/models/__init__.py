@@ -3,6 +3,7 @@ from .business_core_models import (
     Business,
     DiscoveryScore,
 )
+from .business_email_models import BusinessEmailVerification
 from .business_location_models import (
     BusinessLandmark,
     Location,
@@ -27,6 +28,7 @@ from .business_vouch_models import (
 
 __all__ = (
     "Business",
+    "BusinessEmailVerification",
     "BusinessLandmark",
     "BusinessOperatingHours",
     "BusinessPhoto",

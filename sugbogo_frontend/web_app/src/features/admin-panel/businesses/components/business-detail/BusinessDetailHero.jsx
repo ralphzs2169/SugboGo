@@ -221,6 +221,7 @@ export default function BusinessDetailHero({
               <BusinessContactPreview
                 contactNumber={business.contact_number}
                 email={business.email}
+                emailVerified={business.email_verified}
                 website={business.website}
               />
             </div>

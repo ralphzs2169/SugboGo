@@ -6,6 +6,7 @@ export type MerchantBusinessProfileResponse = {
   access_directions?: string;
   contact_number: string;
   business_email: string | null;
+  business_email_verified?: boolean;
   website: string | null;
   /** Null is local unverified state, never a persisted business status. */
   status: "active" | "suspended" | null;
@@ -27,7 +28,6 @@ export type MerchantBusinessInformationUpdate = {
   access_directions?: string;
   description?: string;
   contact_number?: string;
-  business_email?: string | null;
   website?: string | null;
 };
 

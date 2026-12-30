@@ -22,6 +22,8 @@ import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import type { ApiError } from "@/shared/types/apiResponse.types";
 import { getFieldError, handleSystemError } from "@/shared/utils/apiErrors";
 
+import BusinessEmailField from "../../components/BusinessEmailField";
+import { normalizeBusinessEmail } from "../../utils/businessEmail.utils";
 import MerchantBusinessEditSkeleton from "../../components/business-profile/MerchantBusinessEditSkeleton";
 import useMerchantBusinessProfile from "../../hooks/business-profile/useMerchantBusinessProfile";
 import useUpdateMerchantBusinessInformation from "../../hooks/business-profile/useUpdateMerchantBusinessInformation";
@@ -57,8 +59,18 @@ export default function MerchantBusinessInformationEditScreen() {
     business?.id ?? null,
   );
 
-  const { updateInformation, isSaving: mutationPending } =
-    useUpdateMerchantBusinessInformation(business?.id);
+  const {
+    updateInformation,
+    applyVerifiedEmail,
+    isSaving: mutationPending,
+  } = useUpdateMerchantBusinessInformation(business?.id);
+
+  // The email is saved by its code, not by Save Changes.
+  const savedEmail = business?.business_email ?? "";
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
+  const emailValue = emailDraft ?? savedEmail;
+  const hasEmailDraft =
+    normalizeBusinessEmail(emailValue) !== normalizeBusinessEmail(savedEmail);
 
   const isSaving = mutationPending || submitting;
 
@@ -69,7 +81,6 @@ export default function MerchantBusinessInformationEditScreen() {
       businessDescription: business?.description ?? "",
       accessDirections: business?.access_directions ?? "",
       contactNumber: business?.contact_number ?? "",
-      businessEmail: business?.business_email ?? "",
       website: business?.website ?? "",
     },
   });
@@ -91,20 +102,28 @@ export default function MerchantBusinessInformationEditScreen() {
       businessDescription: business.description ?? "",
       accessDirections: business.access_directions ?? "",
       contactNumber: business.contact_number,
-      businessEmail: business.business_email ?? "",
       website: business.website ?? "",
     });
     setReadyBusinessId(business.id);
   }, [business, hasChanges, reset]);
 
   const exit = useMerchantEditorExit(
-    hasChanges,
+    hasChanges || hasEmailDraft,
     isSaving || form.formState.isSubmitting,
     () => savingRef.current,
   );
 
   async function submitValues(values: BusinessInformationForm) {
     if (savingRef.current || !form.formState.isDirty) {
+      return;
+    }
+
+    if (hasEmailDraft) {
+      Toast.show({
+        type: "info",
+        text1: "Verify the new business email first",
+        text2: "Enter its code, or change the email back before saving.",
+      });
       return;
     }
 
@@ -124,9 +143,6 @@ export default function MerchantBusinessInformationEditScreen() {
         ...(dirtyFields.contactNumber && {
           contact_number: values.contactNumber,
         }),
-        ...(dirtyFields.businessEmail && {
-          business_email: values.businessEmail,
-        }),
         ...(dirtyFields.website && { website: values.website }),
       });
 
@@ -144,7 +160,6 @@ export default function MerchantBusinessInformationEditScreen() {
           description: "businessDescription",
           access_directions: "accessDirections",
           contact_number: "contactNumber",
-          business_email: "businessEmail",
           website: "website",
         } as const;
 
@@ -280,7 +295,8 @@ export default function MerchantBusinessInformationEditScreen() {
               <AppText className="mt-1 text-sm leading-5 text-text-secondary">
                 You can update your business description, access directions and
                 contact details without administrator approval. Changes will
-                appear on your business listing after saving.
+                appear on your business listing after saving. A new business
+                email appears once you enter its code.
               </AppText>
             </View>
           </View>
@@ -364,27 +380,21 @@ export default function MerchantBusinessInformationEditScreen() {
           />
 
           {/* Business email */}
-          <Controller
-            control={form.control}
-            name="businessEmail"
-            render={({ field, fieldState }) => (
-              <FormInput
-                label="Business email"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                placeholder="business@example.com"
-                editable={!isSaving && !form.formState.isSubmitting}
-                accessibilityState={{
-                  disabled: isSaving || form.formState.isSubmitting,
-                }}
-                value={field.value}
-                onChangeText={(value) => {
-                  if (!savingRef.current) field.onChange(value);
-                }}
-                onBlur={field.onBlur}
-                error={fieldState.error?.message}
-              />
-            )}
+          <BusinessEmailField
+            target="business"
+            value={emailValue}
+            onChangeText={(value) => {
+              if (!savingRef.current) setEmailDraft(value);
+            }}
+            verifiedEmail={
+              business.business_email_verified ? business.business_email : null
+            }
+            onVerified={(email) => {
+              applyVerifiedEmail(email);
+              setEmailDraft(null);
+              Toast.show({ type: "success", text1: "Business email verified" });
+            }}
+            editable={!isSaving && !form.formState.isSubmitting}
           />
 
           {/* Business website */}

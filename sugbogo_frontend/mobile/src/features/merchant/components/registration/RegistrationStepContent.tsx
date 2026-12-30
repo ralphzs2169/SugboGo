@@ -29,6 +29,8 @@ type RegistrationStepContentProps = {
   refetchClusters: () => void;
   refetchCategories: () => void;
   onEditSection: (step: number) => void;
+  verifiedEmail: string | null;
+  onEmailVerified: (email: string) => void;
   isResubmission: boolean;
   feedback: ApplicationFeedbackResponse[];
   registerErrorScrollTarget: ReturnType<
@@ -49,6 +51,8 @@ export default function RegistrationStepContent({
   refetchClusters,
   refetchCategories,
   onEditSection,
+  verifiedEmail,
+  onEmailVerified,
   isResubmission,
   feedback,
   registerErrorScrollTarget,
@@ -65,6 +69,8 @@ export default function RegistrationStepContent({
           categoriesError={categoriesError}
           refetchClusters={refetchClusters}
           refetchCategories={refetchCategories}
+          verifiedEmail={verifiedEmail}
+          onEmailVerified={onEmailVerified}
           registerErrorScrollTarget={registerErrorScrollTarget}
         />
       );
@@ -102,6 +108,7 @@ export default function RegistrationStepContent({
       return (
         <ReviewSubmitStep
           values={reviewValues}
+          verifiedEmail={verifiedEmail}
           application={application}
           clusters={clusters}
           categories={categories}

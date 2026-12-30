@@ -447,6 +447,7 @@ class ApplicationService:
             BUSN_DESCRIPTION=identity.MIDN_BUSINESS_DESCRIPTION,
             BUSN_CONTACT_NUMBER=identity.MIDN_CONTACT_NUMBER,
             BUSN_EMAIL=identity.MIDN_BUSINESS_EMAIL,
+            BUSN_EMAIL_VERIFIED_AT=identity.MIDN_BUSINESS_EMAIL_VERIFIED_AT,
             BUSN_WEBSITE=identity.MIDN_WEBSITE,
             BUSN_STATUS=Business.BusinessStatus.ACTIVE,
             USER_ID=application.USER_ID,

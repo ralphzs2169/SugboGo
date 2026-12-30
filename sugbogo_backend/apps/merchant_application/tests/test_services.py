@@ -17,6 +17,7 @@ from apps.merchant_application.services.operating_hours_service import (
 )
 from apps.merchant_application.services.photo_service import PhotoService
 from django.contrib.gis.geos import MultiPolygon, Polygon
+from django.utils import timezone
 
 from apps.business.models import (
     Category,
@@ -246,6 +247,9 @@ class MerchantApplicationServiceMixin:
 
     def _build_complete_application(self):
         application = self._build_application_to_step_four()
+        MerchantApplicationIdentity.objects.filter(MAPP_ID=application).update(
+            MIDN_BUSINESS_EMAIL_VERIFIED_AT=timezone.now(),
+        )
 
         with patch(
             "apps.merchant_application.services.document_service.CloudinaryService.upload_image"

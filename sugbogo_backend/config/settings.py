@@ -494,6 +494,8 @@ REST_FRAMEWORK = {
         "forgot_password": "10/hour",
         "email_change": "5/hour",
         "email_change_confirm": "5/min",
+        "business_email_code": "20/hour",
+        "business_email_confirm": "10/min",
 
         "register": "5/hour",
 
@@ -763,3 +765,6 @@ DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL",
     "onboarding@resend.dev",
 )
+
+# Local testing only: save emails as files in this folder instead of sending them.
+LOCAL_EMAIL_DIR = os.getenv("LOCAL_EMAIL_DIR", "").strip() if DEBUG else ""

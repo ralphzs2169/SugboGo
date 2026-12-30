@@ -512,6 +512,10 @@ class AdminBusinessDetailSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    email_verified = serializers.BooleanField(
+        source="is_email_verified",
+        read_only=True,
+    )
 
     website = serializers.URLField(
         source="BUSN_WEBSITE",
@@ -659,6 +663,7 @@ class AdminBusinessDetailSerializer(serializers.ModelSerializer):
             "description",
             "contact_number",
             "email",
+            "email_verified",
             "website",
             "status",
             "vouch_count",

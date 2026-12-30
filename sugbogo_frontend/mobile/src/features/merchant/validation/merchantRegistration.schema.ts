@@ -74,10 +74,10 @@ export const merchantRegistrationSchema = z.object({
     .length(3, "Please select exactly 3 specialty tags."),
 
   businessEmail: z
-    .email({
-      message: "Please enter a valid email.",
-    })
-    .or(z.literal("")),
+    .string()
+    .trim()
+    .min(1, "Business email is required.")
+    .pipe(z.email("Please enter a valid email.")),
 
   website: z
     .url({

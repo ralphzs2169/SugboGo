@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import RegistrationFooter from "../components/registration/RegistartionFooter";
 import RegistrationLayout from "../components/registration/RegistrationLayout";
@@ -56,6 +56,7 @@ import { mapApplicationDocuments } from "../utils/merchant-application/mappers/m
 import { mapApplicationPhotos } from "../utils/merchant-application/mappers/mapApplicationPhotos.utils";
 import { mapApplicationToStore } from "../utils/merchant-application/mappers/mapApplicationToStore.utils";
 
+import { isBusinessEmailVerified } from "../utils/businessEmail.utils";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import { buildDocumentUploadFormData } from "../utils/merchant-application/builders/buildDocumentUploadFormData.utils";
 import { buildPhotoUploadFormData } from "../utils/merchant-application/builders/buildPhotoUploadFormData.utils";
@@ -111,6 +112,11 @@ const SECTION_FIELDS = [
   ["businessPhotos"],
   ["verificationDocuments"],
 ] as const;
+
+/** Returns the saved business email only when its code was accepted. */
+function getVerifiedEmail(identity: ApplicationDetailResponse["identity"]) {
+  return identity?.business_email_verified ? identity.business_email : null;
+}
 
 /** Keeps the form and its restoration checkpoint local to one account session. */
 export default function MerchantRegistrationScreen() {
@@ -228,6 +234,12 @@ function MerchantRegistrationFormScreen() {
     MERCHANT_REGISTRATION_DEFAULT_VALUES,
   );
 
+  // Kept apart so verifying a new address never hides that the saved one is verified.
+  const [savedVerifiedEmail, setSavedVerifiedEmail] = useState<string | null>(
+    null,
+  );
+  const [newVerifiedEmail, setNewVerifiedEmail] = useState<string | null>(null);
+
   const [unsavedSections, setUnsavedSections] = useState<string[]>([]);
 
   const { registerErrorScrollTarget, scrollToFirstError } =
@@ -311,6 +323,24 @@ function MerchantRegistrationFormScreen() {
     lastSavedPhotos,
     lastSavedDocuments,
   });
+
+  const businessEmail =
+    useWatch({ control: form.control, name: "businessEmail" }) ?? "";
+  const verifiedEmail = isBusinessEmailVerified(
+    businessEmail,
+    savedVerifiedEmail,
+  )
+    ? savedVerifiedEmail
+    : newVerifiedEmail;
+
+  /** The server marks the saved address at once; a new one waits for the next save. */
+  function handleEmailVerified(email: string) {
+    if (isBusinessEmailVerified(savedValues.current.businessEmail, email)) {
+      setSavedVerifiedEmail(email);
+    } else {
+      setNewVerifiedEmail(email);
+    }
+  }
 
   // Helper Functions
 
@@ -464,6 +494,7 @@ function MerchantRegistrationFormScreen() {
 
         form.reset(values);
         setReviewValues(values);
+        setSavedVerifiedEmail(getVerifiedEmail(application.identity));
         savedValues.current = structuredClone(values);
         savedLocationSelection.current = structuredClone(store);
 
@@ -521,6 +552,7 @@ function MerchantRegistrationFormScreen() {
       setLastSavedDocuments,
       setRestoreError,
       setReviewValues,
+      setSavedVerifiedEmail,
     ],
   );
 
@@ -643,6 +675,8 @@ function MerchantRegistrationFormScreen() {
           mapApplicationToForm({ ...emptySections, identity: response.data }),
         );
         setLastSavedIdentity(normalizeIdentity(values));
+        setSavedVerifiedEmail(getVerifiedEmail(response.data));
+        setNewVerifiedEmail(null);
       }
     }
 
@@ -838,6 +872,16 @@ function MerchantRegistrationFormScreen() {
     try {
       if (currentStep === REVIEW_STEP) {
         if (!canSubmitSavedReview() || !canResubmit) {
+          return;
+        }
+        if (
+          !isBusinessEmailVerified(form.getValues("businessEmail"), verifiedEmail)
+        ) {
+          Toast.show({
+            type: "info",
+            text1: "Verify your business email",
+            text2: "Edit Business Identity and enter the code we send you.",
+          });
           return;
         }
         const result = await submit();
@@ -1111,6 +1155,8 @@ function MerchantRegistrationFormScreen() {
                 }
               }}
               reviewValues={reviewValues}
+              verifiedEmail={verifiedEmail}
+              onEmailVerified={handleEmailVerified}
               isResubmission={isResubmission}
               feedback={feedback}
               registerErrorScrollTarget={registerErrorScrollTarget}

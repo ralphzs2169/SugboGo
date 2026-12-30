@@ -30,6 +30,7 @@ const mockSaveDocuments = jest.fn();
 const mockSubmit = jest.fn();
 const mockValidate = jest.fn();
 let mockNext: () => void;
+let mockEmailVerified: (email: string) => void;
 
 jest.mock("expo-router", () => ({
   router: {
@@ -166,9 +167,15 @@ jest.mock("../../components/registration/RegistrationStepContent", () => {
   const TextArea = jest.requireActual(
     "@/shared/components/form/RHFFormTextArea",
   ).default;
-  return function MockSteps({ currentStep, onEditSection, reviewValues }: any) {
+  return function MockSteps({
+    currentStep,
+    onEditSection,
+    onEmailVerified,
+    reviewValues,
+  }: any) {
     const form = useFormContext<FormValues>();
     mockForm = form;
+    mockEmailVerified = onEmailVerified;
     if (currentStep === 6) {
       return (
         <View>
@@ -273,7 +280,8 @@ function application(highest = 5): ApplicationDetailResponse {
       business_name: "Saved Cafe",
       business_description: "A lovely neighborhood cafe",
       contact_number: "09123456789",
-      business_email: "",
+      business_email: "shop@example.com",
+      business_email_verified: true,
       website: "",
       representative_name: "Ana Cruz",
       representative_role: "owner",
@@ -338,6 +346,9 @@ async function removeRoute(action: NavigationAction) {
     }
   });
 }
+
+const mockToastShow = jest.requireMock("react-native-toast-message").default
+  .show as jest.Mock;
 
 describe("registration navigation and persistence integrity", () => {
   beforeEach(() => {
@@ -836,6 +847,76 @@ describe("registration navigation and persistence integrity", () => {
       screen.getByRole("button", { name: "Resubmit Application" }).props
         .accessibilityState.disabled,
     ).toBe(false);
+  });
+
+  it("does not submit until the business email is verified", async () => {
+    const unverified = application();
+    unverified.identity!.business_email_verified = false;
+    mockApplication = unverified;
+    const screen = await render(<MerchantRegistrationScreen />);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Submit Application" }),
+    );
+    await waitFor(() =>
+      expect(mockToastShow).toHaveBeenCalledWith(
+        expect.objectContaining({ text1: "Verify your business email" }),
+      ),
+    );
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["discards the change", "types the saved email back"])(
+    "keeps the saved email verified when the merchant verifies another, then %s",
+    async (path) => {
+      const screen = await render(<MerchantRegistrationScreen />);
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Edit section 1" }),
+      );
+      await act(async () => {
+        mockForm.setValue("businessEmail", "new@example.com", {
+          shouldDirty: true,
+        });
+      });
+      await act(async () => mockEmailVerified("new@example.com"));
+      if (path === "discards the change") {
+        await act(async () => {
+          mockHardwareBack();
+        });
+        await fireEvent.press(screen.getByRole("button", { name: "Discard" }));
+      } else {
+        await act(async () => {
+          mockForm.setValue("businessEmail", "shop@example.com", {
+            shouldDirty: true,
+          });
+        });
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Back to Review" }),
+        );
+      }
+      expect(mockForm.getValues("businessEmail")).toBe("shop@example.com");
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Submit Application" }),
+      );
+      await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it("submits after the saved email is verified without other edits", async () => {
+    const unverified = application();
+    unverified.identity!.business_email_verified = false;
+    mockApplication = unverified;
+    const screen = await render(<MerchantRegistrationScreen />);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Edit section 1" }),
+    );
+    await act(async () => mockEmailVerified("shop@example.com"));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Back to Review" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Submit Application" }),
+    );
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
   });
 
   it("submits a clean authoritative review and allows the success replacement", async () => {

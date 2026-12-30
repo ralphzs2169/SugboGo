@@ -293,6 +293,15 @@ export default function MerchantListingSuggestion({
       action: "Add business email",
       onOpen: onEditInformation,
     });
+  } else if (business.business_email_verified === false) {
+    suggestions.push({
+      key: "email",
+      title: "Verify your business email",
+      description:
+        "Enter a 6-digit code to confirm explorers can reach you at this address.",
+      action: "Verify email",
+      onOpen: onEditInformation,
+    });
   }
 
   if (!business.website?.trim()) {

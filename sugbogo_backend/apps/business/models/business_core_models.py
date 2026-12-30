@@ -39,6 +39,12 @@ class Business(models.Model):
         null=True,
     )
 
+    # Empty until the merchant proves they can read mail sent to BUSN_EMAIL.
+    BUSN_EMAIL_VERIFIED_AT = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
     BUSN_WEBSITE = models.URLField(
         blank=True,
         null=True,
@@ -114,6 +120,11 @@ class Business(models.Model):
 
     def __str__(self):
         return self.BUSN_NAME
+
+    @property
+    def is_email_verified(self):
+        """Tell whether the public business email was proven with a code."""
+        return bool(self.BUSN_EMAIL and self.BUSN_EMAIL_VERIFIED_AT)
 
 
 class DiscoveryScore(models.Model):
