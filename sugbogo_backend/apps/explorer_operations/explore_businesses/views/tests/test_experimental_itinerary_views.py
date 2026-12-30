@@ -439,6 +439,28 @@ class ExperimentalItineraryViewTests(TestCase):
         response = self.client.post(self.base.replace("/21/", "/22/") + "detail/", {"selection": token})
         self.assertEqual(response.status_code, 404)
 
+    def test_search_uses_a_route_changed_outside_this_process(self):
+        """Another server process can change a route without telling this one."""
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+
+        def ride():
+            option = self._search().data["data"]["options"][0]
+            return self._detail(option["selection"]).data["data"]["ride_legs"][0]
+
+        before = ride()
+        self.assertEqual(ride()["geometry_revision"], before["geometry_revision"])
+        original = self.variants[0].JRV_GEOMETRY
+        changes = JeepneyRouteVariant.objects.filter(pk=self.variants[0].pk)
+        changes.update(JRV_GEOMETRY=LineString(
+            (123.900, 10.310), (123.910, 10.312), (123.920, 10.310), srid=4326,
+        ))
+        changed = ride()
+        self.assertNotEqual(changed["geometry_revision"], before["geometry_revision"])
+        self.assertGreater(changed["ride_distance_meters"], before["ride_distance_meters"])
+        self.assertIn(10.312, [point["latitude"] for point in changed["geometry"]])
+        changes.update(JRV_GEOMETRY=original)
+        self.assertEqual(ride()["geometry"], before["geometry"])
+
     def test_bulk_geometry_change_and_destination_move_make_selection_stale(self):
         token = self._search().data["data"]["options"][0]["selection"]
         with patch.object(self.destination, "return_value", (Point(123.939, 10.330, srid=4326), 100)):

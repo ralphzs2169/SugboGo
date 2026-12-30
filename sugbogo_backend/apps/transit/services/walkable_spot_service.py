@@ -2,12 +2,13 @@
 
 import math
 from bisect import bisect_right
-from itertools import accumulate, pairwise
+from itertools import pairwise
 
 from django.contrib.gis.geos import LineString
 
 from apps.transit.constants import RIDE_METERS_PER_MINUTE, WALKING_METERS_PER_MINUTE
 from apps.transit.services.place_name_service import planar_offset
+from apps.transit.services.prepared_route_service import prepared_route
 from apps.transit.services.walking_network_service import WalkingReach
 
 SAMPLE_METERS = 25.0
@@ -20,15 +21,10 @@ class RouteLine:
     """Convert between fractions of a route and meters along it."""
 
     def __init__(self, geometry: LineString):
-        self.coordinates = geometry.coords
-        # Route fractions follow planar degree length, as PostGIS measures them.
-        self._degrees = list(accumulate(
-            (math.dist(*pair) for pair in pairwise(self.coordinates)), initial=0.0,
-        ))
-        self._meters = list(accumulate(
-            (math.hypot(*planar_offset(*end, *start)) for start, end in pairwise(self.coordinates)),
-            initial=0.0,
-        ))
+        route = prepared_route(geometry)
+        self.coordinates = route.coordinates
+        self._degrees = route.lengths
+        self._meters = route.planar_meters
 
     @staticmethod
     def _convert(value, source, target):

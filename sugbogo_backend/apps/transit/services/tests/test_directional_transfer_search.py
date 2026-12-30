@@ -236,7 +236,8 @@ class DirectionalTransferSearchTests(GraphIndexFixture, TestCase):
             depth=1,
         )
         self.assertEqual([journey.transfers[0].alighting_position.fraction for journey in actual], [0.75])
-        self.assertEqual(progress.directional.connections_reconstructed, 3)
+        # The duplicate at the rounded position is resolved before the connections are saved.
+        self.assertEqual(progress.directional.connections_reconstructed, 2)
 
     def test_connected_middle_variant_cannot_travel_backward(self):
         temporary = TemporaryDirectory()
