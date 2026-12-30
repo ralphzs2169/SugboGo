@@ -59,11 +59,11 @@ export default function ForgotPasswordForm() {
     <article className="w-full">
       {/* Header */}
       <div className="mb-8 lg:mb-10 xl:mb-12">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
           Forgot your Password?
         </h1>
 
-        <p className="mt-2.5 text-sm sm:text-base text-gray-500">
+        <p className="mt-2.5 text-sm sm:text-base text-text-secondary">
           Enter your email address and we'll send you a password reset link.
         </p>
       </div>
@@ -84,15 +84,15 @@ export default function ForgotPasswordForm() {
 
         {/* Reassurance detail — plain inline hint, not boxed, so it doesn't
             read as another form field */}
-        <p className="flex items-center gap-1.5 px-0.5 text-xs text-gray-500">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+        <p className="flex items-center gap-1.5 px-0.5 text-xs text-text-secondary">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
           We'll send a secure reset link that expires in{" "}
           {expiryHours ? `${expiryHours} hours` : "..."}.
         </p>
 
         {/* Form Error */}
         {formError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-600 sm:text-sm">
+          <div className="rounded-lg border border-danger/25 bg-danger/10 p-3.5 text-xs font-medium text-text-primary sm:text-sm">
             {formError}
           </div>
         )}

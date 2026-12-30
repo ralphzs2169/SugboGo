@@ -96,11 +96,11 @@ export default function AdminInvitationSetupForm({
   return (
     <article className="w-full">
       <div className="mb-8 lg:mb-10 xl:mb-12">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
           Set Up Your Admin Account
         </h1>
 
-        <p className="mt-2.5 text-sm text-gray-500 sm:text-base">
+        <p className="mt-2.5 text-sm text-text-secondary sm:text-base">
           Create a password to finish setting up your SugboGo Admin account.
         </p>
       </div>
@@ -171,7 +171,7 @@ export default function AdminInvitationSetupForm({
         {formError && (
           <div
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs font-medium text-red-600 sm:text-sm"
+            className="rounded-lg border border-danger/25 bg-danger/10 p-3.5 text-xs font-medium text-text-primary sm:text-sm"
           >
             {formError}
           </div>

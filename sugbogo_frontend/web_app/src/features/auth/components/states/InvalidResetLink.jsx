@@ -14,11 +14,11 @@ export default function InvalidResetLink() {
         <LinkExpiredIllustration />
       </div>
 
-      <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+      <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
         Reset Link Expired
       </h1>
 
-      <p className="mt-4 text-sm leading-6 text-gray-500 sm:text-base">
+      <p className="mt-4 text-sm leading-6 text-text-secondary sm:text-base">
         This password reset link is no longer valid.
         <br />
         It may have expired or has already been used.

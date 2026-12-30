@@ -16,11 +16,11 @@ export default function AdminInvitationSetupSuccess() {
         />
       </div>
 
-      <h1 className="mt-8 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+      <h1 className="mt-8 text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
         Your Admin Account Is Ready
       </h1>
 
-      <p className="mt-4 text-sm leading-6 text-gray-500 sm:text-base">
+      <p className="mt-4 text-sm leading-6 text-text-secondary sm:text-base">
         You can now sign in to the SugboGo Admin portal.
       </p>
 
