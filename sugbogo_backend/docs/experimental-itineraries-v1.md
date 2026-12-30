@@ -40,6 +40,21 @@ Search finds routes within 500 straight-line meters of each end of the trip. It 
 
 `walking_distance_meters` is the distance along streets in options, walks, totals and the walking suggestion. Off the network it is the straight line times 1.3, and beyond 2,000 meters it is at least 2,000. Transfer walks shorter than 50 straight-line meters always use the estimate. The `straight_line_` fields remain for older clients. Volunteers map OpenStreetMap, so a path can be missing or closed in reality.
 
+### Data kept in memory
+
+Each server process keeps these results between searches. No setting, database table or shared cache is involved.
+
+| Data | Limit | When it is replaced |
+| --- | --- | --- |
+| Checked and measured route lines | 256 lines | A search reads every route from the database and finds saved results by the exact contents of the line. An edited line has different contents, so every process prepares it again on its next search. |
+| Checked transfer connections | 300,000 connections, about 17 MB | The key holds the graph revision, block, route codes, both prepared lines and the transfer limits. A change to any of them reads the connections again. |
+
+Search reads the transfer connections of a pair of routes once, after the block passes its checksum. The candidate, record and byte budgets still count every use, so saved data does not change which trips a search considers.
+
+Search estimates ride lengths from the prepared lines and measures in PostGIS only the transfer trips that can still reach the shortlist. Each estimate has a stated maximum error. A trip is dropped only when it loses even with the error in its favor, and a ride close to the 25-meter minimum is always measured. The results are the same as when every ride is measured.
+
+When a web server starts, it loads the walking network, place names, routes and transfer graph in the background (`itinerary_preload_service.py`). It accepts requests meanwhile. If something cannot be loaded, the server logs a warning and still starts, and searches report their usual errors. Celery workers and management commands do not load this data.
+
 ### Ranking and spots
 
 Ranking estimates door-to-door travel time, followed by ride distance and deterministic positional identity. `ranking_cost_meters` expresses that time as straight-line walking meters: `walking_distance_meters` divided by 1.3, plus the ride distance converted at `RIDE_COST_PER_METER`, plus `TRANSFER_PENALTY_METERS` for each transfer. The assumptions are in `apps/transit/constants.py`: walking at 75 meters per minute with a 1.3 street detour factor, riding at 200 meters per minute (12 km/h), a 5-minute first wait, and 10 minutes for each transfer. These are planning assumptions, not measured times. `estimated_minutes` gives the same estimate in whole minutes, rounded up, so the app must present it as approximate.
@@ -120,7 +135,7 @@ EXPERIMENTAL_ITINERARY_GRAPH_REVISION=c15b848f53be340855e5f5edc8376c404ce87f4f6d
 EXPERIMENTAL_ITINERARY_GRAPH_SHA256=c0d5094a143728873cd99fc8bb50d34be8513abd241f834f093c157e9e2b6b40
 ```
 
-The graph lives at `.connection-graphs/<revision>/` and must already have its verified `graph.pair-index`, `inventory.json`, `complete.json`, and `graph.jsonl`. No graph generation runs in an API request. Compact metadata is reused within a worker. Sidecar identity changes trigger a metadata reload; graph/inventory/manifest changes invalidate a cached reader. Each selected block is authenticated before its records are reconstructed. Requests do not hash or load the complete graph.
+The graph lives at `.connection-graphs/<revision>/` and must already have its verified `graph.pair-index`, `inventory.json`, `complete.json`, and `graph.jsonl`. No graph generation runs in an API request. Compact metadata is reused within a worker. Sidecar identity changes trigger a metadata reload; graph/inventory/manifest changes invalidate a cached reader. Each selected block is authenticated before its records are reconstructed. Later searches in the same worker can reuse the reconstructed records, as described under Data kept in memory. Requests do not hash or load the complete graph.
 
 Activation requires `DEBUG=True`, a loopback PostgreSQL host, and a connected server whose `inet_server_addr()` is loopback. Nonlocal or nondebug use, missing pins/artifacts, incompatible inventory, and corrupted selected data return HTTP 503 with `ITINERARY_GRAPH_UNAVAILABLE`. There is no live-discovery fallback when this opt-in fails. Disabling the switch restores the existing live-discovery path. This is development configuration, not a production deployment option.
 

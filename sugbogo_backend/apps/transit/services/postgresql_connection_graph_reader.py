@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from django.db.models import F, FloatField, Func
 
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
+from apps.transit.services.prepared_route_service import prepared_route
 from apps.transit.services.route_connection_service import RouteConnection, TransferValidationStatus
 from apps.transit.services.stored_route_position_service import StoredRoutePosition
 from apps.transit.services.transfer_graph_logical_budget import LOGICAL_BYTE_VERSION
-from apps.transit.services.transfer_graph_storage_service import geometry_fingerprint
+from apps.transit.services.transfer_graph_storage_service import ordered_geometry_fingerprint
 from apps.transit.transfer_graph_models import (
     TransferGraphConnection,
     TransferGraphRevision,
@@ -125,7 +126,8 @@ class PostgreSQLConnectionGraphReader:
         if route_geometries.keys() != self._identities.keys() or route_codes.keys() != self._identities.keys():
             raise ValueError("The supplied inventory does not match the pinned graph revision.")
         for variant_id, geometry in route_geometries.items():
-            if geometry_fingerprint(geometry, route_codes[variant_id]) != self._identities[variant_id]:
+            fingerprint = ordered_geometry_fingerprint(prepared_route(geometry).hexewkb, route_codes[variant_id])
+            if fingerprint != self._identities[variant_id]:
                 raise ValueError(f"Route variant {variant_id} does not match the pinned graph revision.")
 
     def nonempty_pairs(self):

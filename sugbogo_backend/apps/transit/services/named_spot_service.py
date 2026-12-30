@@ -5,7 +5,7 @@ from bisect import bisect_right
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
-from itertools import accumulate, pairwise
+from itertools import pairwise
 
 from django.contrib.gis.geos import LineString, Point
 
@@ -24,6 +24,7 @@ from apps.transit.services.place_name_service import (
     place_indexes,
     planar_offset,
 )
+from apps.transit.services.prepared_route_service import prepared_route
 
 MAXIMUM_SHIFT_METERS = 75.0
 
@@ -57,12 +58,8 @@ class _Section:
 
     def __init__(self, geometry: LineString, position: RoutePosition):
         self.origin = position.point
-        coordinates = geometry.coords
-        # Route fractions follow planar degree length, as PostGIS measures them.
-        lengths = list(accumulate(
-            (math.dist(start, end) for start, end in pairwise(coordinates)),
-            initial=0.0,
-        ))
+        route = prepared_route(geometry)
+        coordinates, lengths = route.coordinates, route.lengths
         start = _Step(position.fraction, position.point.x, position.point.y, 0.0)
         following = bisect_right(lengths, position.fraction * lengths[-1])
         before = self._walk(start, reversed(range(following)), coordinates, lengths)

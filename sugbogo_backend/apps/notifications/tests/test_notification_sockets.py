@@ -197,7 +197,12 @@ class NotificationSocketTests(NotificationFixtures, TransactionTestCase):
         await socket.disconnect()
 
     async def test_http_routing_preserved(self):
-        from config.asgi import application
+        # Loading itinerary data would use another connection to the test database.
+        with patch(
+            "apps.explorer_operations.explore_businesses.services.itinerary_preload_service"
+            ".start_itinerary_preload",
+        ):
+            from config.asgi import application
 
         request = HttpCommunicator(
             application, "GET", "/api/notifications/",

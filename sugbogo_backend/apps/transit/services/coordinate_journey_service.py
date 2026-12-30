@@ -7,7 +7,7 @@ from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 from heapq import nsmallest
-from itertools import accumulate, batched, pairwise
+from itertools import batched
 from typing import TYPE_CHECKING
 
 from django.contrib.gis.geos import LineString, Point
@@ -31,7 +31,6 @@ from apps.transit.services.coordinate_route_matching_service import (
     RideKey,
     RouteEndpointPosition,
     RoutePosition,
-    valid_route_geometries,
     validate_distance,
 )
 from apps.transit.services.directional_transfer_search import (
@@ -42,7 +41,7 @@ from apps.transit.services.directional_transfer_search import (
     DirectionalSearchProgress,
     DirectionalTransferSearch,
 )
-from apps.transit.services.stored_route_position_service import line_coordinates
+from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.route_connection_service import (
     MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
     RouteConnection,
@@ -51,6 +50,7 @@ from apps.transit.services.route_connection_service import (
     RouteConnectionService,
     TransferValidationStatus,
 )
+from apps.transit.services.transfer_connection_cache_service import transfer_connections
 
 if TYPE_CHECKING:
     from apps.transit.services.connection_graph_reader import ConnectionGraphReader
@@ -223,7 +223,7 @@ class _RouteChecks:
 
     def __init__(self, routes: Mapping[int, LineString]):
         self.routes = routes
-        self._measures = {}
+        self._prepared = {}
         self._same = {}
 
     def same_geometry(self, source: int, target: int) -> bool:
@@ -234,24 +234,10 @@ class _RouteChecks:
         return self._same[pair]
 
     def _expected(self, variant_id: int, fraction: float) -> tuple[float, float]:
-        """Interpolate along the planar length, as GEOS and PostGIS do for WGS84 lines."""
-        if variant_id not in self._measures:
-            coordinates = line_coordinates(self.routes[variant_id])
-            self._measures[variant_id] = coordinates, list(accumulate(
-                (math.dist(start, end) for start, end in pairwise(coordinates)),
-                initial=0.0,
-            ))
-        coordinates, lengths = self._measures[variant_id]
-        target = fraction * lengths[-1]
-        index = bisect_right(lengths, target)
-        if index == len(lengths):
-            return coordinates[-1]
-        start, end = coordinates[index - 1], coordinates[index]
-        share = (target - lengths[index - 1]) / (lengths[index] - lengths[index - 1])
-        return (
-            start[0] + (end[0] - start[0]) * share,
-            start[1] + (end[1] - start[1]) * share,
-        )
+        """Return where a fraction lies on the current line."""
+        if variant_id not in self._prepared:
+            self._prepared[variant_id] = prepared_route(self.routes[variant_id])
+        return self._prepared[variant_id].at(fraction)
 
     def matches(self, position: RoutePosition, variant_id: int) -> bool:
         """Discard supplied positions that disagree with their current line and fraction."""
@@ -482,7 +468,7 @@ def _indexed_transfer_requests(
         target,
         **bounds,
     ):
-        """Bound authenticated block reads and apply the existing evidence resolver."""
+        """Bound block reads and reuse connections that already passed the evidence checks."""
         block = index.block(source, target)
         if (
             stats.connection_records_read + block.count > MAX_CONNECTION_RECORDS
@@ -493,21 +479,32 @@ def _indexed_transfer_requests(
         stats.connection_records_read += block.count
         stats.connection_bytes_read += block.length
 
-        def candidates():
-            """Count scalar-filtered records as the engine reconstructs them."""
-            for link in index.connections(source, target, **bounds):
-                stats.connections_reconstructed += 1
-                yield link
+        def load():
+            """Check the whole pair once, because its bounds differ between searches."""
+            return _eligible_connections(
+                candidates=index.connections(source, target),
+                routes=routes,
+                route_codes=route_codes,
+                limits=limits,
+                allow_provisional_transfers=allow_provisional_transfers,
+                checks=checks,
+            ).get(source, [])
 
-        outgoing = _eligible_connections(
-            candidates=candidates(),
-            routes=routes,
-            route_codes=route_codes,
-            limits=limits,
-            allow_provisional_transfers=allow_provisional_transfers,
-            checks=checks,
+        # A new graph, block, route line or limit gives a new key, so old connections are never used.
+        key = (
+            index.revision,
+            block,
+            source,
+            target,
+            route_codes[source],
+            route_codes[target],
+            prepared_route(routes[source]),
+            prepared_route(routes[target]),
+            limits.maximum_provisional_transfer_distance_meters,
+            allow_provisional_transfers,
         )
-        usable = outgoing.get(source, [])
+        usable = list(transfer_connections.get(key, load).links(source, target, **bounds))
+        stats.connections_reconstructed += len(usable)
         stats.eligible_connections += len(usable)
         return usable
 
@@ -667,6 +664,79 @@ def _shortlist(
     return nsmallest(limit, journeys, key=coordinate_journey_rank)
 
 
+class _RideEstimates:
+    """Estimate rides from prepared routes, with a limit on the error of each estimate."""
+
+    def __init__(self, routes: Mapping[int, LineString]):
+        self._routes = routes
+        self._prepared = {}
+        self._along = {}
+
+    def _meters_at(self, variant_id, fraction):
+        """Reuse a position, because many requests share their transfer spots."""
+        key = (variant_id, fraction)
+        if key not in self._along:
+            if variant_id not in self._prepared:
+                self._prepared[variant_id] = prepared_route(self._routes[variant_id])
+            self._along[key] = self._prepared[variant_id].meters_at(fraction)
+        return self._along[key]
+
+    def limits(self, key: RideKey) -> tuple[float, float]:
+        """Return the shortest and longest length that PostGIS can measure for a ride."""
+        variant_id, boarding, alighting = key
+        meters = self._meters_at(variant_id, alighting) - self._meters_at(variant_id, boarding)
+        tolerance = self._prepared[variant_id].tolerance_meters
+        return meters - tolerance, meters + tolerance
+
+
+def _contenders(
+    requests: Iterable[tuple[_JourneyRequest, tuple[RideKey, ...]]],
+    *,
+    ride_limits: Mapping[RideKey, tuple[float, float]],
+    route_codes: Mapping[int, str],
+    transfer_penalty_meters: float,
+    limit: int,
+) -> list[_JourneyRequest]:
+    """Keep every request that can enter a shortlist of distinct route sequences, best first.
+
+    A request is dropped only when its lowest possible cost is above the highest possible cost of
+    enough better ones, so `_shortlist` returns the same journeys as it would for all requests.
+    """
+    costs = []
+    # The highest possible cost of the best request in each route sequence.
+    best = {}
+    for request, keys in requests:
+        walking = request.access_distance_meters + request.egress_distance_meters
+        for transfer in request.transfers:
+            walking += transfer.straight_line_distance_meters
+        shortest = longest = 0.0
+        for key in keys:
+            low, high = ride_limits[key]
+            shortest += low
+            longest += high
+        lowest, highest = [
+            journey_ranking_cost_meters(
+                walking_distance_meters=walking,
+                ride_distance_meters=meters,
+                transfer_penalty_meters=transfer_penalty_meters * len(request.transfers),
+            )
+            for meters in (shortest, longest)
+        ]
+        sequence = tuple([route_codes[key[0]] for key in keys])
+        costs.append((lowest, highest, sequence, request))
+        best[sequence] = min(highest, best.get(sequence, math.inf))
+
+    if len(best) >= limit:
+        # Only the best request of each of the best sequences is returned.
+        last = nsmallest(limit, best.values())[-1]
+        kept = [row for row in costs if row[0] <= min(last, best[row[2]])]
+    else:
+        # The remaining places go to the next best requests of any sequence.
+        last = nsmallest(limit, (row[1] for row in costs))[-1:] or [math.inf]
+        kept = [row for row in costs if row[0] <= max(last[0], best[row[2]])]
+    return [row[3] for row in sorted(kept, key=lambda row: row[0])]
+
+
 class CoordinateJourneyService:
     """Search eligible directional routes without treating centerline positions as stops."""
 
@@ -693,7 +763,7 @@ class CoordinateJourneyService:
         allow_partial = progress is not None
         if progress is None:
             progress = CoordinateJourneySearchProgress()
-        routes = valid_route_geometries(route_geometries)
+        routes = usable_route_geometries(route_geometries)
         if any(not route_codes.get(variant_id) for variant_id in routes):
             raise ValidationError({"route_codes": "Provide a route code for each eligible variant."})
         if connection_index is not None:
@@ -703,10 +773,22 @@ class CoordinateJourneyService:
             })
             if limits.max_transfers:
                 connection_index.validate_network(route_geometries=routes, route_codes=route_codes)
+        CoordinateRouteMatchingService._validate_endpoints(origin, destination)
         positions = CoordinateRouteMatchingService.find_endpoint_positions(
             origin=origin,
             destination=destination,
-            route_geometries=routes,
+            # A far route has no position to find, so do not send it to the database.
+            route_geometries={
+                variant_id: geometry
+                for variant_id, geometry in routes.items()
+                if any(
+                    prepared_route(geometry).may_pass_within(*point.coords, meters)
+                    for point, meters in (
+                        (origin, limits.maximum_access_distance_meters),
+                        (destination, limits.maximum_egress_distance_meters),
+                    )
+                )
+            },
             maximum_access_distance_meters=limits.maximum_access_distance_meters,
             maximum_egress_distance_meters=limits.maximum_egress_distance_meters,
             include_access_alternatives=include_access_alternatives,
@@ -729,15 +811,19 @@ class CoordinateJourneyService:
 
         measurements = {}
         rejected_rides = set()
+        # Rides long enough to use, including those that no measurement was needed for.
+        accepted_rides = set()
+        estimates = _RideEstimates(routes)
 
-        def measure_requests(requests):
-            """Reuse completed measurements and recover cancellation at a batch boundary."""
-            pending = dict.fromkeys(
-                ride.key
-                for request in requests
-                for ride in request.rides
-                if ride.key not in measurements and ride.key not in rejected_rides
-            )
+        def record_rides():
+            """Report how many distinct rides were checked."""
+            if progress.directional is not None:
+                progress.directional.measured_ride_keys = len(accepted_rides)
+                progress.directional.rejected_ride_keys = len(rejected_rides)
+
+        def measure_rides(keys):
+            """Measure new rides in batches and recover a cancelled batch."""
+            pending = [key for key in keys if key not in measurements and key not in rejected_rides]
             for batch in batched(pending, RIDE_MEASUREMENT_BATCH_SIZE):
                 try:
                     with transaction.atomic():
@@ -756,20 +842,53 @@ class CoordinateJourneyService:
                         progress.incomplete_reason = "candidate_budget"
                     break
                 measurements.update(measured)
+                accepted_rides.update(measured)
                 # Only a successful batch proves that an omitted ride was rejected.
                 rejected_rides.update(key for key in batch if key not in measured)
-            completed = list(_measured_journeys(
+
+        def count_validated(items):
+            """Report complete itineraries whose rides are all long enough."""
+            if progress.directional is not None:
+                for item in items:
+                    progress.directional.validated_journeys[len(item.transfers)] += 1
+
+        def shortlist_requests(requests):
+            """Rule out requests by estimate, so that only possible results are measured."""
+            candidates = [(request, tuple([ride.key for ride in request.rides])) for request in requests]
+            minimum = limits.minimum_ride_distance_meters
+            ride_limits = {
+                key: estimates.limits(key)
+                for key in dict.fromkeys(key for _, keys in candidates for key in keys)
+            }
+            # An estimate this close to the minimum cannot decide, so measure those rides first.
+            measure_rides([key for key, (low, high) in ride_limits.items() if low < minimum <= high])
+            rejected_rides.update(key for key, (_, high) in ride_limits.items() if high < minimum)
+            accepted_rides.update(key for key, (low, _) in ride_limits.items() if low >= minimum)
+            valid = [
+                candidate
+                for candidate in candidates
+                if accepted_rides.issuperset(candidate[1])
+            ]
+            count_validated(request for request, _ in valid)
+            record_rides()
+            return _contenders(
+                valid,
+                ride_limits=ride_limits,
+                route_codes=route_codes,
+                transfer_penalty_meters=limits.transfer_penalty_meters,
+                limit=limits.maximum_journeys,
+            )
+
+        def measure_requests(requests):
+            """Return the complete itineraries with exact lengths, reusing earlier measurements."""
+            measure_rides(dict.fromkeys(ride.key for request in requests for ride in request.rides))
+            record_rides()
+            return list(_measured_journeys(
                 requests=requests,
                 measurements=measurements,
                 route_codes=route_codes,
                 transfer_penalty_meters=limits.transfer_penalty_meters,
             ))
-            if progress.directional is not None:
-                progress.directional.measured_ride_keys = len(measurements)
-                progress.directional.rejected_ride_keys = len(rejected_rides)
-                for journey in completed:
-                    progress.directional.validated_journeys[journey.transfer_count] += 1
-            return completed
 
         direct_requests = list(_journey_requests(
             positions=positions,
@@ -779,6 +898,7 @@ class CoordinateJourneyService:
             progress=progress,
         ))
         journeys = measure_requests(direct_requests)
+        count_validated(journeys)
         if progress.directional is not None:
             progress.directional.stage_status[0] = (
                 "partial" if progress.incomplete_reason else "complete"
@@ -844,6 +964,8 @@ class CoordinateJourneyService:
             ))
             if progress.incomplete_reason == "candidate_budget" and not allow_partial:
                 raise ValidationError({"search": "The itinerary search exceeded its candidate budget."})
+            if separate_direct_journeys:
+                requests = shortlist_requests(requests)
             journeys.extend(measure_requests(requests))
         if (
             connection_index is not None
@@ -859,8 +981,13 @@ class CoordinateJourneyService:
                 allow_provisional_transfers=allow_provisional_transfers,
                 progress=progress,
             )
+            if separate_direct_journeys:
+                requests = shortlist_requests(requests)
             for batch in batched(requests, INDEXED_REQUEST_BATCH_SIZE):
-                journeys.extend(measure_requests(batch))
+                measured = measure_requests(batch)
+                if not separate_direct_journeys:
+                    count_validated(measured)
+                journeys.extend(measured)
                 # New results can only improve a corridor representative or add
                 # a competitor, so a discarded result cannot reenter the shortlist.
                 journeys = _shortlist(
