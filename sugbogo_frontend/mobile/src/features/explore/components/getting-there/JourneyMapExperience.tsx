@@ -56,7 +56,7 @@ function WalkingPathNote({
     : isUnavailable
       ? ["Exact path unavailable. Line shows direction only."]
       : (path?.warnings ?? []);
-  // The notes sit over the tap area of the Directions link above them.
+  // The notes sit over the tap area of the Google Maps link above them.
   return (
     <View pointerEvents="none">
       {notes.map((note) => (
@@ -77,10 +77,12 @@ export default function JourneyMapExperience({
   detail,
   destinationName,
   destinationPhotoUrl,
+  startsAtCurrentLocation,
 }: {
   detail: ItineraryDetail;
   destinationName: string;
   destinationPhotoUrl?: string | null;
+  startsAtCurrentLocation?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -206,6 +208,7 @@ export default function JourneyMapExperience({
         loadingWalks={walks.map(({ isLoading }) => isLoading)}
         overviewVersion={overview}
         showLabels={index === 0}
+        startsAtCurrentLocation={startsAtCurrentLocation}
       />
       {/* Reuse the working guide's destination context, with one back action. */}
       <View
@@ -252,9 +255,10 @@ export default function JourneyMapExperience({
           detail={detail}
           totals={totalsWithPaths(detail, walkingPaths)}
           expanded={index > 0}
-          onLayout={(event) =>
-            setSummaryHeight(event.nativeEvent.layout.height)
-          }
+          onLayout={(event) => {
+            // The open summary is shorter, so it must not resize the collapsed sheet.
+            if (index === 0) setSummaryHeight(event.nativeEvent.layout.height);
+          }}
           onToggle={() => {
             const next = index === 0 ? 1 : 0;
             sheet.current?.snapToIndex(next);

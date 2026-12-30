@@ -76,7 +76,11 @@ def _spot_name(name):
     """Expose the street corner and landmark that identify a suggested spot."""
     if name is None:
         return None
-    return {"corner": name.corner, "landmark": name.landmark}
+    return {
+        "corner": name.corner,
+        "landmark": name.landmark,
+        "landmark_location": _coordinate(name.landmark_point),
+    }
 
 
 def _access(location, landmark, spot_names):
@@ -97,8 +101,12 @@ def _estimated_minutes(journey):
     return max(1, math.ceil(journey.estimated_minutes))
 
 
+# A shorter footpath hardly changes the route that another map suggests.
+NOTABLE_FOOTPATH_METERS = 20
+
+
 def _walk_path(path):
-    """Describe a mapped path with the fields of the Walk response."""
+    """Describe a mapped path with the fields of the Walk response, and whether other maps can miss it."""
     if path is None:
         return None
     return {
@@ -107,6 +115,7 @@ def _walk_path(path):
         "duration_seconds": round(path.meters / WALKING_METERS_PER_MINUTE * 60),
         "encoded_polyline": encode_polyline(path.points),
         "warnings": [],
+        "uses_footpaths": path.footpath_meters >= NOTABLE_FOOTPATH_METERS,
     }
 
 
@@ -230,12 +239,17 @@ class ItineraryContextSerializer(serializers.Serializer):
 
 
 class ItineraryWalkingSuggestionSerializer(serializers.Serializer):
-    """Describe walking the whole trip using a straight-line estimate."""
+    """Describe walking the whole trip, with the path to draw when the streets are mapped."""
 
     straight_line_distance_meters = serializers.FloatField()
     walking_distance_meters = serializers.FloatField()
     estimated_minutes = serializers.IntegerField()
     recommended = serializers.BooleanField()
+    path = serializers.SerializerMethodField()
+
+    def get_path(self, walking):
+        """Return the path that the distance and time were measured on."""
+        return _walk_path(walking["path"])
 
 
 class ItinerarySearchResultSerializer(ItineraryContextSerializer):

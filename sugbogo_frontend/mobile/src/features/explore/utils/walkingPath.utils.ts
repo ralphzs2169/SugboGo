@@ -1,6 +1,7 @@
 import type {
   ItineraryCoordinate,
   ItineraryDetail,
+  ItinerarySearchResult,
   ItineraryTotals,
   ItineraryWalk,
   ItineraryWalkingPath,
@@ -10,14 +11,21 @@ import { decodeGooglePolyline } from "./roadRoute.utils";
 
 /** Shorter walks end within sight of the spot, so directions would not help. */
 const MINIMUM_GUIDED_WALK_METERS = 50;
+/** Our map is enough for a shorter walk, so a link to another app would only add clutter. */
+const MINIMUM_LINKED_WALK_METERS = 200;
 /** Streets are longer than straight lines. The server's trip times use the same factor. */
 const WALKING_DETOUR_FACTOR = 1.3;
+
+/** Prepares the passenger for a different route in Google Maps. */
+export const FOOTPATH_NOTE =
+  "Uses small footpaths. Google Maps may show a longer route.";
 
 export type WalkingPath = {
   coordinates: ItineraryCoordinate[];
   distanceMeters: number;
   durationSeconds: number;
   warnings: string[];
+  usesFootpaths: boolean;
 };
 
 /** Return the distance along streets, or estimate it for an older server. */
@@ -61,9 +69,17 @@ export function isGuidedWalk(walk: ItineraryWalk) {
   );
 }
 
+/** Decide whether a walk is long enough to offer directions in Google Maps. */
+export function isLinkedWalk(walk: ItineraryWalk, path?: WalkingPath | null) {
+  return (
+    isGuidedWalk(walk) &&
+    (path?.distanceMeters ?? walkingMeters(walk)) >= MINIMUM_LINKED_WALK_METERS
+  );
+}
+
 /** Join a mapped path to both spots, or return null when the server has no usable path. */
 export function readWalkingPath(
-  walk: ItineraryWalk,
+  walk: Pick<ItineraryWalk, "from" | "to">,
   path: ItineraryWalkingPath,
 ): WalkingPath | null {
   if (
@@ -84,10 +100,22 @@ export function readWalkingPath(
       distanceMeters: path.distance_meters,
       durationSeconds: path.duration_seconds,
       warnings: path.warnings,
+      usesFootpaths: path.uses_footpaths ?? false,
     };
   } catch {
     return null;
   }
+}
+
+/** Return the path for walking the whole trip, or null when only Google Maps can show it. */
+export function readSuggestedWalk({
+  origin,
+  destination,
+  walking,
+}: ItinerarySearchResult) {
+  return walking?.path
+    ? readWalkingPath({ from: origin, to: destination }, walking.path)
+    : null;
 }
 
 /** Describe a walk by its mapped path, or by an estimate. */

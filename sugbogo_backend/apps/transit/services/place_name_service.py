@@ -7,9 +7,13 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from django.contrib.gis.geos import Point
+
 PLACE_NAMES_PATH = Path(__file__).resolve().parents[1] / "data" / "metro_cebu_place_names.json"
 CORNER_RADIUS_METERS = 30.0
 LANDMARK_RADIUS_METERS = 75.0
+# A landmark that only adds to a corner may be farther than one that names the spot.
+CORNER_LANDMARK_RADIUS_METERS = 150.0
 _CELL_DEGREES = 0.002
 _METERS_PER_DEGREE = 111_320.0
 
@@ -29,6 +33,7 @@ class SpotName:
 
     corner: str | None
     landmark: str | None
+    landmark_point: Point | None = None
 
 
 def planar_offset(longitude, latitude, origin_longitude, origin_latitude):
@@ -82,10 +87,12 @@ def describe_spot(point):
     """Name a suggested spot, or return None when nothing recognizable is close enough."""
     corners, landmarks = place_indexes()
     corner = next(iter(corners.near(point.x, point.y, CORNER_RADIUS_METERS)), None)
-    landmark = next(iter(landmarks.near(point.x, point.y, LANDMARK_RADIUS_METERS)), None)
+    radius = CORNER_LANDMARK_RADIUS_METERS if corner else LANDMARK_RADIUS_METERS
+    landmark = next(iter(landmarks.near(point.x, point.y, radius)), None)
     if corner is None and landmark is None:
         return None
     return SpotName(
         corner=corner.name if corner else None,
         landmark=landmark.name if landmark else None,
+        landmark_point=Point(landmark.longitude, landmark.latitude, srid=4326) if landmark else None,
     )

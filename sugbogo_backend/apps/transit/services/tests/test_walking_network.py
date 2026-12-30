@@ -69,6 +69,28 @@ class WalkingNetworkTests(SimpleTestCase):
                 path = self.path([*streets, *elements], HOUSE, alley)
                 self.assertEqual(path.meters < 230, is_short)
 
+    def test_measures_the_part_on_footpaths_away_from_streets(self):
+        # The footpath continues the side street, where nothing else meets it.
+        middle, end = (123.896, 10.317), (123.896, 10.3175)
+        for tags, expected in (
+            ({"highway": "footway"}, meters(HOUSE, middle)),
+            ({"highway": "steps"}, meters(HOUSE, middle)),
+            ({"highway": "footway", "footway": "sidewalk"}, 0),
+            ({"highway": "residential"}, 0),
+        ):
+            elements = [*STREETS, way(3, HOUSE, middle, **tags), way(4, middle, end)]
+            for start, finish in ((BEND, end), (end, BEND)):
+                with self.subTest(tags=tags, start=start):
+                    path = self.path(elements, start, finish)
+                    self.assertAlmostEqual(path.footpath_meters, expected, delta=0.1)
+                    self.assertAlmostEqual(path.meters, meters(BEND, HOUSE, middle, end), delta=0.1)
+        # Walks that start, end or stay on the footpath count only the part that they use.
+        elements = [*STREETS, way(3, HOUSE, middle, highway="path")]
+        for start, finish in (((123.896, 10.3165), BEND), (BEND, (123.896, 10.3165)), (HOUSE, (123.896, 10.3165))):
+            with self.subTest(start=start, finish=finish):
+                path = self.path(elements, start, finish)
+                self.assertAlmostEqual(path.footpath_meters, meters(HOUSE, (123.896, 10.3165)), delta=0.1)
+
     def test_reports_places_off_the_network_and_beyond_the_limit(self):
         network = build_network(STREETS)
         self.assertIsNone(network.reach(123.896, 10.330, 1000))

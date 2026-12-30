@@ -408,14 +408,15 @@ def _without_short_rides(journeys):
     ]
 
 
-def _walking_suggestion(distance_meters, walking_meters, options):
+def _walking_suggestion(distance_meters, walk, options):
     """Offer a short walk and recommend it when no suggested ride is estimated to be faster."""
-    minutes = walking_meters / WALKING_METERS_PER_MINUTE
+    minutes = walk.meters / WALKING_METERS_PER_MINUTE
     if minutes > MAXIMUM_WALKING_SUGGESTION_MINUTES:
         return None
     return {
         "straight_line_distance_meters": distance_meters,
-        "walking_distance_meters": walking_meters,
+        "walking_distance_meters": walk.meters,
+        "path": walk.path,
         "estimated_minutes": max(1, math.ceil(minutes)),
         "recommended": all(
             minutes <= option["result"].journey.estimated_minutes
@@ -743,6 +744,7 @@ def _spot_names(journey, arrival):
         names[final.coords] = SpotName(
             corner=current.corner if current else None,
             landmark=arrival.BLMK_NAME,
+            landmark_point=arrival.BLMK_POINT,
         )
     return names
 
@@ -1062,7 +1064,7 @@ class ExperimentalItineraryService:
             "options": options,
             "walking": _walking_suggestion(
                 walking_distance,
-                walks.meters(origin, destination, walking_distance),
+                walks.walk(origin, destination, walking_distance),
                 options,
             ),
             "reason": reason,
