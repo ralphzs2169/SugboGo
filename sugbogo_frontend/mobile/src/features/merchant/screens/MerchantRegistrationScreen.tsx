@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import RegistrationFooter from "../components/registration/RegistartionFooter";
 import RegistrationLayout from "../components/registration/RegistrationLayout";
@@ -234,8 +234,11 @@ function MerchantRegistrationFormScreen() {
     MERCHANT_REGISTRATION_DEFAULT_VALUES,
   );
 
-  // The server's word on which address has accepted a code.
-  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  // Kept apart so verifying a new address never hides that the saved one is verified.
+  const [savedVerifiedEmail, setSavedVerifiedEmail] = useState<string | null>(
+    null,
+  );
+  const [newVerifiedEmail, setNewVerifiedEmail] = useState<string | null>(null);
 
   const [unsavedSections, setUnsavedSections] = useState<string[]>([]);
 
@@ -320,6 +323,24 @@ function MerchantRegistrationFormScreen() {
     lastSavedPhotos,
     lastSavedDocuments,
   });
+
+  const businessEmail =
+    useWatch({ control: form.control, name: "businessEmail" }) ?? "";
+  const verifiedEmail = isBusinessEmailVerified(
+    businessEmail,
+    savedVerifiedEmail,
+  )
+    ? savedVerifiedEmail
+    : newVerifiedEmail;
+
+  /** The server marks the saved address at once; a new one waits for the next save. */
+  function handleEmailVerified(email: string) {
+    if (isBusinessEmailVerified(savedValues.current.businessEmail, email)) {
+      setSavedVerifiedEmail(email);
+    } else {
+      setNewVerifiedEmail(email);
+    }
+  }
 
   // Helper Functions
 
@@ -473,7 +494,7 @@ function MerchantRegistrationFormScreen() {
 
         form.reset(values);
         setReviewValues(values);
-        setVerifiedEmail(getVerifiedEmail(application.identity));
+        setSavedVerifiedEmail(getVerifiedEmail(application.identity));
         savedValues.current = structuredClone(values);
         savedLocationSelection.current = structuredClone(store);
 
@@ -531,7 +552,7 @@ function MerchantRegistrationFormScreen() {
       setLastSavedDocuments,
       setRestoreError,
       setReviewValues,
-      setVerifiedEmail,
+      setSavedVerifiedEmail,
     ],
   );
 
@@ -654,7 +675,8 @@ function MerchantRegistrationFormScreen() {
           mapApplicationToForm({ ...emptySections, identity: response.data }),
         );
         setLastSavedIdentity(normalizeIdentity(values));
-        setVerifiedEmail(getVerifiedEmail(response.data));
+        setSavedVerifiedEmail(getVerifiedEmail(response.data));
+        setNewVerifiedEmail(null);
       }
     }
 
@@ -1134,7 +1156,7 @@ function MerchantRegistrationFormScreen() {
               }}
               reviewValues={reviewValues}
               verifiedEmail={verifiedEmail}
-              onEmailVerified={setVerifiedEmail}
+              onEmailVerified={handleEmailVerified}
               isResubmission={isResubmission}
               feedback={feedback}
               registerErrorScrollTarget={registerErrorScrollTarget}
