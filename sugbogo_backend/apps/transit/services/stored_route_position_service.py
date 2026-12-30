@@ -39,7 +39,9 @@ class StoredRoutePosition(RoutePosition):
         """Create a position from checked WGS84 numbers."""
         position = object.__new__(cls)
         # The parent is frozen, so write the values without its attribute guard.
-        position.__dict__.update(coordinates=(longitude, latitude), fraction=fraction)
+        values = position.__dict__
+        values["coordinates"] = (longitude, latitude)
+        values["fraction"] = fraction
         return position
 
     @cached_property

@@ -8,9 +8,12 @@ import {
   type ComponentProps,
 } from "react";
 import { Platform, View } from "react-native";
-import MapView, { Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import MapView, {
+  Polyline,
+  PROVIDER_GOOGLE,
+  type MapStyleElement,
+} from "react-native-maps";
 import { ANDROID_LIGHT_MAP_STYLE } from "@/shared/constants/androidLightMapStyle";
-import { MAP_STYLE } from "@/features/merchant/constants/registration/map.constants";
 import { useAuthStore } from "@/features/auth/store/auth.store";
 import MapMarker from "@/shared/components/MapMarker";
 import AppText from "@/shared/components/AppText";
@@ -20,12 +23,16 @@ import {
   arrangeBubbles,
   boxesOverlap,
   journeyCorners,
+  LANDMARK_GAP,
+  labelBox,
+  landmarkLines,
   markerBox,
-  rideDirectionArrows,
+  placeLandmark,
   sampleLine,
   screenProjector,
   type BubbleSide,
 } from "../../utils/journeyMap.utils";
+import { spotLandmark } from "../../utils/itinerarySpot.utils";
 import { journeyWalks, type WalkingPath } from "../../utils/walkingPath.utils";
 import type {
   ItineraryAccess,
@@ -45,15 +52,41 @@ const PIN_BOX = { width: 36, above: 50 };
 const OVERVIEW_BUTTON = { margin: 12, size: 48 };
 const SCREEN_MARGIN = 8;
 /**
+ * Android applies new map padding by moving the camera to where it already is,
+ * which cancels a camera animation that has just started. So a fit waits this
+ * long after the padding changes, such as when a tapped step opens the sheet.
+ */
+export const PADDING_SETTLE_MS = 200;
+/**
  * Every layer keeps its place, and everything drawn stays mounted. On Android,
  * react-native-maps 1.27 loses track of lines and markers when one is inserted
  * or moved below others, which leaves old lines over the route. So selecting a
  * step may only change how something looks. Fixed in react-native-maps 1.28.1.
  */
 const LINE_LAYER = { edge: 1, walk: 2, ride: 3 };
-const MARKER_LAYER = { arrow: 4, dot: 5, tripEnd: 6, bubble: 8 };
+const MARKER_LAYER = { landmark: 4, dot: 5, tripEnd: 6, bubble: 7 };
 // White edges keep a route readable over the streets below it.
-const ROUTE_LINE = { width: 7, selectedWidth: 12, edge: 2 };
+const ROUTE_LINE = { width: 7, selectedWidth: 8, edge: 2 };
+/** Added to a color to fade the rides that are not selected. */
+const FADED_ALPHA = "59";
+const LANDMARK_ICON_SIZE = 18;
+const LANDMARK_LINE_HEIGHT = 12;
+/** Where the white copies behind a name go, which together form its outline. */
+const TEXT_OUTLINE = [-1.5, 0, 1.5].flatMap((x) =>
+  [-1.5, 0, 1.5].filter((y) => x || y).map((y) => [x, y]),
+);
+/**
+ * Both platforms hide Google's place names, so that only this trip's landmarks
+ * show. Street names are darker than on other maps because they cross the route.
+ */
+export const JOURNEY_MAP_STYLE: MapStyleElement[] = [
+  ...ANDROID_LIGHT_MAP_STYLE,
+  {
+    featureType: "road",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#5f6b73" }],
+  },
+];
 /** Lay out a bubble so that its pointer meets the stop on any side. */
 const BUBBLE_LAYOUT = {
   above: {
@@ -110,6 +143,8 @@ export function journeyLabels(detail: ItineraryDetail) {
       color: RIDE_COLORS[0],
       action: "Board",
       rideIndex: 0,
+      /** The rides that start or end here. */
+      rides: [0],
       step: { kind: "access", index: 0 } as JourneyMapStep,
     },
     ...detail.transfers.map((_, index) => {
@@ -120,6 +155,7 @@ export function journeyLabels(detail: ItineraryDetail) {
         color: RIDE_COLORS[index],
         action: "Transfer to",
         rideIndex: index + 1,
+        rides: [index, index + 1],
         step: { kind: "transfer", index } as JourneyMapStep,
       };
     }),
@@ -129,6 +165,7 @@ export function journeyLabels(detail: ItineraryDetail) {
       color: RIDE_COLORS[detail.ride_legs.length - 1],
       action: "Get off",
       rideIndex: null,
+      rides: [detail.ride_legs.length - 1],
       step: { kind: "egress", index: 0 } as JourneyMapStep,
     },
   ]
@@ -147,8 +184,24 @@ export function journeyLabels(detail: ItineraryDetail) {
 }
 type JourneyLabel = ReturnType<typeof journeyLabels>[number];
 
+/** List the landmark by each stop. */
+export function journeyLandmarks(labels: JourneyLabel[]) {
+  return labels.flatMap(({ id, step, access }) => {
+    const landmark = spotLandmark(access);
+    return landmark && validCoordinate(landmark.location)
+      ? [{ id, step, ...landmark }]
+      : [];
+  });
+}
+
 function isSameStep(first: JourneyMapStep, second: JourneyMapStep | null) {
   return first.kind === second?.kind && first.index === second.index;
+}
+/** Label the selected stop, or both ends of the selected ride. */
+function isLabelOfStep(label: JourneyLabel, selected?: JourneyMapStep | null) {
+  return selected?.kind === "ride"
+    ? label.rides.includes(selected.index)
+    : isSameStep(label.step, selected ?? null);
 }
 /** Estimate a bubble's size, which is enough to choose its side. */
 function bubbleSize({ action, routeCode }: JourneyLabel) {
@@ -156,6 +209,13 @@ function bubbleSize({ action, routeCode }: JourneyLabel) {
     width:
       20 + action.length * 5.5 + (routeCode ? 38 + routeCode.length * 7.5 : 0),
     height: routeCode ? 38 : 30,
+  };
+}
+function landmarkSize(name: string) {
+  const lines = landmarkLines(name);
+  return {
+    width: 8 + Math.max(...lines.map((line) => line.length)) * 5.5,
+    height: 4 + lines.length * LANDMARK_LINE_HEIGHT,
   };
 }
 /** Mark where the passenger boards, transfers, or gets off. */
@@ -241,40 +301,105 @@ function StopBubble({
     </SnapshotMapMarker>
   );
 }
-/** Show which way the jeepney travels, inside its route line. */
-function DirectionArrow({
-  coordinate,
-  bearing,
-  visible,
+/** Name a landmark that helps the passenger recognize a stop. It is not tappable. */
+function LandmarkLabel({
+  name,
+  location,
+  anchor,
 }: {
-  coordinate: ItineraryCoordinate;
-  bearing: number;
-  visible: boolean;
+  name: string;
+  location: ItineraryCoordinate;
+  /** The point of the name that faces the landmark, or null to hide it. */
+  anchor: { x: number; y: number } | null;
 }) {
+  const { x, y } = anchor ?? { x: 0.5, y: 1 };
+  const space = (isFacing: boolean) => (isFacing ? LANDMARK_GAP : 0);
+  const marker = {
+    coordinate: location,
+    tappable: false,
+    opacity: anchor ? 1 : 0,
+    zIndex: MARKER_LAYER.landmark,
+  };
   return (
-    <SnapshotMapMarker
-      testID="ride-direction-arrow"
-      coordinate={coordinate}
-      anchor={{ x: 0.5, y: 0.5 }}
-      flat
-      rotation={bearing}
-      tappable={false}
-      snapshotKey="arrow"
-      opacity={visible ? 1 : 0}
-      zIndex={MARKER_LAYER.arrow}
-    >
-      <MaterialCommunityIcons
-        name="navigation"
-        size={14}
-        color="#FFFFFF"
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
-    </SnapshotMapMarker>
+    <>
+      <SnapshotMapMarker
+        {...marker}
+        testID="journey-landmark-icon"
+        anchor={{ x: 0.5, y: 0.5 }}
+        snapshotKey="landmark"
+      >
+        <View
+          className="items-center justify-center rounded-full border border-white bg-text-secondary"
+          style={{ width: LANDMARK_ICON_SIZE, height: LANDMARK_ICON_SIZE }}
+        >
+          <MaterialCommunityIcons
+            name="office-building"
+            size={11}
+            color="#FFFFFF"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+        </View>
+      </SnapshotMapMarker>
+      <SnapshotMapMarker
+        {...marker}
+        testID="journey-landmark-label"
+        anchor={{ x, y }}
+        snapshotKey={`${name}:${x}:${y}`}
+      >
+        <View
+          style={{
+            paddingLeft: space(x === 0),
+            paddingRight: space(x === 1),
+            paddingTop: space(y === 0),
+            paddingBottom: space(y === 1),
+          }}
+        >
+          <OutlinedName
+            name={name}
+            align={x === 0 ? "left" : x === 1 ? "right" : "center"}
+          />
+        </View>
+      </SnapshotMapMarker>
+    </>
+  );
+}
+/** Outline text in white, as the map does, so that it reads without a card. */
+function OutlinedName({
+  name,
+  align,
+}: {
+  name: string;
+  align: "left" | "center" | "right";
+}) {
+  const text = landmarkLines(name).join("\n");
+  const style = { lineHeight: LANDMARK_LINE_HEIGHT, textAlign: align };
+  return (
+    <View className="p-0.5">
+      {TEXT_OUTLINE.map(([left, top]) => (
+        <AppText
+          key={`${left}:${top}`}
+          weight="bold"
+          className="absolute text-[10px] text-white"
+          style={[style, { left: 2 + left, top: 2 + top }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        >
+          {text}
+        </AppText>
+      ))}
+      <AppText
+        weight="bold"
+        className="text-[10px] text-text-secondary"
+        style={style}
+      >
+        {text}
+      </AppText>
+    </View>
   );
 }
 /** Show the avatar or business photo at an end of the trip, and redraw it once the picture loads. */
-function PictureMarker({
+export function PictureMarker({
   coordinate,
   title,
   testID,
@@ -307,8 +432,8 @@ function PictureMarker({
     </SnapshotMapMarker>
   );
 }
-/** Mark the start with a dot when the first stop is too close for the avatar. */
-function StartDot({
+/** Mark the start with a dot when the avatar would repeat the live location or cover the first stop. */
+export function StartDot({
   coordinate,
   visible,
 }: {
@@ -345,6 +470,7 @@ export default function ExperimentalItineraryMap({
   showLabels = true,
   walkingPaths,
   loadingWalks,
+  startsAtCurrentLocation = false,
 }: {
   itinerary: ItineraryDetail;
   destinationName?: string;
@@ -360,6 +486,8 @@ export default function ExperimentalItineraryMap({
   walkingPaths?: (WalkingPath | null)[];
   /** Walks whose path is on its way. Their straight line would only flash, so it stays hidden. */
   loadingWalks?: boolean[];
+  /** The map's live location then marks the Explorer, so the start only needs a dot. */
+  startsAtCurrentLocation?: boolean;
 }) {
   const avatarUrl = useAuthStore((state) => state.user?.avatar_url ?? null);
   const avatarKey = useAuthStore((state) => state.user?.avatar_key ?? null);
@@ -367,19 +495,24 @@ export default function ExperimentalItineraryMap({
   const [ready, setReady] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const projectionVersion = useRef(0);
+  /** The map padding during the last camera fit. */
+  const settledPadding = useRef<string | null>(null);
   const labels = useMemo(() => journeyLabels(itinerary), [itinerary]);
-  const arrows = useMemo(
-    () =>
-      itinerary.ride_legs.map(({ geometry }) =>
-        validItineraryPath(geometry) ? rideDirectionArrows(geometry) : [],
-      ),
-    [itinerary],
-  );
   /** Which side of its stop each bubble uses, or null when it has no space. */
   const [bubbleSides, setBubbleSides] = useState<
     Record<string, BubbleSide | null>
   >({});
+  const landmarks = useMemo(() => journeyLandmarks(labels), [labels]);
+  const selectedLandmark = landmarks.find(({ step }) =>
+    isSameStep(step, selectedStep),
+  );
+  /** Where the name of the selected stop's landmark goes, once it has space. */
+  const [landmarkPlace, setLandmarkPlace] = useState<{
+    id: string;
+    anchor: { x: number; y: number } | null;
+  } | null>(null);
   const [isStartCrowded, setIsStartCrowded] = useState(false);
+  const usesStartDot = startsAtCurrentLocation || isStartCrowded;
   const padding = useMemo(
     () => ({
       // Android adds fit padding to mapPadding; do not count overlays twice.
@@ -434,9 +567,13 @@ export default function ExperimentalItineraryMap({
     let points: ItineraryCoordinate[] | undefined;
     if (selectedStep?.kind === "ride")
       points = itinerary.ride_legs[selectedStep.index]?.geometry;
-    else if (selectedWalkLine?.length) points = selectedWalkLine;
-    // Wait until native layout is committed, as in the existing route-map camera.
-    const frame = requestAnimationFrame(() => {
+    else if (selectedWalkLine?.length)
+      points = selectedLandmark
+        ? [...selectedWalkLine, selectedLandmark.location]
+        : selectedWalkLine;
+    const mapPadding = `${headerBottom}:${sheetHeight}`;
+    const fit = () => {
+      settledPadding.current = mapPadding;
       if (points?.length) {
         const focus = validItineraryPath(points)
           ? points
@@ -455,13 +592,20 @@ export default function ExperimentalItineraryMap({
           animated: true,
         });
       } else overview();
-    });
+    };
+    if (settledPadding.current !== mapPadding) {
+      const timer = setTimeout(fit, PADDING_SETTLE_MS);
+      return () => clearTimeout(timer);
+    }
+    // Wait until native layout is committed, as in the existing route-map camera.
+    const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
   }, [
     ready,
     size,
     selectedStep,
     selectedWalkLine,
+    selectedLandmark,
     padding,
     overview,
     overviewVersion,
@@ -502,8 +646,9 @@ export default function ExperimentalItineraryMap({
         boxesOverlap(dot, markerBox(start, PIN_BOX)),
       );
       setIsStartCrowded(crowded);
+      const startIsDot = startsAtCurrentLocation || crowded;
       const shown = labels.filter(
-        (label) => showLabels || isSameStep(label.step, selectedStep),
+        (label) => showLabels || isLabelOfStep(label, selectedStep),
       );
       const visible = {
         left: SCREEN_MARGIN,
@@ -511,39 +656,70 @@ export default function ExperimentalItineraryMap({
         top: headerBottom + SCREEN_MARGIN,
         bottom: size.height - sheetHeight - SCREEN_MARGIN,
       };
-      const sides = arrangeBubbles(
-        shown.map((label) => ({
-          point: project(accessPoint(label.access)),
-          ...bubbleSize(label),
-          required: isSameStep(label.step, selectedStep),
-        })),
+      const bubbles = shown.map((label) => ({
+        point: project(accessPoint(label.access)),
+        ...bubbleSize(label),
+        required: isSameStep(label.step, selectedStep),
+      }));
+      const stops = startIsDot ? [...dots, markerBox(start, DOT_BOX)] : dots;
+      const pictures = [
+        ...(startIsDot ? [] : [markerBox(start, PIN_BOX)]),
+        markerBox(project(itinerary.destination), PIN_BOX),
         {
-          dots: crowded ? [...dots, markerBox(start, DOT_BOX)] : dots,
-          pictures: [
-            ...(crowded ? [] : [markerBox(start, PIN_BOX)]),
-            markerBox(project(itinerary.destination), PIN_BOX),
-            {
-              left: size.width - OVERVIEW_BUTTON.margin - OVERVIEW_BUTTON.size,
-              right: size.width,
-              top: headerBottom,
-              bottom:
-                headerBottom + OVERVIEW_BUTTON.margin + OVERVIEW_BUTTON.size,
-            },
-          ],
-          line: lines.flatMap((line) => sampleLine(line.map(project))),
-          visible,
+          left: size.width - OVERVIEW_BUTTON.margin - OVERVIEW_BUTTON.size,
+          right: size.width,
+          top: headerBottom,
+          bottom: headerBottom + OVERVIEW_BUTTON.margin + OVERVIEW_BUTTON.size,
         },
-      );
+      ];
+      const line = lines.flatMap((path) => sampleLine(path.map(project)));
+      const landmark = selectedLandmark && {
+        point: project(selectedLandmark.location),
+        ...landmarkSize(selectedLandmark.name),
+      };
+      const sides = arrangeBubbles(bubbles, {
+        dots: landmark
+          ? [
+              ...stops,
+              markerBox(landmark.point, {
+                width: LANDMARK_ICON_SIZE,
+                above: LANDMARK_ICON_SIZE / 2,
+                below: LANDMARK_ICON_SIZE / 2,
+              }),
+            ]
+          : stops,
+        pictures,
+        line,
+        visible,
+      });
       setBubbleSides(
         Object.fromEntries(
           shown.map((label, index) => [label.id, sides[index]]),
         ),
+      );
+      const covers = [
+        ...stops,
+        ...pictures,
+        ...bubbles.flatMap((bubble, index) => {
+          const side = sides[index];
+          return side ? [labelBox(bubble, side)] : [];
+        }),
+      ];
+      setLandmarkPlace(
+        selectedLandmark && landmark
+          ? {
+              id: selectedLandmark.id,
+              anchor: placeLandmark(landmark, { covers, line, visible }),
+            }
+          : null,
       );
     } catch {
       /* Keep labels usable if native projection is not ready. */
     }
   }, [
     labels,
+    selectedLandmark,
+    startsAtCurrentLocation,
     selectedStep,
     showLabels,
     itinerary,
@@ -565,9 +741,7 @@ export default function ExperimentalItineraryMap({
       provider={PROVIDER_GOOGLE}
       userInterfaceStyle="light"
       mapType="standard"
-      customMapStyle={
-        Platform.OS === "android" ? ANDROID_LIGHT_MAP_STYLE : MAP_STYLE
-      }
+      customMapStyle={JOURNEY_MAP_STYLE}
       // Appears only when the Explorer already allows location access.
       showsUserLocation
       showsMyLocationButton={false}
@@ -613,9 +787,9 @@ export default function ExperimentalItineraryMap({
       )}
       {itinerary.ride_legs.flatMap((ride, index) => {
         if (!validItineraryPath(ride.geometry)) return [];
-        const width = isSameStep({ kind: "ride", index }, selectedStep)
-          ? ROUTE_LINE.selectedWidth
-          : ROUTE_LINE.width;
+        const isSelected = isSameStep({ kind: "ride", index }, selectedStep);
+        const isFaded = selectedStep?.kind === "ride" && !isSelected;
+        const width = isSelected ? ROUTE_LINE.selectedWidth : ROUTE_LINE.width;
         return [
           <Polyline
             key={`${ride.variant_id}:edge`}
@@ -630,7 +804,7 @@ export default function ExperimentalItineraryMap({
             key={ride.variant_id}
             testID={`itinerary-ride-${index}`}
             coordinates={ride.geometry}
-            strokeColor={RIDE_COLORS[index]}
+            strokeColor={`${RIDE_COLORS[index]}${isFaded ? FADED_ALPHA : ""}`}
             strokeWidth={width}
             lineCap="round"
             lineJoin="round"
@@ -644,12 +818,12 @@ export default function ExperimentalItineraryMap({
         testID="explorer-location-marker"
         coordinate={itinerary.origin}
         title="Starting point"
-        visible={!isStartCrowded}
+        visible={!usesStartDot}
         variant="explorer"
         imageUrl={avatarUrl}
         avatarKey={avatarKey}
       />
-      <StartDot coordinate={itinerary.origin} visible={isStartCrowded} />
+      <StartDot coordinate={itinerary.origin} visible={usesStartDot} />
       <PictureMarker
         testID="business-destination-marker"
         coordinate={itinerary.destination}
@@ -657,15 +831,18 @@ export default function ExperimentalItineraryMap({
         variant="destination"
         imageUrl={destinationPhotoUrl}
       />
-      {arrows.flatMap((rideArrows, index) =>
-        rideArrows.map((arrow, position) => (
-          <DirectionArrow
-            key={`arrow:${index}:${position}`}
-            {...arrow}
-            visible={isSameStep({ kind: "ride", index }, selectedStep)}
-          />
-        )),
-      )}
+      {landmarks.map(({ id, name, location }) => (
+        <LandmarkLabel
+          key={`landmark:${id}`}
+          name={name}
+          location={location}
+          anchor={
+            id === selectedLandmark?.id && id === landmarkPlace?.id
+              ? landmarkPlace.anchor
+              : null
+          }
+        />
+      ))}
       {itinerary.ride_legs
         .slice(1)
         .map(
@@ -698,7 +875,8 @@ export default function ExperimentalItineraryMap({
             side={side ?? "above"}
             visible={
               isSameStep(label.step, selectedStep) ||
-              (showLabels && side !== null)
+              ((showLabels || isLabelOfStep(label, selectedStep)) &&
+                side !== null)
             }
             onPress={() => onSelectStep?.(label.step)}
           />

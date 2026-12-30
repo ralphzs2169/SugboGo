@@ -13,19 +13,30 @@ type Selection = {
   destinationName: string;
   detail?: ItineraryDetail;
 };
+type SuggestedWalk = Pick<
+  Selection,
+  "businessId" | "generation" | "search" | "destinationName"
+>;
 /** Hold a single signed selection in session memory, never in URLs or persistent storage. */
 export const useItinerarySelectionStore = create<{
   selected: Selection | null;
+  /** The search whose walk is open on the map. */
+  walk: SuggestedWalk | null;
   refresh: number;
   restart: () => void;
   select: (value: Omit<Selection, "generation">) => void;
+  selectWalk: (value: Omit<SuggestedWalk, "generation">) => void;
   hydrate: (token: string, detail: ItineraryDetail) => void;
 }>((set) => ({
   selected: null,
+  walk: null,
   refresh: 0,
-  restart: () => set((s) => ({ selected: null, refresh: s.refresh + 1 })),
+  restart: () =>
+    set((s) => ({ selected: null, walk: null, refresh: s.refresh + 1 })),
   select: (value) =>
     set({ selected: { ...value, generation: getAuthSessionGeneration() } }),
+  selectWalk: (value) =>
+    set({ walk: { ...value, generation: getAuthSessionGeneration() } }),
   hydrate: (token, detail) =>
     set((state) => ({
       selected:

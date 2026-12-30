@@ -250,7 +250,7 @@ class ExperimentalItineraryViewTests(TestCase):
             self.assertEqual(self._walk(token).status_code, 404)
         self.provider.assert_not_called()
 
-    def _use_streets(self, *lines):
+    def _use_streets(self, *lines, highway="residential"):
         """Replace the bundled walking network with these streets, which join at equal points."""
         self.network.return_value = build_network([
             {
@@ -258,7 +258,7 @@ class ExperimentalItineraryViewTests(TestCase):
                 "id": index,
                 "nodes": [hash(point) for point in line],
                 "geometry": [{"lon": longitude, "lat": latitude} for longitude, latitude in line],
-                "tags": {"highway": "residential"},
+                "tags": {"highway": highway},
             }
             for index, line in enumerate(lines)
         ])
@@ -334,10 +334,17 @@ class ExperimentalItineraryViewTests(TestCase):
         self.destination.return_value = (Point(*destination, srid=4326), 100)
         walking = self._search().data["data"]["walking"]
         self.assertEqual(walking["estimated_minutes"], 11)
-        self._use_streets([origin, (123.908, 10.308), (123.908, 10.3135), destination])
-        walking = self._search().data["data"]["walking"]
-        self.assertAlmostEqual(walking["walking_distance_meters"], 1487, delta=5)
-        self.assertEqual(walking["estimated_minutes"], 20)
+        self.assertIsNone(walking["path"])
+        line = [origin, (123.908, 10.308), (123.908, 10.3135), destination]
+        for highway, uses_footpaths in (("residential", False), ("footway", True)):
+            with self.subTest(highway=highway):
+                self._use_streets(line, highway=highway)
+                walking = self._search().data["data"]["walking"]
+                self.assertAlmostEqual(walking["walking_distance_meters"], 1487, delta=5)
+                self.assertEqual(walking["estimated_minutes"], 20)
+                # The app draws the same path that the time was measured on.
+                self.assertEqual(walking["path"]["encoded_polyline"], encode_polyline(line))
+                self.assertIs(walking["path"]["uses_footpaths"], uses_footpaths)
 
     def test_direct_one_and_two_transfer_contracts_use_directional_geometry(self):
         for latitude, longitude, codes in (
@@ -431,6 +438,28 @@ class ExperimentalItineraryViewTests(TestCase):
             self.assertEqual(self._detail(token).status_code, 410)
         response = self.client.post(self.base.replace("/21/", "/22/") + "detail/", {"selection": token})
         self.assertEqual(response.status_code, 404)
+
+    def test_search_uses_a_route_changed_outside_this_process(self):
+        """Another server process can change a route without telling this one."""
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+
+        def ride():
+            option = self._search().data["data"]["options"][0]
+            return self._detail(option["selection"]).data["data"]["ride_legs"][0]
+
+        before = ride()
+        self.assertEqual(ride()["geometry_revision"], before["geometry_revision"])
+        original = self.variants[0].JRV_GEOMETRY
+        changes = JeepneyRouteVariant.objects.filter(pk=self.variants[0].pk)
+        changes.update(JRV_GEOMETRY=LineString(
+            (123.900, 10.310), (123.910, 10.312), (123.920, 10.310), srid=4326,
+        ))
+        changed = ride()
+        self.assertNotEqual(changed["geometry_revision"], before["geometry_revision"])
+        self.assertGreater(changed["ride_distance_meters"], before["ride_distance_meters"])
+        self.assertIn(10.312, [point["latitude"] for point in changed["geometry"]])
+        changes.update(JRV_GEOMETRY=original)
+        self.assertEqual(ride()["geometry"], before["geometry"])
 
     def test_bulk_geometry_change_and_destination_move_make_selection_stale(self):
         token = self._search().data["data"]["options"][0]["selection"]
@@ -985,11 +1014,18 @@ class ExperimentalItineraryViewTests(TestCase):
         first, second = detail["ride_legs"]
         self.assertEqual(
             first["boarding"]["spot_name"],
-            {"corner": "First St. corner Main St.", "landmark": "Town Market"},
+            {
+                "corner": "First St. corner Main St.",
+                "landmark": "Town Market",
+                "landmark_location": {"latitude": 10.3102, "longitude": 123.9016},
+            },
         )
         self.assertAlmostEqual(first["boarding"]["route_position"]["longitude"], 123.9015, places=5)
         for access in (first["alighting"], second["boarding"]):
-            self.assertEqual(access["spot_name"], {"corner": "Main St. corner North Rd.", "landmark": None})
+            self.assertEqual(
+                access["spot_name"],
+                {"corner": "Main St. corner North Rd.", "landmark": None, "landmark_location": None},
+            )
         self.assertAlmostEqual(second["alighting"]["route_position"]["latitude"], 10.3278, places=5)
         # The list and the details describe the same moved spots.
         self.assertNotAlmostEqual(option["ride_distance_meters"], before["ride_distance_meters"], places=0)
@@ -1023,6 +1059,10 @@ class ExperimentalItineraryViewTests(TestCase):
         alighting = detail["ride_legs"][0]["alighting"]
         self.assertAlmostEqual(alighting["route_position"]["longitude"], 123.9174, places=5)
         self.assertEqual(alighting["spot_name"]["landmark"], "Blue gate")
+        self.assertEqual(
+            alighting["spot_name"]["landmark_location"],
+            {"latitude": 10.3102, "longitude": 123.9174},
+        )
         self.assertEqual(detail["arrival_landmark"]["access_directions"], "Enter beside the bakery.")
 
     def test_places_absence_or_failure_preserves_geometry_and_coordinates(self):

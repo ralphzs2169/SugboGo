@@ -162,6 +162,32 @@ class RemoveAdminAccessTests(AdminLeavingSetup, APITestCase):
         self.assertEqual(decision["action_label"], "Admin access removed")
         self.assertEqual(decision["entity"]["label"], self.admin.full_name)
 
+    def test_only_super_admins_can_read_why_access_was_removed(self, _send):
+        self.remove(self.admin, reason="contract_ended", note="Term finished.")
+        event = self.event(AdminActivity.Action.ADMIN_ACCESS_REMOVED, self.admin)
+        self.client.force_authenticate(self.make_user("colleague@example.com"))
+
+        detail = self.client.get(
+            reverse(
+                "unified-activity-detail",
+                args=[f"admin_activity:{event.pk}:admin_access_removed"],
+            ),
+        )
+        history = self.client.get(
+            reverse("admin-user-administrative-history", args=[self.admin.pk]),
+        )
+
+        self.assertEqual(detail.status_code, 200)
+        self.assertIsNone(detail.data["data"]["reason"])
+        self.assertEqual(detail.data["data"]["new_state"], {"status": "disabled"})
+        self.assertEqual(history.status_code, 200)
+        entry = history.data["data"]["items"][0]
+        self.assertEqual(entry["action"], "admin_access_removed")
+        self.assertEqual(entry["context"], {})
+        for response in (detail, history):
+            self.assertNotIn("Contract ended", repr(response.data))
+            self.assertNotIn("Term finished", repr(response.data))
+
     def test_reason_is_required_and_other_needs_a_note(self, _send):
         for payload in (
             {"reason": None},

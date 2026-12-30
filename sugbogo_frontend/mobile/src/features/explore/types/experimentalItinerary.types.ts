@@ -61,6 +61,8 @@ export type ItineraryWalkingSuggestion = {
   walking_distance_meters?: number;
   estimated_minutes: number;
   recommended: boolean;
+  /** The path that the time was measured on. Older servers do not send it. */
+  path?: ItineraryWalkingPath | null;
 };
 
 export type ItinerarySearchResult = ItineraryContext & {
@@ -124,6 +126,8 @@ export type ItineraryWalkingPath = {
   duration_seconds: number | null;
   encoded_polyline: string | null;
   warnings: string[];
+  /** Part of the path is away from streets, where Google Maps can miss it. */
+  uses_footpaths?: boolean;
 };
 
 type ItineraryLandmark = {
@@ -144,7 +148,12 @@ export type ItineraryAccess = {
   passenger_location_verified: boolean;
   landmark: ItineraryLandmark | null;
   /** Street corner and landmark from OpenStreetMap or the merchant. Null when neither is close. */
-  spot_name?: { corner: string | null; landmark: string | null } | null;
+  spot_name?: {
+    corner: string | null;
+    landmark: string | null;
+    /** Where the landmark is. Older servers do not send it. */
+    landmark_location?: ItineraryCoordinate | null;
+  } | null;
 };
 
 export type ItineraryRide = {

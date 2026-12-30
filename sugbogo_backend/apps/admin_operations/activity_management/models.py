@@ -309,6 +309,13 @@ class AdminActivity(models.Model):
             cls.Action.REVIEW_MODERATION_REJECTED: cls.Module.REVIEW_MODERATION,
         }
 
+    @classmethod
+    def reason_visible_to(cls, action, viewer):
+        """Limit why an Admin's access was removed to Super Admins."""
+        if action != cls.Action.ADMIN_ACCESS_REMOVED:
+            return True
+        return getattr(viewer, "USER_ROLE", None) == User.UserRole.SUPER_ADMIN
+
     @property
     def is_administrative(self):
         """Classify recorded events and known legacy actions while leaving unknown history unset."""

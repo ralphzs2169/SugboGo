@@ -42,6 +42,39 @@ function normalizeForSearch(text: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
+/** Official names, looked up by their normalized official or local name. */
+const OFFICIAL_BY_LABEL = new Map(
+  CEBU_CITY_BARANGAYS.flatMap(({ name }) =>
+    [name, LOCAL_NAMES[name] ?? name].map(
+      (label) => [normalizeForSearch(label), name] as const,
+    ),
+  ),
+);
+
+/** Returns the official barangay a detected name refers to, or "" if none does. */
+export function toOfficialBarangay(detected: string): string {
+  const label = detected.trim().replace(/^(barangay|brgy\.?)\s+/i, "");
+  return OFFICIAL_BY_LABEL.get(normalizeForSearch(label)) ?? "";
+}
+
+/**
+ * Swaps the barangay written inside an address for the newly selected one.
+ * Only a whole comma-separated part is replaced, so street names are kept.
+ */
+export function replaceAddressBarangay(
+  address: string,
+  barangay: string,
+): string {
+  const parts = address.split(",");
+  const index = parts.findLastIndex((part) => toOfficialBarangay(part) !== "");
+  if (index === -1) {
+    return address;
+  }
+
+  parts[index] = `${index > 0 ? " " : ""}${barangay}`;
+  return parts.join(",");
+}
+
 /** Filters by official or local name without accepting free-text values. */
 export function searchCebuCityBarangays(query: string) {
   const normalized = normalizeForSearch(query);

@@ -6,13 +6,13 @@ import logging
 import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from itertools import islice, pairwise
+from itertools import batched, islice, pairwise
 
 from django.conf import settings
 from django.contrib.gis.geos import LineString, Point
 from django.core import signing
 from django.db import connection
-from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound
 
 from apps.shared.services.google_maps_service import GoogleMapsService, valid_latitude_longitude
 from apps.shared.services.google_routes_service import GoogleRoutesService, GoogleWalkingStatus
@@ -32,10 +32,13 @@ from apps.transit.services.coordinate_journey_service import (
     journey_ranking_cost_meters,
     journey_route_sequence,
 )
+from apps.transit.services.coordinate_ride_measurement_service import (
+    RIDE_MEASUREMENT_BATCH_SIZE,
+    measure_journey_rides,
+)
 from apps.transit.services.coordinate_route_matching_service import (
     CoordinateRouteMatchingService,
     RoutePosition,
-    valid_route_geometries,
 )
 from apps.transit.services.direct_journey_service import DirectJourneyService
 from apps.transit.services.named_spot_service import named_ride_keys
@@ -55,13 +58,13 @@ from apps.transit.services.place_name_service import (
     SpotName,
     describe_spot,
 )
+from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.published_transit_read import PublishedTransitRead
 from apps.transit.services.route_connection_service import (
     RouteConnection,
     TransferValidationStatus,
 )
 from apps.transit.services.transfer_graph_publication_service import publication_enabled
-from apps.transit.services.transit_spatial_validation_service import TransitSpatialValidationService
 from apps.transit.services.walkable_spot_service import RouteLine, WalkableSpots
 from apps.transit.services.walking_network_service import WalkingPath, walking_network
 from apps.transit.transfer_graph_models import TransferGraphActiveRevision
@@ -167,9 +170,7 @@ def _variant_rows(rows, *, rejected_geometries=None):
     saw_row = False
     for variant_id, geometry, code, origin_name, destination_name in rows:
         saw_row = True
-        try:
-            TransitSpatialValidationService.validate_geometry(geometry)
-        except ValidationError:
+        if not isinstance(geometry, LineString) or not prepared_route(geometry).is_valid_path:
             if rejected_geometries is not None:
                 rejected_geometries[variant_id] = geometry
             continue
@@ -178,7 +179,7 @@ def _variant_rows(rows, *, rejected_geometries=None):
             code=code,
             origin_name=origin_name,
             destination_name=destination_name,
-            revision=_digest([geometry.hexewkb.decode(), code]),
+            revision=_digest([prepared_route(geometry).hexewkb, code]),
         )
     if saw_row:
         _apply_route_evidence(variants)
@@ -408,14 +409,15 @@ def _without_short_rides(journeys):
     ]
 
 
-def _walking_suggestion(distance_meters, walking_meters, options):
+def _walking_suggestion(distance_meters, walk, options):
     """Offer a short walk and recommend it when no suggested ride is estimated to be faster."""
-    minutes = walking_meters / WALKING_METERS_PER_MINUTE
+    minutes = walk.meters / WALKING_METERS_PER_MINUTE
     if minutes > MAXIMUM_WALKING_SUGGESTION_MINUTES:
         return None
     return {
         "straight_line_distance_meters": distance_meters,
-        "walking_distance_meters": walking_meters,
+        "walking_distance_meters": walk.meters,
+        "path": walk.path,
         "estimated_minutes": max(1, math.ceil(minutes)),
         "recommended": all(
             minutes <= option["result"].journey.estimated_minutes
@@ -529,14 +531,16 @@ def _build_journeys(
     limits,
 ):
     """Measure itineraries at exact ride positions, or return None for one with an unusable ride."""
-    measurements = CoordinateRouteMatchingService.measure_rides(
-        route_geometries={
-            variant_id: variants[variant_id].geometry
-            for variant_id in {key[0] for keys in itineraries for key in keys}
-        },
-        rides=list(dict.fromkeys(key for keys in itineraries for key in keys)),
-        minimum_ride_distance_meters=limits.minimum_ride_distance_meters,
-    )
+    measurements = {}
+    for batch in batched(
+        dict.fromkeys(key for keys in itineraries for key in keys),
+        RIDE_MEASUREMENT_BATCH_SIZE,
+    ):
+        measurements.update(measure_journey_rides(
+            route_geometries={key[0]: variants[key[0]].geometry for key in batch},
+            rides=batch,
+            minimum_ride_distance_meters=limits.minimum_ride_distance_meters,
+        ))
     rides = [
         _build_legs(keys, measurements, variants) if all(key in measurements for key in keys) else None
         for keys in itineraries
@@ -562,8 +566,8 @@ def _build_legs(keys, measurements, variants):
         legs.append(CoordinateRideLeg(
             variant_id=variant_id,
             jeepney_route_code=variants[variant_id].code,
-            boarding_position=RoutePosition(Point(*line.coords[0], srid=4326), boarding),
-            alighting_position=RoutePosition(Point(*line.coords[-1], srid=4326), alighting),
+            boarding_position=RoutePosition(Point(*line[0], srid=4326), boarding),
+            alighting_position=RoutePosition(Point(*line[-1], srid=4326), alighting),
             ride_geometry=line,
             ride_distance_meters=distance,
         ))
@@ -743,6 +747,7 @@ def _spot_names(journey, arrival):
         names[final.coords] = SpotName(
             corner=current.corner if current else None,
             landmark=arrival.BLMK_NAME,
+            landmark_point=arrival.BLMK_POINT,
         )
     return names
 
@@ -878,7 +883,7 @@ class ExperimentalItineraryService:
             )
         evidence = _access_evidence(variants)
         limits = CoordinateJourneySearchLimits(max_transfers=max_transfers)
-        geometries = valid_route_geometries({
+        geometries = usable_route_geometries({
             variant_id: variant.geometry
             for variant_id, variant in variants.items()
         })
@@ -1062,7 +1067,7 @@ class ExperimentalItineraryService:
             "options": options,
             "walking": _walking_suggestion(
                 walking_distance,
-                walks.meters(origin, destination, walking_distance),
+                walks.walk(origin, destination, walking_distance),
                 options,
             ),
             "reason": reason,

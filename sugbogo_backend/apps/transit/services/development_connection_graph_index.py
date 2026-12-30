@@ -1,7 +1,6 @@
 """Publish and read directional pair ranges in a completed development graph."""
 
 import hashlib
-import io
 import json
 import math
 import os
@@ -19,6 +18,7 @@ from apps.transit.services.development_connection_graph_service import (
     digest,
     read_json,
 )
+from apps.transit.services.prepared_route_service import prepared_route
 from apps.transit.services.route_connection_pair_builder import PAIR_RETAINED_CONNECTIONS
 from apps.transit.services.route_connection_service import (
     MAXIMUM_PROVISIONAL_TRANSFER_DISTANCE_METERS,
@@ -420,7 +420,7 @@ class DevelopmentConnectionGraphIndex:
         """Require every supplied variant to match its identity in this revision."""
         self._source.check_current()
         for variant_id, geometry in route_geometries.items():
-            identity = (route_codes[variant_id], geometry.hexewkb.decode())
+            identity = (route_codes[variant_id], prepared_route(geometry).hexewkb)
             if self._source.variants.get(variant_id) != identity:
                 raise ValueError(f"Route variant {variant_id} does not match the graph revision.")
 
@@ -511,8 +511,11 @@ class DevelopmentConnectionGraphIndex:
         raw = self.read_block(from_variant_id, to_variant_id)
         pair = (from_variant_id, to_variant_id)
         previous = None
-        for line in io.BytesIO(raw):
-            row = json.loads(line)
+        # One read of the whole block is much faster than one for each line.
+        rows = json.loads(b"[" + raw.rstrip(b"\n").replace(b"\n", b",") + b"]")
+        if len(rows) != self.block(*pair).count:
+            raise ValueError("Indexed graph block has an unexpected number of connections.")
+        for row in rows:
             order = _record_order(row, pair)
             if previous is not None and order <= previous:
                 raise ValueError("Duplicate or unordered connection in indexed graph block.")

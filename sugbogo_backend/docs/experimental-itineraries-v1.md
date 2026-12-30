@@ -16,7 +16,7 @@ Send `latitude`, `longitude`, and optional integer `max_transfers` from 0 to 2, 
 
 The `data` object contains `business_id`, `origin`, `destination`, `max_transfers`, `options`, nullable `walking`, `reason`, `validation_stage`, and `coverage`. Coordinate objects use `latitude` and `longitude`. Each option contains `selection`, `rank`, ordered `route_sequence`, `alternative_routes`, `transfer_count`, `route_alignment_status`, `passenger_access_verified`, `passenger_ready`, `has_blocking_evidence`, ordered `walking_statuses`, and the distance and ranking fields listed below.
 
-`alternative_routes` holds one list for each ride, with the other route codes a passenger can take for that ride. `walking` describes walking the whole trip, with `straight_line_distance_meters`, `estimated_minutes`, and `recommended`. It is null when the walk is estimated to take more than 20 minutes. `recommended` is true when no suggested ride is estimated to be faster.
+`alternative_routes` holds one list for each ride, with the other route codes a passenger can take for that ride. `walking` describes walking the whole trip, with `straight_line_distance_meters`, `walking_distance_meters`, `estimated_minutes`, `recommended`, and a nullable `path` with the same fields as the `path` of a detail walk. It is null when the walk is estimated to take more than 20 minutes. `recommended` is true when no suggested ride is estimated to be faster.
 
 An empty search returns one of `no_route_near_origin`, `no_route_near_destination`, `no_forward_journey`, `candidate_excluded_by_validation`, `search_incomplete`, or `walking_is_shorter`. The last one means that rides exist, but the trip is at most a five-minute walk and every ride needs at least as much walking. `no_route_near_origin` and `no_route_near_destination` indicate a missing nearby projected endpoint. A validation exclusion carries `validation_stage` equal to `minimum_ride_distance` or `spatial`. Spatial diagnostics report a nearby endpoint available only on excluded geometry, or a forward direct ride on an excluded line. Those lines never become options. An interrupted search with completed options returns them and records the interruption under `coverage`.
 
@@ -34,11 +34,26 @@ Search retains the best geometric representative of each route sequence, so the 
 
 ### Walking network
 
-`apps/transit/data/metro_cebu_walkways.bin.gz` holds the public streets, alleys and footpaths of Metro Cebu from OpenStreetMap, under the ODbL. Clients must credit OpenStreetMap contributors wherever they show its paths. Private ways, driveways and closed gates are excluded, and isolated pieces shorter than 1 km are dropped. The server loads it once per process. Run `python manage.py generate_walking_network` to refresh the file, then check a few known walks and commit it. The command does not use the database.
+`apps/transit/data/metro_cebu_walkways.bin.gz` holds the public streets, alleys and footpaths of Metro Cebu from OpenStreetMap, under the ODbL. Clients must credit OpenStreetMap contributors wherever they show its paths. Private ways, driveways and closed gates are excluded, and isolated pieces shorter than 1 km are dropped. The file marks footpaths that are not sidewalks or crossings. The server loads it once per process. Run `python manage.py generate_walking_network` to refresh the file, then check a few known walks and commit it. The command does not use the database.
 
 Search finds routes within 500 straight-line meters of each end of the trip. It then compares places every 25 meters along the first and last route, refined to 5 meters, and moves the first boarding spot and the final drop-off to the place with the shortest walking and riding time. A move keeps at least 375 meters of the ride, or the current length of a shorter ride. A spot stays when reviewed evidence covers it, when the drop-off is within 75 meters of the merchant's approved arrival landmark, or when no mapped street is within 100 meters of that end of the trip. Transfer spots do not move here.
 
 `walking_distance_meters` is the distance along streets in options, walks, totals and the walking suggestion. Off the network it is the straight line times 1.3, and beyond 2,000 meters it is at least 2,000. Transfer walks shorter than 50 straight-line meters always use the estimate. The `straight_line_` fields remain for older clients. Volunteers map OpenStreetMap, so a path can be missing or closed in reality.
+
+### Data kept in memory
+
+Each server process keeps these results between searches. No setting, database table or shared cache is involved.
+
+| Data | Limit | When it is replaced |
+| --- | --- | --- |
+| Checked and measured route lines | 256 lines | A search reads every route from the database and finds saved results by the exact contents of the line. An edited line has different contents, so every process prepares it again on its next search. |
+| Checked transfer connections | 300,000 connections, about 17 MB | The key holds the graph revision, block, route codes, both prepared lines and the transfer limits. A change to any of them reads the connections again. |
+
+Search reads the transfer connections of a pair of routes once, after the block passes its checksum. The candidate, record and byte budgets still count every use, so saved data does not change which trips a search considers.
+
+Search estimates ride lengths from the prepared lines and measures in PostGIS only the transfer trips that can still reach the shortlist. Each estimate has a stated maximum error. A trip is dropped only when it loses even with the error in its favor, and a ride close to the 25-meter minimum is always measured. The results are the same as when every ride is measured.
+
+When a web server starts, it loads the walking network, place names, routes and transfer graph in the background (`itinerary_preload_service.py`). It accepts requests meanwhile. If something cannot be loaded, the server logs a warning and still starts, and searches report their usual errors. Celery workers and management commands do not load this data.
 
 ### Ranking and spots
 
@@ -63,7 +78,7 @@ Send `selection` from the search response. The signed token is valid for ten min
 The `data` object contains `business_id`, `origin`, `destination`, `max_transfers`, `rank`, `transfer_count`, `route_alignment_status`, `passenger_access_verified`, `passenger_ready`, `has_blocking_evidence`, `ride_legs`, `transfers`, `access_walk`, `egress_walk`, nullable `arrival_landmark`, and `totals`. `arrival_landmark` is the merchant's approved arrival point with its `access_directions`.
 
 - Each ride contains `variant_id`, `geometry_revision`, `route_code`, `alternative_route_codes`, `route_alignment_status`, nullable `route_provenance`, recorded `direction` labels with `from` and `toward`, `boarding`, `alighting`, `ride_distance_meters`, and ordered `geometry` coordinates.
-- Each access object contains a `route_position` coordinate with `fraction`, a nullable `access_coordinate`, `coordinate_status`, `permission`, `passenger_location_verified`, a nullable `landmark`, and a nullable `spot_name` with nullable `corner` and `landmark` names. Google is asked for a `landmark` only when `spot_name` is null. Landmarks include `place_id`, `name`, `address`, `location`, `distance_meters`, `source`, and provider `attributions` with `name` and `url`.
+- Each access object contains a `route_position` coordinate with `fraction`, a nullable `access_coordinate`, `coordinate_status`, `permission`, `passenger_location_verified`, a nullable `landmark`, and a nullable `spot_name` with nullable `corner` and `landmark` names and a nullable `landmark_location` coordinate for that landmark. The landmark is within 150 meters when the spot has a corner, and within 75 meters when the landmark alone names the spot. Google is asked for a `landmark` only when `spot_name` is null. Landmarks include `place_id`, `name`, `address`, `location`, `distance_meters`, `source`, and provider `attributions` with `name` and `url`.
 - Each transfer contains `from_variant_id`, `to_variant_id`, `validation_status`, `passenger_access_verified`, `passenger_ready`, `centerline_gap_meters`, `alighting_route_fraction`, `boarding_route_fraction`, and `walk`. The transfer coordinates are in the adjacent ride access objects and the walk endpoints.
 - Each walk contains nullable `from` and `to` coordinates, a nullable `path_token` for the Walk endpoint, a nullable `path`, `walking_distance_meters`, `status`, nullable `diagnostic_code`, `straight_line_distance_meters`, `estimated_minutes` (this walk's unrounded share of the trip's estimated time), nullable `mapped_distance_meters`, nullable `duration_seconds` and `encoded_polyline`, nullable `provider_start` and `provider_end` coordinates, nullable `source`, and `warnings`. Diagnostic codes distinguish conditions such as missing or displaced provider endpoints, missing provider configuration, and provider request failures. The API does not return raw provider errors. Mapped fields remain null in the geometry-first guide. Straight-line fields are explicitly estimated distances.
 - Search options and detail totals use `mapped_walking_distance_meters` (nullable if any walk lacks a usable path), `straight_line_walking_distance_meters`, `ride_distance_meters`, `transfer_penalty_meters`, `ranking_cost_meters`, and `estimated_minutes`.
@@ -72,7 +87,7 @@ The existing error envelope carries invalid inputs as 400, unauthenticated reque
 
 Detail enriches boarding and alighting areas for each selected ride, including both sides of transfers, through the existing Google Places service. Up to six exact-coordinate lookups share the existing 12-second provider scheduling window. Duplicate coordinates reuse request-local results. Missing landmarks and Places failures leave the itinerary available. No provider content is retained between requests.
 
-Walks use the bundled OpenStreetMap network described under Walking network. `path` has the same fields as the Walk response and is null when the walk is shorter than 50 meters, longer than 2,000 meters, or not on the network. The app then asks the Walk endpoint, which uses Google.
+Walks use the bundled OpenStreetMap network described under Walking network. `path` has the same fields as the Walk response and is null when the walk is shorter than 50 meters, longer than 2,000 meters, or not on the network. It also has `uses_footpaths`, which is true when at least 20 meters are on footpaths away from streets. Google Maps can miss those, so its route can be much longer, and the app must say so wherever it links to Google Maps. Without a path, the app asks the Walk endpoint, which uses Google.
 
 ### Walk
 
@@ -120,7 +135,7 @@ EXPERIMENTAL_ITINERARY_GRAPH_REVISION=c15b848f53be340855e5f5edc8376c404ce87f4f6d
 EXPERIMENTAL_ITINERARY_GRAPH_SHA256=c0d5094a143728873cd99fc8bb50d34be8513abd241f834f093c157e9e2b6b40
 ```
 
-The graph lives at `.connection-graphs/<revision>/` and must already have its verified `graph.pair-index`, `inventory.json`, `complete.json`, and `graph.jsonl`. No graph generation runs in an API request. Compact metadata is reused within a worker. Sidecar identity changes trigger a metadata reload; graph/inventory/manifest changes invalidate a cached reader. Each selected block is authenticated before its records are reconstructed. Requests do not hash or load the complete graph.
+The graph lives at `.connection-graphs/<revision>/` and must already have its verified `graph.pair-index`, `inventory.json`, `complete.json`, and `graph.jsonl`. No graph generation runs in an API request. Compact metadata is reused within a worker. Sidecar identity changes trigger a metadata reload; graph/inventory/manifest changes invalidate a cached reader. Each selected block is authenticated before its records are reconstructed. Later searches in the same worker can reuse the reconstructed records, as described under Data kept in memory. Requests do not hash or load the complete graph.
 
 Activation requires `DEBUG=True`, a loopback PostgreSQL host, and a connected server whose `inet_server_addr()` is loopback. Nonlocal or nondebug use, missing pins/artifacts, incompatible inventory, and corrupted selected data return HTTP 503 with `ITINERARY_GRAPH_UNAVAILABLE`. There is no live-discovery fallback when this opt-in fails. Disabling the switch restores the existing live-discovery path. This is development configuration, not a production deployment option.
 

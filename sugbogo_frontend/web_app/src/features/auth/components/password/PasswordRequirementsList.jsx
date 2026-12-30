@@ -14,7 +14,7 @@ export default function PasswordRequirementsList({
   const requirements = getPasswordRequirements(password, confirmPassword);
 
   return (
-    <ul className="space-y-1.5 rounded-lg border border-gray-100 bg-gray-50 p-3.5">
+    <ul className="space-y-1.5 rounded-lg border border-stroke bg-surface p-3.5">
       {requirements.map(({ id, label, met }) => (
         <PasswordRequirementItem key={id} label={label} met={met} />
       ))}

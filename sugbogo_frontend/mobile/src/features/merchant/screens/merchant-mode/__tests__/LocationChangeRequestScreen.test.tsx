@@ -242,6 +242,28 @@ describe("Location change request form", () => {
     expect(useLocationChangeDraftStore.getState().location).toBeNull();
   });
 
+  it("updates the barangay written inside the address", async () => {
+    mockProfile.mockReturnValue({
+      ...mockProfile(),
+      business: {
+        ...business,
+        location: { ...business.location, address: "Gorordo Ave, Lahug" },
+      },
+    });
+    const screen = await render(<LocationChangeRequestScreen />);
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("Gorordo Ave, Lahug")).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText("Barangay"), "Mabolo");
+    });
+    expect(screen.getByDisplayValue("Gorordo Ave, Mabolo")).toBeTruthy();
+    expect(useLocationChangeDraftStore.getState().location).toMatchObject({
+      address: "Gorordo Ave, Mabolo",
+      barangay: "Mabolo",
+    });
+  });
+
   it("keeps a review-only reason when returning to address editing", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
     await waitFor(() =>

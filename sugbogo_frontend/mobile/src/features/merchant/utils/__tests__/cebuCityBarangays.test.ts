@@ -1,7 +1,9 @@
 import reference from "../../constants/registration/cebuCityBarangays.json";
 import {
   isCebuCityBarangay,
+  replaceAddressBarangay,
   searchCebuCityBarangays,
+  toOfficialBarangay,
 } from "../cebuCityBarangays";
 import {
   buildLocationChangePayload,
@@ -145,6 +147,32 @@ describe("Cebu City PSA barangay reference", () => {
     ]);
   });
 
+  it.each([
+    ["Gorordo Ave, Lahug", "Gorordo Ave, Mabolo"],
+    ["Gorordo Ave, Unit 2, brgy. lahug", "Gorordo Ave, Unit 2, Mabolo"],
+    ["Escario St, Kamputhaw", "Escario St, Mabolo"],
+    [
+      "Gorordo Ave, Lahug, Cebu City, Cebu",
+      "Gorordo Ave, Mabolo, Cebu City, Cebu",
+    ],
+    ["Lahug Road", "Lahug Road"],
+    ["", ""],
+  ])("updates the barangay inside the address %s", (address, expected) => {
+    expect(replaceAddressBarangay(address, "Mabolo")).toBe(expected);
+  });
+
+  it.each([
+    ["Lahug", "Lahug"],
+    ["Barangay Lahug", "Lahug"],
+    ["Kamputhaw", "Camputhaw"],
+    ["Sto. Ni\u00f1o", "Central"],
+    ["Pit-Os", "Pit-os"],
+    ["Subangdaku", ""],
+    ["", ""],
+  ])("matches the detected barangay %s to %s", (detected, official) => {
+    expect(toOfficialBarangay(detected)).toBe(official);
+  });
+
   it("does not accept a local name as the saved value", () => {
     expect(isCebuCityBarangay("Kamputhaw")).toBe(false);
     expect(searchCebuCityBarangays("...")).toEqual([]);
@@ -170,7 +198,7 @@ describe("Cebu City PSA barangay reference", () => {
     }
   });
 
-  it("preserves the pin in payloads and clears the barangay after map confirmation", () => {
+  it("preserves the pin in payloads and fills in the barangay detected for the new pin", () => {
     const location = {
       latitude: 10.31,
       longitude: 123.89,
@@ -192,7 +220,27 @@ describe("Cebu City PSA barangay reference", () => {
       streetAddress: "New street",
       isWithinServiceArea: true,
     };
-    expect(selectedLocationProposal(selected, location).barangay).toBe("");
+    expect(
+      selectedLocationProposal(
+        {
+          ...selected,
+          barangay: "Kamputhaw",
+          formattedAddress: "Escario St, Kamputhaw, Cebu City",
+        },
+        location,
+      ),
+    ).toMatchObject({
+      barangay: "Camputhaw",
+      address: "Escario St, Camputhaw, Cebu City",
+    });
+    for (const undetected of ["", "Subangdaku"]) {
+      expect(
+        selectedLocationProposal(
+          { ...selected, barangay: undetected },
+          location,
+        ).barangay,
+      ).toBe("");
+    }
     expect(location.barangay).toBe("Lahug");
   });
 });

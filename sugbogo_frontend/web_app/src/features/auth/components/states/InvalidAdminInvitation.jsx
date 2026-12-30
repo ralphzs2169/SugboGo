@@ -14,11 +14,11 @@ export default function InvalidAdminInvitation({ retryable = false, onRetry }) {
         <LinkExpiredIllustration />
       </div>
 
-      <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+      <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
         {retryable ? "Unable to Verify Invitation" : "Invitation Unavailable"}
       </h1>
 
-      <p className="mt-4 text-sm leading-6 text-gray-500 sm:text-base">
+      <p className="mt-4 text-sm leading-6 text-text-secondary sm:text-base">
         {retryable
           ? "We could not verify this invitation right now. Please try again."
           : "This invitation link is invalid or has expired. Contact your administrator for a new invitation."}

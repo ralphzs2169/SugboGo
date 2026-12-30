@@ -6,6 +6,7 @@ import { theme } from "@/constants/theme";
 import type { ItinerarySearchResult } from "../../types/experimentalItinerary.types";
 
 export const RIDE_COLORS = [theme.extends.colors.brand, "#2693FF", "#15803D"];
+export const WALK_COLOR = "#6B7280";
 /** Keep route-leg identity consistent across compact badges and journey connectors. */
 export function RouteBadge({
   code,
@@ -37,6 +38,26 @@ export function RouteBadge({
         className={compact ? "text-xs text-white" : "text-sm text-white"}
       >
         {code}
+      </AppText>
+    </View>
+  );
+}
+/** Mark a trip on foot where a jeepney trip shows its routes, in the color of walks on the map. */
+export function WalkBadge() {
+  return (
+    <View
+      style={{ backgroundColor: WALK_COLOR }}
+      className="flex-row items-center gap-1 rounded-md px-2 py-1"
+    >
+      <MaterialCommunityIcons
+        name="walk"
+        size={12}
+        color="#FFFFFF"
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+      <AppText weight="extrabold" className="text-xs text-white">
+        Walk
       </AppText>
     </View>
   );
@@ -76,17 +97,14 @@ export function ItineraryCoverageNotice({
   const incomplete = Boolean(
     partial || c.incomplete_reason || c.alternatives_unchecked,
   );
-  const messages = [];
-  if (partial) messages.push("Some routes are not included in this preview.");
-  // Reaching a search limit is normal, so do not present it as a problem.
-  if (incomplete) messages.push("Other routes may also be available.");
-  return messages.length ? (
+  // A partial search is normal, so say only what it means for the passenger.
+  return incomplete ? (
     <AppText
       testID="itinerary-search-coverage"
       className="text-center text-xs leading-5 text-text-secondary"
       accessibilityLiveRegion="polite"
     >
-      {messages.join(" ")}
+      Other jeepney routes may also be available.
     </AppText>
   ) : null;
 }

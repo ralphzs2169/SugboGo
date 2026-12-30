@@ -30,7 +30,7 @@ type Props = {
 
 /**
  * Selects one official Cebu City barangay in a searchable, keyboard-aware sheet.
- * Selection updates only the address field; the confirmed map pin stays intact.
+ * Selection never moves the confirmed map pin.
  */
 export default function BarangaySelect({
   value,
@@ -74,8 +74,9 @@ export default function BarangaySelect({
         }}
       />
       <AppText className="-mt-4 mb-5 text-xs leading-5 text-text-secondary">
-        Select the barangay for your pinned location. Select it again after
-        changing the pin.
+        {isCebuCityBarangay(value)
+          ? "Check that this matches your pinned location."
+          : "Select the barangay for your pinned location."}
       </AppText>
 
       {/* Search and official options */}

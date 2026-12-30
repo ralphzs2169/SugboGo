@@ -89,6 +89,16 @@ class PlaceNameTests(SimpleTestCase):
         with patch.object(place_name_service, "place_indexes", return_value=(PlaceIndex(), PlaceIndex())):
             self.assertIsNone(describe_spot(Point(123.9, 10.3, srid=4326)))
 
+    def test_a_corner_allows_a_farther_landmark(self):
+        # The landmark is about 111 meters away.
+        landmarks = PlaceIndex([Place(123.9, 10.301, "Town Market")])
+        corners = PlaceIndex([Place(123.9, 10.3, "First St. corner Main St.")])
+        spot = Point(123.9, 10.3, srid=4326)
+        with patch.object(place_name_service, "place_indexes", return_value=(corners, landmarks)):
+            self.assertEqual(describe_spot(spot).landmark, "Town Market")
+        with patch.object(place_name_service, "place_indexes", return_value=(PlaceIndex(), landmarks)):
+            self.assertIsNone(describe_spot(spot))
+
 
 class NamedRideKeyTests(SimpleTestCase):
     """Use an east-west route where 0.0001 degrees is about 11 meters."""

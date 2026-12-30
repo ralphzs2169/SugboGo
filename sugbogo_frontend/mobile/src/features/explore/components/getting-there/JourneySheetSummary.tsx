@@ -40,6 +40,19 @@ export default function JourneySheetSummary({
     : null;
   const routes = ride_legs.map((leg) => leg.route_code).join(" then ");
 
+  const badges = (
+    <View className="flex-row flex-wrap items-center gap-1">
+      {ride_legs.map((leg, index) => (
+        <View key={leg.variant_id} className="flex-row items-center gap-1">
+          {index > 0 && (
+            <AppText className="text-xs text-text-secondary">→</AppText>
+          )}
+          <RouteBadge code={leg.route_code} index={index} compact />
+        </View>
+      ))}
+    </View>
+  );
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -50,29 +63,29 @@ export default function JourneySheetSummary({
       className="cursor-pointer border-b border-border-primary px-5 pb-3"
     >
       <View className="flex-row items-center justify-between gap-3">
-        <AppText weight="bold" className="min-w-0 flex-1 text-base">
+        <AppText
+          weight="bold"
+          className={expanded ? "text-base" : "min-w-0 flex-1 text-base"}
+        >
           {title}
         </AppText>
+        {/* One row leaves more of the open sheet for the steps. */}
+        {expanded && <View className="min-w-0 flex-1">{badges}</View>}
         <MaterialCommunityIcons
           name={expanded ? "chevron-down" : "chevron-up"}
           size={24}
           color={theme.extends.colors.text.secondary}
         />
       </View>
-      {timeNote && (
+      {timeNote && !expanded && (
         <AppText className="text-xs text-text-secondary">{timeNote}</AppText>
       )}
-      <View className="mt-2 flex-row flex-wrap items-center gap-1">
-        {ride_legs.map((leg, index) => (
-          <View key={leg.variant_id} className="flex-row items-center gap-1">
-            {index > 0 && (
-              <AppText className="text-xs text-text-secondary">→</AppText>
-            )}
-            <RouteBadge code={leg.route_code} index={index} compact />
-          </View>
-        ))}
-      </View>
-      <AppText className="mt-2 text-xs text-text-secondary">{facts}</AppText>
+      {!expanded && <View className="mt-2">{badges}</View>}
+      <AppText
+        className={`${expanded ? "mt-1" : "mt-2"} text-xs text-text-secondary`}
+      >
+        {facts}
+      </AppText>
     </Pressable>
   );
 }

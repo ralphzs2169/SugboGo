@@ -1,7 +1,9 @@
 """Translate verified artifact identities to current managed route variants."""
 
 from collections import defaultdict
-from dataclasses import replace
+
+from apps.transit.services.prepared_route_service import prepared_route
+from apps.transit.services.route_connection_service import RouteConnection
 
 
 class ManagedDevelopmentConnectionIndex:
@@ -17,7 +19,7 @@ class ManagedDevelopmentConnectionIndex:
         """Require an unambiguous exact match for every graph direction."""
         self.index = index
         self.identities = {
-            variant_id: (route_codes[variant_id], geometry.hexewkb.decode())
+            variant_id: (route_codes[variant_id], prepared_route(geometry).hexewkb)
             for variant_id, geometry in route_geometries.items()
         }
         managed = defaultdict(list)
@@ -57,7 +59,7 @@ class ManagedDevelopmentConnectionIndex:
     ):
         """Reject changed request identities while preserving extra direct routes."""
         identities = {
-            variant_id: (route_codes[variant_id], geometry.hexewkb.decode())
+            variant_id: (route_codes[variant_id], prepared_route(geometry).hexewkb)
             for variant_id, geometry in route_geometries.items()
         }
         if identities != self.identities:
@@ -103,8 +105,11 @@ class ManagedDevelopmentConnectionIndex:
             self.managed_to_graph[target],
             **bounds,
         ):
-            yield replace(
-                connection,
+            yield RouteConnection(
                 from_variant_id=source,
                 to_variant_id=target,
+                alighting_position=connection.alighting_position,
+                boarding_position=connection.boarding_position,
+                straight_line_distance_meters=connection.straight_line_distance_meters,
+                validation_status=connection.validation_status,
             )

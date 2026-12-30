@@ -14,6 +14,19 @@ export function spotPhrase(access: ItineraryAccess, fallback: string): string {
   return landmark ? `near ${landmark}` : fallback;
 }
 
+/** Find the landmark that the steps name for a spot, when its position is known. */
+export function spotLandmark(access: ItineraryAccess) {
+  const { spot_name: spot, landmark } = access;
+  if (spot?.landmark)
+    return spot.landmark_location
+      ? { name: spot.landmark, location: spot.landmark_location }
+      : null;
+  // The steps name this one only when the spot has no street corner.
+  return landmark && !spot?.corner
+    ? { name: landmark.name, location: landmark.location }
+    : null;
+}
+
 /** Name the place to walk to, without the "at" used when boarding or getting off. */
 export function spotDestination(
   access: ItineraryAccess,

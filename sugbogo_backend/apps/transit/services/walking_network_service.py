@@ -42,6 +42,8 @@ class WalkingPath:
 
     points: list[tuple[float, float]]
     meters: float
+    # The part on footpaths away from streets, which other maps can miss.
+    footpath_meters: float = 0.0
 
 
 class WalkingNetwork:
@@ -54,6 +56,8 @@ class WalkingNetwork:
         "edge_points": "I",
         "edge_nodes": "I",
         "edge_centimeters": "I",
+        # 1 for a footpath away from streets, and 0 for everything else.
+        "edge_footpaths": "B",
         "node_offsets": "I",
         "node_edges": "I",
         "cell_offsets": "I",
@@ -236,20 +240,38 @@ class WalkingReach:
             return None
         if node < 0:
             points = self._between(self.start, end)
+            footpath_meters = self._footpath_meters(end.edge, abs(end.along - self.start.along))
         else:
             pieces = [self._to_node(end, node)[::-1]]
+            footpath_meters = self._footpath_meters(end.edge, self._meters_to_node(end, node))
             while (edge := self.arrivals[node]) >= 0:
                 first, last = self._nodes(edge)
                 line = self._line(edge)
+                footpath_meters += self._footpath_meters(edge, self.network.meters(edge))
                 pieces.append(line if last == node else line[::-1])
                 node = first if last == node else last
             pieces.append(self._to_node(self.start, node))
+            footpath_meters += self._footpath_meters(
+                self.start.edge, self._meters_to_node(self.start, node),
+            )
             points = [point for piece in reversed(pieces) for point in piece]
         points = [
             point for index, point in enumerate(points)
             if index == 0 or point != points[index - 1]
         ]
-        return WalkingPath(points=points, meters=meters)
+        return WalkingPath(points=points, meters=meters, footpath_meters=footpath_meters)
+
+    def _footpath_meters(self, edge, meters):
+        """Count a distance on an edge only when the edge is a footpath."""
+        return meters if self.network.edge_footpaths[edge] else 0.0
+
+    def _meters_to_node(self, snap, node):
+        """Return the distance from a snapped place to a junction of its own edge."""
+        first, last = self._nodes(snap.edge)
+        rest = self.network.meters(snap.edge) - snap.along
+        if first == last:
+            return min(snap.along, rest)
+        return snap.along if node == first else rest
 
     def _line(self, edge):
         points = self.network.edge_points

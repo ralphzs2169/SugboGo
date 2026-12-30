@@ -11,7 +11,7 @@ function LoginIllustration() {
     <>
       <div className="w-full flex items-center gap-3 shrink-0">
         <img src={SugboGoLogo} alt="SugboGo Logo" className="h-8 w-auto" />
-        <div className="font-bold text-gray-900 text-lg">
+        <div className="font-bold text-text-primary text-lg">
           <SugboGoText includeAdmin />
         </div>
       </div>
