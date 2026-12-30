@@ -1,5 +1,8 @@
 import BarangaySelect from "../../components/registration/location/BarangaySelect";
-import { isCebuCityBarangay } from "../../utils/cebuCityBarangays";
+import {
+  isCebuCityBarangay,
+  replaceAddressBarangay,
+} from "../../utils/cebuCityBarangays";
 import MerchantBusinessStatusNotice from "../../components/business-profile/MerchantBusinessStatusNotice";
 import { router, type Href } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -168,7 +171,14 @@ export default function LocationChangeRequestScreen() {
       return;
     }
 
-    setLocation({ ...location, [field]: value });
+    setLocation({
+      ...location,
+      // The saved address text can also contain the barangay.
+      ...(field === "barangay" && {
+        address: replaceAddressBarangay(location.address, value),
+      }),
+      [field]: value,
+    });
     setFieldErrors((errors) => ({ ...errors, [field]: "" }));
     setFormError(undefined);
   }

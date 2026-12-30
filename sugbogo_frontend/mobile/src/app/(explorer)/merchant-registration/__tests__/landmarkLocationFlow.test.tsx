@@ -256,6 +256,37 @@ describe("merchant registration landmark location flow", () => {
     client.clear();
   });
 
+  it.each([
+    ["Lahug", "Lahug"],
+    ["Kamputhaw", "Camputhaw"],
+    ["Subangdaku", ""],
+    ["", ""],
+  ])(
+    "fills in the barangay detected as %s with %s",
+    async (detected, expected) => {
+      (searchNearbyLandmarksService as jest.Mock).mockResolvedValue({
+        success: true,
+        data: { landmarks: [] },
+      });
+      const client = createQueryClient();
+      const screen = await render(<BusinessLocationPickerPage />, {
+        wrapper: createWrapper(client),
+      });
+      await act(async () => {
+        (LocationPickerScreen as jest.Mock).mock.lastCall[0].onConfirm(
+          { ...businessLocation, barangay: detected },
+          false,
+        );
+      });
+      await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+      expect(
+        useMerchantRegistrationStore.getState().selectedAddress?.barangay,
+      ).toBe(expected);
+      await screen.unmount();
+      client.clear();
+    },
+  );
+
   it("opens the custom picker without refetching or replacing selections", async () => {
     const customLandmark = {
       id: "custom-1",

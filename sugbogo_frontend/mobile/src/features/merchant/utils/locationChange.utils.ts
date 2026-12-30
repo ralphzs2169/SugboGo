@@ -1,3 +1,7 @@
+import {
+  replaceAddressBarangay,
+  toOfficialBarangay,
+} from "./cebuCityBarangays";
 import type {
   MerchantBusinessLocation,
   MerchantBusinessProfileResponse,
@@ -64,11 +68,15 @@ export function selectedLocationProposal(
   const samePin =
     selected.latitude === previous.latitude &&
     selected.longitude === previous.longitude;
+  const barangay = toOfficialBarangay(selected.barangay);
   return {
     latitude: selected.latitude,
     longitude: selected.longitude,
-    address: selected.formattedAddress,
-    barangay: "", // A confirmed pin requires a fresh barangay selection.
+    address: barangay
+      ? replaceAddressBarangay(selected.formattedAddress, barangay)
+      : selected.formattedAddress,
+    // Never carry over the previous pin's barangay when none was detected.
+    barangay,
     city: selected.city,
     province: selected.province,
     postal_code: samePin ? previous.postal_code : "",
