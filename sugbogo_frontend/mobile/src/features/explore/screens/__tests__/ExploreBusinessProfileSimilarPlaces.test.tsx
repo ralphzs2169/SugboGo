@@ -56,6 +56,10 @@ jest.mock("../../hooks/useBusinessProfileVisit", () => ({
 jest.mock("../../hooks/useVisibilityMutations", () => ({
   useRecordBusinessImpressions: () => ({ mutateAsync: jest.fn() }),
 }));
+jest.mock("../../components/business-profile/LandmarksSheet", () => () => null);
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: jest.fn(),
+}));
 jest.mock("../../components/business-profile/BusinessLocationMap", () => ({
   __esModule: true,
   default: () => null,

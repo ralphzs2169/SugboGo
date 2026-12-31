@@ -45,6 +45,15 @@ export type ScreenBox = {
   bottom: number;
 };
 
+export function validCoordinate({ latitude, longitude }: ItineraryCoordinate) {
+  return (
+    Number.isFinite(latitude) &&
+    Math.abs(latitude) <= 90 &&
+    Number.isFinite(longitude) &&
+    Math.abs(longitude) <= 180
+  );
+}
+
 /** Choose three corners around a trip: south-west, south-east, and north-west. */
 export function journeyCorners(points: ItineraryCoordinate[]) {
   const latitudes = points.map((point) => point.latitude);
@@ -248,12 +257,25 @@ export function landmarkNameSpace({ x, y }: { x: number; y: number }) {
   };
 }
 
+/** Describe where a landmark's name goes when this point of it faces the pin. */
+function landmarkNameBox(
+  { point, width, height }: Label,
+  anchor: { x: number; y: number },
+): ScreenBox {
+  const space = landmarkNameSpace(anchor);
+  const left =
+    point.x - (width + space.left + space.right) * anchor.x + space.left;
+  const top =
+    point.y - (height + space.top + space.bottom) * anchor.y + space.top;
+  return { left, right: left + width, top, bottom: top + height };
+}
+
 /**
  * Choose which point of a landmark's name faces the landmark, or return null
  * when every place would cover something. The name only helps, so it gives way.
  */
 export function placeLandmark(
-  { point, width, height }: Label,
+  label: Label,
   {
     covers,
     line,
@@ -262,12 +284,7 @@ export function placeLandmark(
 ) {
   return (
     LANDMARK_ANCHORS.find((anchor) => {
-      const space = landmarkNameSpace(anchor);
-      const left =
-        point.x - (width + space.left + space.right) * anchor.x + space.left;
-      const top =
-        point.y - (height + space.top + space.bottom) * anchor.y + space.top;
-      const box = { left, right: left + width, top, bottom: top + height };
+      const box = landmarkNameBox(label, anchor);
       return (
         box.left >= visible.left &&
         box.right <= visible.right &&
@@ -284,4 +301,49 @@ export function placeLandmark(
       );
     }) ?? null
   );
+}
+
+/** Place the names of several landmarks, the most useful first, without overlaps. */
+export function placeLandmarks(
+  labels: Label[],
+  { covers, visible }: { covers: ScreenBox[]; visible: ScreenBox },
+) {
+  const { size, stand } = LANDMARK_PIN;
+  const pins = labels.map(({ point }) =>
+    markerBox(point, { width: size, above: size + stand }),
+  );
+  const names: ScreenBox[] = [];
+  return labels.map((label, index) => {
+    const anchor = placeLandmark(label, {
+      covers: [
+        ...covers,
+        ...pins.filter((_, other) => other !== index),
+        ...names,
+      ],
+      line: [],
+      visible,
+    });
+    if (anchor) names.push(landmarkNameBox(label, anchor));
+    return anchor;
+  });
+}
+
+/** Center a map on a place, zoomed out just enough to show its landmarks. */
+export function regionWithLandmarks(
+  { latitude, longitude }: ItineraryCoordinate,
+  landmarks: ItineraryCoordinate[],
+) {
+  let latitudeDelta = 0.006;
+  let longitudeDelta = 0.006;
+  for (const landmark of landmarks) {
+    const north = landmark.latitude - latitude;
+    const east = Math.abs(landmark.longitude - longitude);
+    // The destination card covers the top of the map, so the north needs more space.
+    latitudeDelta = Math.max(
+      latitudeDelta,
+      north > 0 ? north * 5 : north * -2.5,
+    );
+    longitudeDelta = Math.max(longitudeDelta, east * 3);
+  }
+  return { latitude, longitude, latitudeDelta, longitudeDelta };
 }

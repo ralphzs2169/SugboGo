@@ -118,11 +118,22 @@ DEBUG=False
 EXPERIMENTAL_ITINERARIES_ENABLED=true
 EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED=false
 EXPERIMENTAL_ITINERARY_PRODUCTION_GRAPH_ENABLED=true
-EXPERIMENTAL_ITINERARY_GRAPH_REVISION=fc08d20e1ac317311693c6e4c5d8fc480d34f6266159ce8fd037ed7c65d23207
-EXPERIMENTAL_ITINERARY_GRAPH_SHA256=59f1d17ccf5b422a6063c44a9c3bd113bd59970d90608beaec4fb411875f5e7a
+EXPERIMENTAL_ITINERARY_GRAPH_REVISION=14e8263fb80b862e5a05b8f5bb42dd90a4b2ba8120aefd4648a88288ee135c53
+EXPERIMENTAL_ITINERARY_GRAPH_SHA256=fc49619c4b3f6aee8d08be417fd47dd4a7257a36515c957aca302130a354ddaf
 ```
 
-The production graph flag defaults to false and uses the existing PostGIS connection. Enable it after confirming the staged artifact maps uniquely to all 74 production directions by route code and ordered EWKB. Search keeps the same index and block integrity checks and returns `503 ITINERARY_GRAPH_UNAVAILABLE` if an enabled graph cannot be used. Admin direction deletion uses the same configured graph. To revert to live discovery, turn the production graph flag off.
+The production graph flag defaults to false and uses the existing PostGIS connection. Enable it after confirming the staged artifact maps uniquely to all 76 production directions by route code and ordered EWKB. Search keeps the same index and block integrity checks and returns `503 ITINERARY_GRAPH_UNAVAILABLE` if an enabled graph cannot be used. Admin direction deletion uses the same configured graph. To revert to live discovery, turn the production graph flag off.
+
+This revision has been live since December 31, 2026, when the `04M` Ayala Center to Lahug and `06H` Guadalupe to SM City Cebu directions were added. The previous revision, `fc08d20e1ac317311693c6e4c5d8fc480d34f6266159ce8fd037ed7c65d23207` with checksum `59f1d17ccf5b422a6063c44a9c3bd113bd59970d90608beaec4fb411875f5e7a`, remains on the volume. It covers the 74 earlier directions. Under it, the two new directions work for direct rides only.
+
+When adding directions, keep searches available by working in this order:
+
+1. Back up the production database.
+2. Build and index a graph for the current production directions plus the new ones, then upload and verify it as described above.
+3. Add the directions to the production database. The active graph still works and treats them as direct rides only.
+4. Set the new revision and checksum together. A graph that lists a direction missing from the database makes searches return 503, so never switch before step 3.
+
+Changing these variables makes Railway rebuild `sugbogo-api` from the latest `main`, not from the commit that was running. Check what `main` contains first.
 
 ## Local indexed graph opt-in
 
