@@ -116,17 +116,22 @@ export default function BusinessProfileSkeletonContent({
           </AppText>
         </View>
 
-        {/* Location and map preview */}
-        <AppText weight="semibold" className="text-base text-text-primary">
-          Location
-        </AppText>
-        <Skeleton className="mt-4 h-[150px] w-full rounded-card" />
-        <View className="mt-3 flex-row">
+        {/* Hours */}
+        <View className="mb-3 h-14 flex-row items-center">
           <Skeleton className="h-5 w-5 rounded-full" />
+          <Skeleton className="ml-3 h-4 w-20 rounded-md" />
+          <Skeleton className="ml-auto h-3 w-20 rounded-md" />
+        </View>
 
-          <View className="ml-3 flex-1 gap-2">
-            <Skeleton className="h-4 w-full rounded-md" />
-            <Skeleton className="h-4 w-3/5 rounded-md" />
+        {/* Map preview and address */}
+        <View className="overflow-hidden rounded-card border border-border-primary">
+          <Skeleton className="h-[150px] w-full" />
+          <View className="flex-row px-4 py-3">
+            <Skeleton className="h-5 w-5 rounded-full" />
+            <View className="ml-3 flex-1 gap-2">
+              <Skeleton className="h-4 w-full rounded-md" />
+              <Skeleton className="h-4 w-3/5 rounded-md" />
+            </View>
           </View>
         </View>
 
@@ -143,30 +148,17 @@ export default function BusinessProfileSkeletonContent({
           <Skeleton className="h-20 flex-1 rounded-xl" />
         </View>
 
-        {/* Hours */}
+        {/* Contact details */}
         <View className="mt-4 border-t border-border-primary/60 pt-4">
-          <View className="flex-row items-center">
+          <AppText
+            weight="semibold"
+            className="mb-1 text-base text-text-primary"
+          >
+            Contact
+          </AppText>
+          <View className="h-12 flex-row items-center">
             <Skeleton className="h-5 w-5 rounded-full" />
-            <Skeleton className="ml-3 h-4 w-20 rounded-md" />
-            <Skeleton className="ml-auto h-3 w-20 rounded-md" />
-          </View>
-        </View>
-
-        {/* Contact information */}
-        <View className="mt-4 border-t border-border-primary/60">
-          <View className="flex-row items-center py-4">
-            <Skeleton className="h-5 w-5 rounded-full" />
-            <Skeleton className="ml-3 h-4 flex-1 rounded-md" />
-          </View>
-
-          <View className="flex-row items-center border-t border-border-primary/60 py-4">
-            <Skeleton className="h-5 w-5 rounded-full" />
-            <Skeleton className="ml-3 h-4 w-4/5 rounded-md" />
-          </View>
-
-          <View className="flex-row items-center border-t border-border-primary/60 py-4">
-            <Skeleton className="h-5 w-5 rounded-full" />
-            <Skeleton className="ml-3 h-4 w-3/4 rounded-md" />
+            <Skeleton className="ml-3 h-4 w-3/5 rounded-md" />
           </View>
         </View>
       </View>

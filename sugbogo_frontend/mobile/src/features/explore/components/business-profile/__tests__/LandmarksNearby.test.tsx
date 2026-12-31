@@ -1,8 +1,26 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, within } from "@testing-library/react-native";
 
 import LandmarksNearby from "../LandmarksNearby";
 
+const mockPresent = jest.fn();
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: () => mockPresent(),
+}));
+jest.mock("@gorhom/bottom-sheet", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { View } = require("react-native");
+  return {
+    BottomSheetBackdrop: View,
+    BottomSheetModal: ({ children }: { children: React.ReactNode }) => (
+      <View testID="landmarks-sheet">{children}</View>
+    ),
+    BottomSheetScrollView: View,
+  };
+});
 
 const church = {
   name: "Church",
@@ -20,41 +38,43 @@ const market = {
 const school = { ...church, name: "School", access_directions: "" };
 
 describe("landmarks nearby", () => {
-  it("lists the arrival landmark first and shows names without notes plainly", async () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("names the arrival landmark in one line and opens the full list", async () => {
     const screen = await render(
       <LandmarksNearby landmarks={[church, market, school]} />,
     );
-    expect(
-      screen.getAllByText(/^(Church|Market|School)$/).map((node) => node.props.children),
-    ).toEqual(["Market", "Church", "School"]);
-    expect(screen.getAllByText("Jeepney arrival")).toHaveLength(1);
-    expect(screen.getByText("Take the alley on the left.")).toBeTruthy();
-    expect(screen.getByText("Enter the green gate.")).toBeTruthy();
-    expect(screen.queryByText(/not provided/i)).toBeNull();
-  });
-
-  it.each([undefined, []])("hides the section without landmarks", async (value) => {
-    const screen = await render(<LandmarksNearby landmarks={value} />);
-    expect(screen.queryByText("Landmarks nearby")).toBeNull();
-  });
-
-  it("shortens a long note behind Read more", async () => {
-    const screen = await render(<LandmarksNearby landmarks={[church]} />);
-    const note = screen.getByText(church.access_directions);
-    expect(screen.queryByText("Read more")).toBeNull();
-    await fireEvent(note, "textLayout", {
-      nativeEvent: { lines: [1, 2, 3, 4] },
-    });
-    expect(screen.getByText(church.access_directions)).toHaveProp(
-      "numberOfLines",
-      3,
-    );
     await fireEvent.press(
-      screen.getByRole("button", { name: "Read more directions from Church" }),
+      screen.getByRole("button", { name: "Near Market and 2 more" }),
     );
-    expect(screen.getByText("Show less")).toBeTruthy();
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+    const sheet = within(screen.getByTestId("landmarks-sheet"));
     expect(
-      screen.getByText(church.access_directions).props.numberOfLines,
-    ).toBeUndefined();
+      sheet
+        .getAllByText(/^(Church|Market|School)$/)
+        .map((node) => node.props.children),
+    ).toEqual(["Market", "Church", "School"]);
+    expect(sheet.getAllByText("Jeepney arrival")).toHaveLength(1);
+    expect(sheet.getByText("Take the alley on the left.")).toBeTruthy();
+    expect(sheet.getByText("Enter the green gate.")).toBeTruthy();
+  });
+
+  it("opens the directions of a single landmark", async () => {
+    const screen = await render(<LandmarksNearby landmarks={[church]} />);
+    expect(screen.queryByText(/more$/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Near Church" }));
+    expect(mockPresent).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers nothing to open for a single landmark without directions", async () => {
+    const screen = await render(<LandmarksNearby landmarks={[school]} />);
+    expect(screen.getByLabelText("Near School")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("landmarks-sheet")).toBeNull();
+  });
+
+  it.each([undefined, []])("shows nothing without landmarks", async (value) => {
+    const screen = await render(<LandmarksNearby landmarks={value} />);
+    expect(screen.toJSON()).toBeNull();
   });
 });

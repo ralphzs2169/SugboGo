@@ -10,6 +10,10 @@ jest.mock("react-native-toast-message", () => ({ show: jest.fn() }));
 
 jest.mock("@/shared/hooks/useUserLocation");
 jest.mock("../BusinessVisitMapPreview", () => () => null);
+jest.mock("../LandmarksSheet", () => () => null);
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: jest.fn(),
+}));
 jest.mock("../../../hooks/useDirectJourneys");
 jest.mock("expo-router", () => ({
   useIsFocused: () => true,
@@ -95,12 +99,19 @@ describe("BusinessVisitInfoContent", () => {
   it("opens a normalized merchant website and rejects unsupported schemes", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const screen = await render(
-      <BusinessVisitInfoContent {...defaultProps} website="example.com/menu" />,
+      <BusinessVisitInfoContent
+        {...defaultProps}
+        website="https://example.com/menu/"
+      />,
     );
     await fireEvent.press(
-      screen.getByRole("link", { name: "Open website: example.com/menu" }),
+      screen.getByRole("link", {
+        name: "Open website: https://example.com/menu/",
+      }),
     );
-    expect(open).toHaveBeenCalledWith("https://example.com/menu");
+    // The row leaves out what people do not need to read.
+    expect(screen.getByText("example.com/menu")).toBeTruthy();
+    expect(open).toHaveBeenCalledWith("https://example.com/menu/");
     await screen.rerender(
       <BusinessVisitInfoContent
         {...defaultProps}
@@ -110,6 +121,54 @@ describe("BusinessVisitInfoContent", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(open).toHaveBeenCalledTimes(1);
     open.mockRestore();
+  });
+
+  it("calls and emails the business, and shows only the contacts it has", async () => {
+    const open = jest
+      .spyOn(Linking, "openURL")
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("No email app"));
+    const screen = await render(
+      <BusinessVisitInfoContent
+        {...defaultProps}
+        contactNumber="(032) 123-4567"
+        email="hello@example.com"
+      />,
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Call (032) 123-4567" }),
+    );
+    expect(open).toHaveBeenLastCalledWith("tel:0321234567");
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Email hello@example.com" }),
+    );
+    expect(open).toHaveBeenLastCalledWith("mailto:hello@example.com");
+    // The address stays readable when no app can open it.
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({ text2: "hello@example.com" }),
+    );
+    expect(screen.getByText("(032) 123-4567")).toBeTruthy();
+    expect(screen.getByText("hello@example.com")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    await screen.rerender(
+      <BusinessVisitInfoContent {...defaultProps} contactNumber="" />,
+    );
+    expect(screen.queryByText("Contact")).toBeNull();
+    open.mockRestore();
+  });
+
+  it("puts the hours first and the barangay beside the city", async () => {
+    const screen = await render(
+      <BusinessVisitInfoContent
+        {...defaultProps}
+        location={{ ...defaultProps.location, barangay: "Lahug" }}
+      />,
+    );
+    expect(screen.getByText("Lahug, Cebu City, Cebu")).toBeTruthy();
+    const content = JSON.stringify(screen.toJSON());
+    expect(content.indexOf("Hours unavailable")).toBeLessThan(
+      content.indexOf("123 Colon Street"),
+    );
   });
 
   it("announces the hours expansion state", async () => {

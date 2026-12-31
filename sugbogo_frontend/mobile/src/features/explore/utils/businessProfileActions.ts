@@ -44,6 +44,24 @@ export async function openBusinessWebsite(website: string) {
   }
 }
 
+/** Opens the dialer or the email app, and shows the contact when neither can open. */
+export async function openBusinessContact(
+  kind: "tel" | "mailto",
+  value: string,
+) {
+  try {
+    await Linking.openURL(
+      `${kind}:${kind === "tel" ? value.replace(/[\s()-]/g, "") : value.trim()}`,
+    );
+  } catch {
+    Toast.show({
+      type: "error",
+      text1: kind === "tel" ? "Unable to start a call" : "Unable to open email",
+      text2: value,
+    });
+  }
+}
+
 /** Shares useful profile text without claiming an unconfigured public profile URL. */
 export async function shareBusinessProfile(
   business: Pick<

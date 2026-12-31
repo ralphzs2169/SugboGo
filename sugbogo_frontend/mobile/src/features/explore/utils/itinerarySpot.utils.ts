@@ -37,9 +37,14 @@ export function spotDestination(
   return landmark ? `a spot near ${landmark}` : fallback;
 }
 
-/** Add what the spot's name leaves out: a landmark near the corner, or that it has no name. */
+/** Name the landmark near a corner, which the spot's own name leaves out. */
+export function cornerLandmark({ spot_name: name }: ItineraryAccess) {
+  return name?.corner ? name.landmark : null;
+}
+
+/** Say when a spot has no name. */
 export function spotContext(access: ItineraryAccess): string {
-  const { spot_name: name } = access;
-  if (name?.corner && name.landmark) return `Near ${name.landmark}`;
-  return name === null && !access.landmark ? "Approximate spot" : "";
+  return access.spot_name === null && !access.landmark
+    ? "Approximate spot"
+    : "";
 }
