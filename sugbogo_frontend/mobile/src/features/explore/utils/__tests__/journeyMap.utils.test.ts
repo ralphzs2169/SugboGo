@@ -113,7 +113,7 @@ describe("journey map geometry", () => {
   describe("landmark names", () => {
     const visible = { left: 0, right: 400, top: 0, bottom: 600 };
     const landmark = { point: { x: 200, y: 300 }, width: 80, height: 18 };
-    const above = markerBox({ x: 200, y: 290 }, { width: 100, above: 30 });
+    const above = markerBox({ x: 200, y: 255 }, { width: 100, above: 30 });
     const space = { covers: [], line: [], visible };
 
     it("gives way to a stop bubble and to the route", () => {
@@ -126,7 +126,10 @@ describe("journey map geometry", () => {
         placeLandmark(landmark, {
           ...space,
           covers: [above],
-          line: sampleLine([landmark.point, { x: 400, y: 300 }]),
+          line: sampleLine([
+            { x: 200, y: 280 },
+            { x: 400, y: 280 },
+          ]),
         }),
       ).toEqual({ x: 1, y: 0.5 });
     });

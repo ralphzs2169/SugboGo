@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   useCallback,
   useEffect,
@@ -19,13 +18,15 @@ import MapMarker from "@/shared/components/MapMarker";
 import AppText from "@/shared/components/AppText";
 import SnapshotMapMarker from "@/shared/components/map-related/SnapshotMapMarker";
 import { RIDE_COLORS, RouteBadge } from "./ItineraryPresentation";
+import LandmarkIcon from "./LandmarkIcon";
 import {
   arrangeBubbles,
   boxesOverlap,
   journeyCorners,
-  LANDMARK_GAP,
+  LANDMARK_PIN,
   labelBox,
   landmarkLines,
+  landmarkNameSpace,
   markerBox,
   placeLandmark,
   sampleLine,
@@ -64,13 +65,12 @@ export const PADDING_SETTLE_MS = 200;
  * step may only change how something looks. Fixed in react-native-maps 1.28.1.
  */
 const LINE_LAYER = { edge: 1, walk: 2, ride: 3 };
-const MARKER_LAYER = { landmark: 4, dot: 5, tripEnd: 6, bubble: 7 };
+const MARKER_LAYER = { dot: 4, tripEnd: 5, landmark: 6, bubble: 7 };
 // White edges keep a route readable over the streets below it.
 const ROUTE_LINE = { width: 7, selectedWidth: 8, edge: 2 };
 /** Added to a color to fade the rides that are not selected. */
 const FADED_ALPHA = "59";
-const LANDMARK_ICON_SIZE = 18;
-const LANDMARK_LINE_HEIGHT = 12;
+const LANDMARK_LINE_HEIGHT = 15;
 /** Where the white copies behind a name go, which together form its outline. */
 const TEXT_OUTLINE = [-1.5, 0, 1.5].flatMap((x) =>
   [-1.5, 0, 1.5].filter((y) => x || y).map((y) => [x, y]),
@@ -214,7 +214,7 @@ function bubbleSize({ action, routeCode }: JourneyLabel) {
 function landmarkSize(name: string) {
   const lines = landmarkLines(name);
   return {
-    width: 8 + Math.max(...lines.map((line) => line.length)) * 5.5,
+    width: 8 + Math.max(...lines.map((line) => line.length)) * 6.6,
     height: 4 + lines.length * LANDMARK_LINE_HEIGHT,
   };
 }
@@ -301,63 +301,63 @@ function StopBubble({
     </SnapshotMapMarker>
   );
 }
-/** Name a landmark that helps the passenger recognize a stop. It is not tappable. */
+/** Point out the landmark that helps the passenger recognize the selected stop. */
 function LandmarkLabel({
   name,
   location,
+  visible,
   anchor,
+  onPress,
 }: {
   name: string;
   location: ItineraryCoordinate;
-  /** The point of the name that faces the landmark, or null to hide it. */
+  visible: boolean;
+  /** The point of the name that faces the landmark, or null to hide only the name. */
   anchor: { x: number; y: number } | null;
+  onPress: () => void;
 }) {
-  const { x, y } = anchor ?? { x: 0.5, y: 1 };
-  const space = (isFacing: boolean) => (isFacing ? LANDMARK_GAP : 0);
-  const marker = {
-    coordinate: location,
-    tappable: false,
-    opacity: anchor ? 1 : 0,
-    zIndex: MARKER_LAYER.landmark,
-  };
+  const place = anchor ?? { x: 0.5, y: 1 };
+  const space = landmarkNameSpace(place);
   return (
     <>
       <SnapshotMapMarker
-        {...marker}
         testID="journey-landmark-icon"
-        anchor={{ x: 0.5, y: 0.5 }}
+        coordinate={location}
+        anchor={{ x: 0.5, y: 1 }}
         snapshotKey="landmark"
+        tappable={visible}
+        onPress={onPress}
+        opacity={visible ? 1 : 0}
+        zIndex={MARKER_LAYER.landmark}
       >
-        <View
-          className="items-center justify-center rounded-full border border-white bg-text-secondary"
-          style={{ width: LANDMARK_ICON_SIZE, height: LANDMARK_ICON_SIZE }}
-        >
-          <MaterialCommunityIcons
-            name="office-building"
-            size={11}
-            color="#FFFFFF"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
+        <View className="items-center">
+          <LandmarkIcon size={LANDMARK_PIN.size} />
+          <View
+            className="w-0.5 bg-text-primary"
+            style={{ height: LANDMARK_PIN.stand }}
           />
         </View>
       </SnapshotMapMarker>
       <SnapshotMapMarker
-        {...marker}
         testID="journey-landmark-label"
-        anchor={{ x, y }}
-        snapshotKey={`${name}:${x}:${y}`}
+        coordinate={location}
+        anchor={place}
+        snapshotKey={`${name}:${place.x}:${place.y}`}
+        tappable={false}
+        opacity={visible && anchor ? 1 : 0}
+        zIndex={MARKER_LAYER.landmark}
       >
         <View
           style={{
-            paddingLeft: space(x === 0),
-            paddingRight: space(x === 1),
-            paddingTop: space(y === 0),
-            paddingBottom: space(y === 1),
+            paddingLeft: space.left,
+            paddingRight: space.right,
+            paddingTop: space.top,
+            paddingBottom: space.bottom,
           }}
         >
           <OutlinedName
             name={name}
-            align={x === 0 ? "left" : x === 1 ? "right" : "center"}
+            align={place.x === 0 ? "left" : place.x === 1 ? "right" : "center"}
           />
         </View>
       </SnapshotMapMarker>
@@ -380,7 +380,7 @@ function OutlinedName({
         <AppText
           key={`${left}:${top}`}
           weight="bold"
-          className="absolute text-[10px] text-white"
+          className="absolute text-small text-white"
           style={[style, { left: 2 + left, top: 2 + top }]}
           accessibilityElementsHidden
           importantForAccessibility="no"
@@ -390,7 +390,7 @@ function OutlinedName({
       ))}
       <AppText
         weight="bold"
-        className="text-[10px] text-text-secondary"
+        className="text-small text-text-primary"
         style={style}
       >
         {text}
@@ -511,6 +511,8 @@ export default function ExperimentalItineraryMap({
     id: string;
     anchor: { x: number; y: number } | null;
   } | null>(null);
+  /** The landmark whose name the passenger asked for, even where it covers something. */
+  const [namedLandmark, setNamedLandmark] = useState<string | null>(null);
   const [isStartCrowded, setIsStartCrowded] = useState(false);
   const usesStartDot = startsAtCurrentLocation || isStartCrowded;
   const padding = useMemo(
@@ -682,9 +684,8 @@ export default function ExperimentalItineraryMap({
           ? [
               ...stops,
               markerBox(landmark.point, {
-                width: LANDMARK_ICON_SIZE,
-                above: LANDMARK_ICON_SIZE / 2,
-                below: LANDMARK_ICON_SIZE / 2,
+                width: LANDMARK_PIN.size,
+                above: LANDMARK_PIN.size + LANDMARK_PIN.stand,
               }),
             ]
           : stops,
@@ -836,10 +837,13 @@ export default function ExperimentalItineraryMap({
           key={`landmark:${id}`}
           name={name}
           location={location}
+          visible={id === selectedLandmark?.id}
           anchor={
-            id === selectedLandmark?.id && id === landmarkPlace?.id
-              ? landmarkPlace.anchor
-              : null
+            (id === landmarkPlace?.id ? landmarkPlace.anchor : null) ??
+            (id === namedLandmark ? { x: 0.5, y: 1 } : null)
+          }
+          onPress={() =>
+            setNamedLandmark((current) => (current === id ? null : id))
           }
         />
       ))}

@@ -1,119 +1,76 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { useRef } from "react";
 import { Pressable, View } from "react-native";
 
 import { theme } from "@/constants/theme";
 import AppText from "@/shared/components/AppText";
+import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
 
 import type { ExploreBusinessLandmark } from "../../types/exploreBusiness.types";
+import LandmarksSheet from "./LandmarksSheet";
 
-const PREVIEW_LINES = 3;
-
-/** Shows one landmark's note, shortened only when it is long. */
-function LandmarkNote({ name, text }: { name: string; text: string }) {
-  const [isTruncated, setIsTruncated] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  return (
-    <>
-      <AppText
-        selectable
-        className="mt-1 text-sm leading-5 text-text-secondary"
-        numberOfLines={isTruncated && !isExpanded ? PREVIEW_LINES : undefined}
-        onTextLayout={(event) => {
-          // Match the access notes' full-layout-first expansion pattern.
-          if (
-            !isTruncated &&
-            event.nativeEvent.lines.length > PREVIEW_LINES
-          ) {
-            setIsTruncated(true);
-          }
-        }}
-      >
-        {text}
-      </AppText>
-      {isTruncated && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            isExpanded
-              ? `Show less of directions from ${name}`
-              : `Read more directions from ${name}`
-          }
-          accessibilityState={{ expanded: isExpanded }}
-          onPress={() => setIsExpanded((value) => !value)}
-          className="min-h-12 cursor-pointer justify-center self-start active:opacity-70"
-        >
-          <AppText weight="semibold" className="text-sm text-brand">
-            {isExpanded ? "Show less" : "Read more"}
-          </AppText>
-        </Pressable>
-      )}
-    </>
-  );
-}
-
-/** Lists the merchant's landmarks and how to walk to the entrance from each. */
+/** Names the most useful landmark in one line, which opens the full list. */
 export default function LandmarksNearby({
   landmarks,
 }: {
   landmarks?: ExploreBusinessLandmark[];
 }) {
+  const sheetRef = useRef<BottomSheetModal | null>(null);
   if (!landmarks?.length) return null;
 
   const ordered = [...landmarks].sort(
     (first, second) =>
       Number(second.is_arrival_point) - Number(first.is_arrival_point),
   );
+  const [first, ...others] = ordered;
+  // One landmark without directions has nothing more to show.
+  const hasMore = others.length > 0 || first.access_directions.trim() !== "";
 
   return (
-    <View className="mt-4">
-      <AppText
-        accessibilityRole="header"
-        weight="semibold"
-        className="text-base text-text-primary"
+    <>
+      <Pressable
+        accessibilityRole={hasMore ? "button" : undefined}
+        accessibilityLabel={
+          others.length > 0
+            ? `Near ${first.name} and ${others.length} more`
+            : `Near ${first.name}`
+        }
+        accessibilityHint={hasMore ? "Shows the landmarks nearby" : undefined}
+        disabled={!hasMore}
+        onPress={() => presentBottomSheet(sheetRef)}
+        className="min-h-14 cursor-pointer flex-row items-center border-t border-border-primary/60 px-4 active:opacity-70"
       >
-        Landmarks nearby
-      </AppText>
-
-      {ordered.map((landmark, index) => {
-        const note = landmark.access_directions.trim();
-        return (
-          <View
-            key={`${landmark.name}-${index}`}
-            className="mt-3 flex-row items-start"
+        <MaterialCommunityIcons
+          name="office-building-outline"
+          size={19}
+          color={theme.extends.colors.text.secondary}
+        />
+        <View className="ml-3 min-w-0 flex-1 flex-row items-center">
+          <AppText
+            numberOfLines={1}
+            className="shrink text-sm leading-5 text-text-secondary"
           >
-            <MaterialCommunityIcons
-              name="map-marker-outline"
-              size={19}
-              color={theme.extends.colors.text.secondary}
-            />
-            <View className="ml-3 min-w-0 flex-1">
-              <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                <AppText
-                  weight="medium"
-                  className="shrink text-sm leading-5 text-text-primary"
-                >
-                  {landmark.name}
-                </AppText>
-                {landmark.is_arrival_point && (
-                  <View className="rounded-full bg-brand/10 px-2 py-0.5">
-                    <AppText
-                      weight="semibold"
-                      className="text-[10px] text-brand"
-                    >
-                      Jeepney arrival
-                    </AppText>
-                  </View>
-                )}
-              </View>
-              {note ? (
-                <LandmarkNote key={note} name={landmark.name} text={note} />
-              ) : null}
-            </View>
-          </View>
-        );
-      })}
-    </View>
+            Near{" "}
+            <AppText weight="semibold" className="text-sm text-text-primary">
+              {first.name}
+            </AppText>
+          </AppText>
+          {others.length > 0 && (
+            <AppText className="ml-1.5 text-sm leading-5 text-text-secondary">
+              +{others.length} more
+            </AppText>
+          )}
+        </View>
+        {hasMore && (
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={20}
+            color={theme.extends.colors.text.secondary}
+          />
+        )}
+      </Pressable>
+      {hasMore && <LandmarksSheet sheetRef={sheetRef} landmarks={ordered} />}
+    </>
   );
 }

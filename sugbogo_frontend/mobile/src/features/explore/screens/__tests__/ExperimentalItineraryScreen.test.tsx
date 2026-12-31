@@ -108,9 +108,10 @@ jest.mock("../../services/googleMapsHandoff.service", () => ({
 
 const mockFit = jest.fn();
 /** Place the fixture trip across the middle of a 390 x 844 map. */
+let mockZoom = 1;
 const mockProject = (point: { latitude: number; longitude: number }) => ({
-  x: 100 + (point.longitude - 123.9) * 3_800,
-  y: 500 - (point.latitude - 10.31) * 20_000,
+  x: 100 + (point.longitude - 123.9) * 3_800 * mockZoom,
+  y: 500 - (point.latitude - 10.31) * 20_000 * mockZoom,
 });
 const mockScrollTo = jest.fn();
 jest.mock("@gorhom/bottom-sheet", () => {
@@ -1175,7 +1176,8 @@ it("names spots by corner and landmark and shows the merchant's directions", asy
   expect(
     await screen.findByText("Walk to the corner of Colon St. and Osmeña Blvd."),
   ).toBeTruthy();
-  expect(screen.getByText("Walk about 13 m · Near Metro")).toBeTruthy();
+  expect(screen.getByText("Near Metro")).toBeTruthy();
+  expect(screen.getAllByText("Walk about 13 m").length).toBeGreaterThan(0);
   expect(screen.getByText("Get off at the suggested spot")).toBeTruthy();
   expect(
     screen.getByText(
@@ -1291,10 +1293,11 @@ describe("route details on the map", () => {
     return screen;
   }
   type Screen = Awaited<ReturnType<typeof openMap>>;
+  const shown = (screen: Screen, testID: string) =>
+    screen.queryAllByTestId(testID).filter(({ props }) => props.opacity === 1);
   const shownLandmarks = (screen: Screen) =>
-    screen
-      .queryAllByTestId("journey-landmark-label")
-      .filter(({ props }) => props.opacity === 1);
+    shown(screen, "journey-landmark-label");
+  const shownPins = (screen: Screen) => shown(screen, "journey-landmark-icon");
 
   /** List the shown bubbles by what they tell the passenger to do. */
   const shownBubbles = (screen: Screen) =>
@@ -1370,6 +1373,35 @@ describe("route details on the map", () => {
     expect(mockFit.mock.lastCall![0]).toContainEqual(market.landmark_location);
     await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
     await waitFor(() => expect(shownLandmarks(screen).length).toBe(0));
+  });
+
+  it("keeps the landmark's pin when its name has no space, and names it on tap", async () => {
+    const screen = await openMap((detail) => {
+      detail.ride_legs[1].alighting = spot(destination, {
+        corner: null,
+        landmark: "Town Market",
+        landmark_location: { latitude: 10.3205, longitude: 123.93 },
+      });
+    });
+    expect(shownPins(screen)).toHaveLength(0);
+    await openSteps(screen);
+    // The map is zoomed out until the whole trip is a single spot.
+    mockZoom = 0.001;
+    await fireEvent.press(
+      screen.getAllByText("Get off near Town Market").at(-1)!,
+    );
+    await fireEvent(
+      screen.getByTestId("experimental-itinerary-map"),
+      "onRegionChangeComplete",
+    );
+    expect(shownPins(screen)).toHaveLength(1);
+    expect(shownLandmarks(screen)).toHaveLength(0);
+    await fireEvent.press(shownPins(screen)[0]);
+    expect(shownLandmarks(screen)).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+    expect(shownPins(screen)).toHaveLength(0);
+    expect(shownLandmarks(screen)).toHaveLength(0);
+    mockZoom = 1;
   });
 
   it("shows the avatar only for a start chosen away from the current location", async () => {

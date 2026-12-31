@@ -22,6 +22,7 @@ import BusinessVisitMapPreview from "./BusinessVisitMapPreview";
 import MerchantAccessDirections from "../getting-there/MerchantAccessDirections";
 import {
   normalizeBusinessWebsite,
+  openBusinessContact,
   openBusinessWebsite,
 } from "../../utils/businessProfileActions";
 
@@ -43,8 +44,8 @@ type Props = {
 };
 
 /**
- * Displays practical visit information, transportation shortcuts, business
- * hours, and contact details for an Explorer viewing a business.
+ * Displays what an Explorer needs for a visit, in the order they need it:
+ * business hours, the location, ways to get there, and contact details.
  *
  * Transportation actions use branded visual options while the weekly
  * operating schedule can be expanded inline.
@@ -77,15 +78,46 @@ export default function BusinessVisitInfoContent({
 
   const currentDay = hours.currentDay;
   const websiteUrl = normalizeBusinessWebsite(website);
-  const websiteOpening = useRef(false);
+  const areaLine = [location?.barangay?.trim(), cityLine]
+    .filter(Boolean)
+    .join(", ");
+  const contacts = [
+    contactNumber.trim() && {
+      value: contactNumber.trim(),
+      icon: "phone-outline" as const,
+      label: `Call ${contactNumber}`,
+      isLink: false,
+      open: () => openBusinessContact("tel", contactNumber),
+    },
+    email?.trim() && {
+      value: email.trim(),
+      icon: "email-outline" as const,
+      label: `Email ${email}`,
+      isLink: false,
+      open: () => openBusinessContact("mailto", email),
+    },
+    website &&
+      websiteUrl && {
+        value: website
+          .trim()
+          .replace(/^https?:\/\//i, "")
+          .replace(/\/$/, ""),
+        icon: "web" as const,
+        label: `Open website: ${website}`,
+        isLink: true,
+        open: () => openBusinessWebsite(websiteUrl),
+      },
+  ].filter((contact) => !!contact);
+  const isOpeningContact = useRef(false);
 
-  async function openWebsite() {
-    if (!websiteUrl || websiteOpening.current) return;
-    websiteOpening.current = true;
+  /** Ignore taps while another app is opening. */
+  async function openContact(open: () => Promise<void>) {
+    if (isOpeningContact.current) return;
+    isOpeningContact.current = true;
     try {
-      await openBusinessWebsite(websiteUrl);
+      await open();
     } finally {
-      websiteOpening.current = false;
+      isOpeningContact.current = false;
     }
   }
 
@@ -110,104 +142,8 @@ export default function BusinessVisitInfoContent({
 
   return (
     <View>
-      {/* Location and transportation */}
-      <View>
-        <AppText
-          accessibilityRole="header"
-          weight="semibold"
-          className="text-base text-text-primary"
-        >
-          Location
-        </AppText>
-        {location && (
-          <BusinessVisitMapPreview
-            businessId={businessId}
-            location={location}
-            readOnly={readOnly}
-          />
-        )}
-        <View className="mt-3 flex-row">
-          <MaterialCommunityIcons
-            name="map-marker-outline"
-            size={19}
-            color={theme.extends.colors.text.secondary}
-          />
-
-          <View className="ml-3 flex-1">
-            {address && (
-              <AppText
-                weight="medium"
-                className="text-sm leading-5 text-text-primary"
-                numberOfLines={2}
-              >
-                {address}
-              </AppText>
-            )}
-
-            {location?.barangay ? (
-              <AppText className="text-sm leading-5 text-text-secondary">
-                Barangay: {location.barangay}
-              </AppText>
-            ) : null}
-            {cityLine && (
-              <AppText className="text-sm leading-5 text-text-secondary">
-                {cityLine}
-              </AppText>
-            )}
-          </View>
-        </View>
-
-        {/* Access context stays between the location and transport choices. */}
-        <MerchantAccessDirections
-          directions={accessDirections}
-          presentation="inline"
-        />
-
-        {/* Each landmark keeps its own directions to the entrance. */}
-        <LandmarksNearby landmarks={landmarks} />
-
-        {!isOwnBusiness && (
-          <View className="mt-4">
-            <AppText
-              weight="semibold"
-              className="mb-2 text-base text-text-primary"
-            >
-              How to get there
-            </AppText>
-
-            {transportActions ?? (
-              <View className="flex-row gap-2  rounded-lg">
-                <TransportAction
-                  SvgIcon={MapRouteOptionIcon}
-                  label="Road Route"
-                  accessibilityLabel="View road route"
-                  onPress={onViewRoute}
-                  disabled={readOnly || !onViewRoute}
-                />
-
-                <TransportAction
-                  SvgIcon={JeepneyOptionIcon}
-                  label="Jeepney"
-                  accessibilityLabel="Open jeepney guide"
-                  onPress={onJeepneyGuide}
-                  disabled={readOnly || !onJeepneyGuide}
-                />
-
-                <TransportAction
-                  SvgIcon={BookRideOptionIcon}
-                  label="Book a ride"
-                  accessibilityLabel="Choose a ride provider"
-                  onPress={onRide}
-                  disabled={readOnly || !onRide}
-                />
-              </View>
-            )}
-          </View>
-        )}
-      </View>
-
       {/* Operating hours */}
-      <View className="mt-4 border-t border-border-primary/60">
+      <View className="mb-3">
         <View className="min-h-14 flex-row items-center">
           <MaterialCommunityIcons
             name="clock-outline"
@@ -286,7 +222,7 @@ export default function BusinessVisitInfoContent({
 
         {/* Expanded weekly schedule */}
         {isExpanded && (
-          <View className="mt-4 border-t border-border-primary/60 pt-4">
+          <View className="mt-1 border-y border-border-primary/60 py-4">
             <View className="gap-3">
               {operatingHours.map((hours) => {
                 const dayKey = hours.day.toLowerCase();
@@ -357,67 +293,130 @@ export default function BusinessVisitInfoContent({
         )}
       </View>
 
-      {/* Contact details */}
-      <View className="border-t border-border-primary/60">
-        {/* Phone */}
-        <View className="min-h-14 flex-row items-center border-b border-border-primary/60">
-          <MaterialCommunityIcons
-            name="phone-outline"
-            size={18}
-            color={theme.extends.colors.text.secondary}
+      {/* Where it is, from the map down to what to look for */}
+      <View className="overflow-hidden rounded-card border border-border-primary bg-surface">
+        {location && (
+          <BusinessVisitMapPreview
+            businessId={businessId}
+            location={location}
+            readOnly={readOnly}
           />
-
-          <AppText className="ml-3 flex-1 text-sm text-text-primary">
-            {contactNumber}
-          </AppText>
-        </View>
-
-        {/* Email */}
-        {email && (
-          <View className="min-h-14 flex-row items-center border-b border-border-primary/60">
+        )}
+        <View className="px-4 py-3">
+          <View className="flex-row">
             <MaterialCommunityIcons
-              name="email-outline"
-              size={18}
+              name="map-marker-outline"
+              size={19}
               color={theme.extends.colors.text.secondary}
             />
-
-            <AppText
-              weight="medium"
-              className="ml-3 flex-1 text-sm text-text-primary"
-            >
-              {email}
-            </AppText>
+            <View className="ml-3 flex-1">
+              {!!address && (
+                <AppText
+                  weight="semibold"
+                  className="text-sm leading-5 text-text-primary"
+                  numberOfLines={2}
+                >
+                  {address}
+                </AppText>
+              )}
+              {areaLine !== "" && (
+                <AppText className="text-sm leading-5 text-text-secondary">
+                  {areaLine}
+                </AppText>
+              )}
+            </View>
           </View>
-        )}
-
-        {/* Website */}
-        {website && (
-          <Pressable
-            onPress={() => void openWebsite()}
-            disabled={!websiteUrl}
-            accessibilityRole={websiteUrl ? "link" : undefined}
-            accessibilityLabel={
-              websiteUrl ? `Open website: ${website}` : website
-            }
-            accessibilityHint={websiteUrl ? "Opens in your browser" : undefined}
-            className="min-h-14 cursor-pointer flex-row items-center active:opacity-70"
-          >
-            <MaterialCommunityIcons
-              name="web"
-              size={18}
-              color={theme.extends.colors.text.secondary}
-            />
-
-            <AppText
-              weight="medium"
-              className="ml-3 flex-1 text-sm text-text-primary underline"
-              numberOfLines={1}
-            >
-              {website}
-            </AppText>
-          </Pressable>
-        )}
+          {/* Access context stays between the location and transport choices. */}
+          <MerchantAccessDirections
+            directions={accessDirections}
+            presentation="inline"
+          />
+        </View>
+        {/* Each landmark keeps its own directions to the entrance. */}
+        <LandmarksNearby landmarks={landmarks} />
       </View>
+
+      {!isOwnBusiness && (
+        <View className="mt-4">
+          <AppText
+            weight="semibold"
+            className="mb-2 text-base text-text-primary"
+          >
+            How to get there
+          </AppText>
+
+          {transportActions ?? (
+            <View className="flex-row gap-2  rounded-lg">
+              <TransportAction
+                SvgIcon={MapRouteOptionIcon}
+                label="Road Route"
+                accessibilityLabel="View road route"
+                onPress={onViewRoute}
+                disabled={readOnly || !onViewRoute}
+              />
+
+              <TransportAction
+                SvgIcon={JeepneyOptionIcon}
+                label="Jeepney"
+                accessibilityLabel="Open jeepney guide"
+                onPress={onJeepneyGuide}
+                disabled={readOnly || !onJeepneyGuide}
+              />
+
+              <TransportAction
+                SvgIcon={BookRideOptionIcon}
+                label="Book a ride"
+                accessibilityLabel="Choose a ride provider"
+                onPress={onRide}
+                disabled={readOnly || !onRide}
+              />
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Contact details, as rows so that they do not read as more ways to get there */}
+      {contacts.length > 0 && (
+        <View className="mt-4 border-t border-border-primary/60 pt-4">
+          <AppText
+            accessibilityRole="header"
+            weight="semibold"
+            className="mb-1 text-base text-text-primary"
+          >
+            Contact
+          </AppText>
+          {contacts.map(({ value, icon, label, isLink, open }, index) => (
+            <Pressable
+              key={icon}
+              accessibilityRole={isLink ? "link" : "button"}
+              accessibilityLabel={label}
+              accessibilityHint={isLink ? "Opens in your browser" : undefined}
+              onPress={() => void openContact(open)}
+              className={`min-h-12 cursor-pointer flex-row items-center active:opacity-70 ${
+                index > 0 ? "border-t border-border-primary/60" : ""
+              }`}
+            >
+              <MaterialCommunityIcons
+                name={icon}
+                size={18}
+                color={theme.extends.colors.text.secondary}
+              />
+              <AppText
+                weight="medium"
+                numberOfLines={1}
+                className="ml-3 min-w-0 flex-1 text-sm text-text-primary"
+              >
+                {value}
+              </AppText>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={20}
+                color={theme.extends.colors.text.secondary}
+              />
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
 }

@@ -16,8 +16,10 @@ import type {
   ItineraryWalk,
 } from "../../types/experimentalItinerary.types";
 import {
+  cornerLandmark,
   spotContext,
   spotDestination,
+  spotLandmark,
   spotPhrase,
 } from "../../utils/itinerarySpot.utils";
 import {
@@ -29,6 +31,7 @@ import {
 } from "../../utils/walkingPath.utils";
 import ArrivalLandmarkGuidance from "./ArrivalLandmarkGuidance";
 import type { JourneyMapStep } from "./ExperimentalItineraryMap";
+import LandmarkIcon from "./LandmarkIcon";
 
 /** Beyond this, tell the passenger to walk even when both spots share a corner. */
 const SAME_CORNER_GAP_METERS = 30;
@@ -209,6 +212,23 @@ function TimelineRow({
   );
 }
 
+/** Name the landmark by a corner, with its icon when the map shows it too. */
+function NearbyLandmark({ access }: { access: ItineraryAccess }) {
+  const name = cornerLandmark(access);
+  if (!name) return null;
+  return (
+    <View className="mt-1 flex-row items-center gap-1.5">
+      {spotLandmark(access) && <LandmarkIcon size={22} />}
+      <AppText
+        weight="semibold"
+        className="min-w-0 flex-1 text-xs leading-5 text-text-primary"
+      >
+        Near {name}
+      </AppText>
+    </View>
+  );
+}
+
 /** Offer Google's own directions for a walk, and prepare the passenger for a different route. */
 export function GoogleMapsLink({
   usesFootpaths = false,
@@ -334,6 +354,7 @@ export function JourneyTimeline({
             <AppText weight="bold" className="text-sm">
               Walk to {spotDestination(first.boarding, "the boarding spot")}
             </AppText>
+            <NearbyLandmark access={first.boarding} />
             <AppText className="mt-1 text-xs leading-5 text-text-secondary">
               {joinFacts(
                 formatWalk(detail.access_walk, walkingPaths[0]),
@@ -466,6 +487,7 @@ export function JourneyTimeline({
                   {sameSpot ? "Transfer" : "Get off"}{" "}
                   {spotPhrase(transferArea, "at the suggested spot")}
                 </AppText>
+                <NearbyLandmark access={transferArea} />
                 {facts !== "" && (
                   <AppText className="mt-1 text-xs leading-5 text-text-secondary">
                     {facts}

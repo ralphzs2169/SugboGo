@@ -17,8 +17,9 @@ const LANDMARK_ANCHORS = [
   { x: 0.1, y: 0 },
   { x: 0.9, y: 0 },
 ];
-/** Space between a landmark and its name, which holds half of the icon. */
-export const LANDMARK_GAP = 11;
+/** The landmark's round icon and the stand that points at its exact place. */
+export const LANDMARK_PIN = { size: 28, stand: 6 };
+const LANDMARK_GAP = 2;
 /** Keeps names off the full width of a route line. */
 const LINE_CLEARANCE = 6;
 const LANDMARK_LINE_LENGTH = 14;
@@ -234,6 +235,19 @@ export function landmarkLines(name: string): string[] {
   );
 }
 
+/** Leave space around a landmark's name for the pin that it sits next to. */
+export function landmarkNameSpace({ x, y }: { x: number; y: number }) {
+  const { size, stand } = LANDMARK_PIN;
+  const beside = size / 2 + LANDMARK_GAP;
+  return {
+    left: x === 0 ? beside : 0,
+    right: x === 1 ? beside : 0,
+    top: y === 0 ? LANDMARK_GAP : 0,
+    // A name beside the pin is raised to the middle of the round icon.
+    bottom: y === 1 ? size + stand + LANDMARK_GAP : y ? size + stand * 2 : 0,
+  };
+}
+
 /**
  * Choose which point of a landmark's name faces the landmark, or return null
  * when every place would cover something. The name only helps, so it gives way.
@@ -246,13 +260,13 @@ export function placeLandmark(
     visible,
   }: { covers: ScreenBox[]; line: ScreenPoint[]; visible: ScreenBox },
 ) {
-  /** Move away from the landmark on the side that faces it. */
-  const push = (share: number) =>
-    share === 0 ? LANDMARK_GAP : share === 1 ? -LANDMARK_GAP : 0;
   return (
     LANDMARK_ANCHORS.find((anchor) => {
-      const left = point.x - width * anchor.x + push(anchor.x);
-      const top = point.y - height * anchor.y + push(anchor.y);
+      const space = landmarkNameSpace(anchor);
+      const left =
+        point.x - (width + space.left + space.right) * anchor.x + space.left;
+      const top =
+        point.y - (height + space.top + space.bottom) * anchor.y + space.top;
       const box = { left, right: left + width, top, bottom: top + height };
       return (
         box.left >= visible.left &&

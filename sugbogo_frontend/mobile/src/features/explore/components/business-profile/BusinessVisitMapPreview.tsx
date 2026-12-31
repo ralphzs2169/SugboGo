@@ -71,7 +71,7 @@ export default function BusinessVisitMapPreview({
           params: { businessId: String(businessId) },
         });
       }}
-      className="mt-4 overflow-hidden rounded-card border border-border-primary bg-surface active:opacity-90"
+      className="active:opacity-90"
     >
       <View style={{ height: 150 }} className="bg-surface-secondary">
         {showMap ? (
