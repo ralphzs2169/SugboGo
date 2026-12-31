@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import { MAX_SELECTED_LANDMARKS } from "@/features/merchant/constants/registration/map.constants";
@@ -14,8 +14,6 @@ import { BusinessLandmark } from "@/shared/types/BusinessLocation.types";
  * registration store.
  */
 export default function BusinessLandmarkPickerPage() {
-  const { purpose } = useLocalSearchParams<{ purpose?: string }>();
-  const isArrivalPicker = purpose === "arrival";
   const selectedLocation = useMerchantRegistrationStore(
     (state) => state.selectedLocation,
   );
@@ -50,13 +48,10 @@ export default function BusinessLandmarkPickerPage() {
     }
 
     current.setSelectedLandmarks([...current.selectedLandmarks, customLandmark]);
-    if (isArrivalPicker) {
-      current.setArrivalLandmark(customLandmark.id);
-    }
 
     Toast.show({
       type: "success",
-      text1: isArrivalPicker ? "Arrival landmark selected" : "Landmark added",
+      text1: "Landmark added",
     });
 
     router.back();

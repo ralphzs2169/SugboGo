@@ -18,6 +18,29 @@ jest.mock("../../../hooks/location-selection/useNearbyLandmarks", () => ({
   default: () => ({ searchNearbyLandmarks: mockSearch }),
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("../landmark/LandmarkSheet", () => ({
+  __esModule: true,
+  default: ({
+    landmark,
+    onRemove,
+    onDismiss,
+  }: {
+    landmark?: { name: string };
+    onRemove: () => void;
+    onDismiss: () => void;
+  }) => {
+    const { Pressable } = jest.requireActual("react-native");
+    return landmark ? (
+      <Pressable
+        accessibilityLabel={`Remove ${landmark.name}`}
+        onPress={() => {
+          onRemove();
+          onDismiss();
+        }}
+      />
+    ) : null;
+  },
+}));
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 
 const custom: BusinessLandmark = {
@@ -72,7 +95,8 @@ describe("registration landmark recovery", () => {
     const screen = await render(<Form />);
     expect(screen.getByText("Couldn't load nearby landmarks")).toBeTruthy();
     expect(screen.getByText(custom.name)).toBeTruthy();
-    expect(screen.getByText("Selected: 1 / 5")).toBeTruthy();
+    expect(screen.getByText("1 of 5")).toBeTruthy();
+    await fireEvent.press(screen.getByText(custom.name));
     await fireEvent.press(screen.getByLabelText(`Remove ${custom.name}`));
     expect(screen.queryByText(custom.name)).toBeNull();
     expect(useMerchantRegistrationStore.getState().selectedLandmarks).toEqual(
@@ -110,7 +134,7 @@ describe("registration landmark recovery", () => {
     expect(screen.getByText(custom.name)).toBeTruthy();
     expect(screen.getByText(added.name)).toBeTruthy();
     expect(screen.getByText(suggested.name)).toBeTruthy();
-    expect(screen.getByText("Selected: 3 / 5")).toBeTruthy();
+    expect(screen.getByText("3 of 5")).toBeTruthy();
     expect(screen.queryByText("Couldn't load nearby landmarks")).toBeNull();
   });
 

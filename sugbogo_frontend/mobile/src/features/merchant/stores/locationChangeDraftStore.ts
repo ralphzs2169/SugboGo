@@ -20,10 +20,7 @@ type LocationChangeDraftState = {
   initialize: (business: MerchantBusinessProfileResponse) => void;
   setLocation: (location: LocationChangeLocation) => void;
   setLandmarks: (landmarks: BusinessLandmark[]) => void;
-  setArrivalLandmark: (
-    id: string | null,
-    addedLandmark?: BusinessLandmark,
-  ) => void;
+  setArrivalLandmark: (id: string | null) => void;
   setNearbyLandmarksLoadFailed: (failed: boolean) => void;
   reset: () => void;
 };
@@ -79,12 +76,9 @@ export const useLocationChangeDraftStore = create<LocationChangeDraftState>(
         };
       }),
     setLandmarks: (landmarks) => set({ landmarks }),
-    setArrivalLandmark: (id, addedLandmark) =>
+    setArrivalLandmark: (id) =>
       set((state) => ({
-        landmarks: selectArrivalLandmark(
-          addedLandmark ? [...state.landmarks, addedLandmark] : state.landmarks,
-          id,
-        ),
+        landmarks: selectArrivalLandmark(state.landmarks, id),
       })),
     setNearbyLandmarksLoadFailed: (nearbyLandmarksLoadFailed) =>
       set({ nearbyLandmarksLoadFailed }),

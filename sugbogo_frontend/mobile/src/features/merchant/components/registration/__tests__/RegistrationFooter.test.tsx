@@ -81,3 +81,24 @@ it("blocks final submission while review-visible work is unsaved", async () => {
   );
   expect(actions.onNext).not.toHaveBeenCalled();
 });
+
+it("holds back the next step until the current one is unblocked", async () => {
+  const props = {
+    ...actions,
+    currentStep: 2,
+    totalSteps: 6,
+    isResubmission: false,
+  };
+  actions.onNext.mockClear();
+  const screen = await render(<RegistrationFooter {...props} isStepBlocked />);
+  expect(
+    screen.getByRole("button", { name: "Save & Continue" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+
+  await screen.rerender(<RegistrationFooter {...props} />);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Save & Continue" }),
+  );
+  expect(actions.onNext).toHaveBeenCalledTimes(1);
+});

@@ -25,7 +25,8 @@ export default function LocationMapPreviewOverlay({
   onOverlayLayout,
 }: Props) {
   return (
-    <Pressable onPress={onPress}>
+    // Without a location, the empty state offers its own labeled button.
+    <Pressable onPress={onPress} accessible={hasSelectedLocation}>
       {({ pressed }) => (
         <View
           className="relative overflow-hidden rounded-xl"
@@ -34,7 +35,7 @@ export default function LocationMapPreviewOverlay({
           {children}
           <View pointerEvents="box-only" className="absolute inset-0" />
 
-          <MapLoadingOverlay visible={!isMapReady} />
+          <MapLoadingOverlay visible={!isMapReady && hasSelectedLocation} />
 
           {hasSelectedLocation ? (
             <View
@@ -44,7 +45,7 @@ export default function LocationMapPreviewOverlay({
               <MapPreviewSelectedState />
             </View>
           ) : (
-            <MapPreviewEmptyState />
+            <MapPreviewEmptyState onPress={onPress} />
           )}
         </View>
       )}

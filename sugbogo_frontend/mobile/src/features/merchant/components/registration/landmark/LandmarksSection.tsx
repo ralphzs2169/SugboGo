@@ -36,6 +36,9 @@ export default function LandmarksSection({
   const setSelectedLandmarks = useMerchantRegistrationStore(
     (state) => state.setSelectedLandmarks,
   );
+  const setArrivalLandmark = useMerchantRegistrationStore(
+    (state) => state.setArrivalLandmark,
+  );
   const setLandmarkDirections = useMerchantRegistrationStore(
     (state) => state.setLandmarkDirections,
   );
@@ -44,6 +47,11 @@ export default function LandmarksSection({
       Array.from({ length: MAX_SELECTED_LANDMARKS }, (_, index) =>
         registerErrorScrollTarget(`landmarks.${index}.access_directions`),
       ),
+    [registerErrorScrollTarget],
+  );
+  const landmarksErrorTarget = useMemo(
+    () =>
+      registerErrorScrollTarget("landmarks.message", "landmarks.root.message"),
     [registerErrorScrollTarget],
   );
   const selectedLocation = useMerchantRegistrationStore(
@@ -142,25 +150,57 @@ export default function LandmarksSection({
     }
   }
 
+  function updateArrival(id: string | null) {
+    if (disabled) return;
+
+    setArrivalLandmark(id);
+    setValue(
+      "landmarks",
+      useMerchantRegistrationStore.getState().selectedLandmarks,
+      { shouldDirty: true },
+    );
+    clearErrors("landmarks");
+  }
+
+  const directionsErrors = selectedLandmarks.map(
+    (_, index) => errors.landmarks?.[index]?.access_directions,
+  );
+  const hasOtherErrors = Object.keys(errors).some(
+    (field) => field !== "landmarks",
+  );
+
   return (
     <SelectedLandmarksSection
-      title="Nearby Landmarks (optional)"
       selectedLandmarks={selectedLandmarks}
-      hasSelectedLocation={selectedLocation !== null}
+      location={selectedLocation}
       nearbyLandmarksLoadFailed={nearbyLandmarksLoadFailed}
       onRetryNearby={disabled ? undefined : () => void retryNearbyLandmarks()}
       isRetryingNearby={isRetrying}
       disabled={disabled}
       onDirectionsChange={updateDirections}
-      directionsErrors={selectedLandmarks.map(
-        (_, index) => errors.landmarks?.[index]?.access_directions?.message,
-      )}
+      onArrivalChange={updateArrival}
+      error={errors.landmarks?.message ?? errors.landmarks?.root?.message}
+      errorTarget={landmarksErrorTarget}
+      directionsErrors={directionsErrors.map((error) => error?.message)}
       directionsErrorTargets={directionsErrorTargets}
+      // Each failed save creates a new error object.
+      directionsErrorSignal={
+        hasOtherErrors ? undefined : directionsErrors.find(Boolean)
+      }
       onRemove={(id) => {
         if (disabled) return;
         setSelectedLandmarks(
           selectedLandmarks.filter((landmark) => landmark.id !== id),
         );
+        clearErrors("landmarks");
+      }}
+      onRestore={(landmark, index) => {
+        if (disabled) return;
+        setSelectedLandmarks([
+          ...selectedLandmarks.slice(0, index),
+          landmark,
+          ...selectedLandmarks.slice(index),
+        ]);
         clearErrors("landmarks");
       }}
       onAddCustom={() => {

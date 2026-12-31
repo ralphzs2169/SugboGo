@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import Toast from "react-native-toast-message";
 
@@ -12,7 +12,6 @@ import type { BusinessLandmark } from "@/shared/types/BusinessLocation.types";
 
 /** Reuses the Registration custom-pin picker for proposal landmarks. */
 export default function LocationChangeLandmarkPickerRoute() {
-  const { purpose } = useLocalSearchParams<{ purpose?: string }>();
   const { business, isLoading: isProfileLoading } =
     useMerchantBusinessProfile();
   const { pendingRequest, isLoading: isRequestsLoading } =
@@ -55,15 +54,10 @@ export default function LocationChangeLandmarkPickerRoute() {
       });
       return;
     }
-    if (purpose === "arrival") {
-      current.setArrivalLandmark(landmark.id, landmark);
-    } else {
-      current.setLandmarks([...current.landmarks, landmark]);
-    }
+    current.setLandmarks([...current.landmarks, landmark]);
     Toast.show({
       type: "success",
-      text1:
-        purpose === "arrival" ? "Arrival landmark selected" : "Landmark added",
+      text1: "Landmark added",
     });
     router.back();
   }
