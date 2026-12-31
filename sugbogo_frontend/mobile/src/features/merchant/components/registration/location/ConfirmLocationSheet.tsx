@@ -7,140 +7,131 @@ import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import { shadows } from "@/shared/styles/shadows";
 
+/**
+ * What is known about the spot under the pin.
+ *
+ * `unchecked` still needs an address lookup, and `unavailable` means that the
+ * lookup failed, so both offer a check instead of a confirmation.
+ */
+export type PinStatus =
+  "none" | "unchecked" | "checking" | "ready" | "outside" | "unavailable";
+
 type ConfirmLocationSheetProps = {
+  status: PinStatus;
   address: string;
-  isResolvingAddress: boolean;
+  /** Whether the map is still moving, so the final spot is not known yet. */
+  isMoving: boolean;
   isConfirming: boolean;
-  isWithinServiceArea: boolean;
-  serviceAreaFeedback?: "outside" | "unavailable" | null;
+  onCheck: () => void;
   onConfirm: () => void;
 };
 
+const TITLES: Record<Exclude<PinStatus, "checking" | "ready">, string> = {
+  none: "Place the pin on your entrance",
+  unchecked: "Is the pin on your entrance?",
+  outside: "Outside the service area",
+  unavailable: "Couldn't check this location",
+};
+
+const MESSAGES: Record<PinStatus, string> = {
+  none: "Move the map, search, or use your current location.",
+  unchecked: "Check the address here before you confirm.",
+  checking: "Move the map to adjust.",
+  ready: "Move the map to adjust.",
+  outside:
+    "This location is outside SugboGo's current business service area in Cebu City.",
+  unavailable:
+    "We couldn't verify this location's service area. Check your connection, then try again.",
+};
+
 /**
- * Displays the drafted business location above the map for confirmation.
+ * Describes the pinned spot below the map and offers the one next action.
  *
- * Presents address resolution and service-area feedback in a persistent
- * map footer while keeping confirmation unavailable for invalid locations.
+ * Confirmation stays unavailable until the address of the current spot has
+ * been checked and is inside the service area.
  */
 export default function ConfirmLocationSheet({
+  status,
   address,
-  isResolvingAddress,
-  onConfirm,
+  isMoving,
   isConfirming,
-  isWithinServiceArea,
-  serviceAreaFeedback,
+  onCheck,
+  onConfirm,
 }: ConfirmLocationSheetProps) {
   const insets = useSafeAreaInsets();
-
-  const hasAddress = address.trim().length > 0;
+  const needsCheck = status === "unchecked" || status === "unavailable";
+  const hasProblem = status === "outside" || status === "unavailable";
 
   return (
     <View
-      className="absolute bottom-0 left-0 right-0 rounded-t-3xl border-t border-border-primary bg-surface px-screen-x pt-4"
-      style={[
-        shadows.docked,
-        {
-          paddingBottom: Math.max(insets.bottom, 12),
-        },
-      ]}
+      className="-mt-6 rounded-t-3xl border-t border-border-primary bg-surface px-screen-x pt-5"
+      style={[shadows.docked, { paddingBottom: Math.max(insets.bottom, 12) }]}
     >
-      {/* Location heading */}
-      <View className="flex-row items-center justify-between">
-        <View className="min-w-0 flex-1">
-          <AppText weight="bold" className="text-base text-text-primary">
-            Business location
-          </AppText>
+      {/* Pinned spot; a fixed minimum height keeps the map from resizing */}
+      <View
+        accessibilityLiveRegion="polite"
+        className="min-h-[72px] flex-row items-start"
+      >
+        <MaterialCommunityIcons
+          name={hasProblem ? "alert-circle-outline" : "map-marker"}
+          size={21}
+          color={
+            hasProblem
+              ? theme.extends.colors.error
+              : theme.extends.colors.text.secondary
+          }
+          accessible={false}
+        />
 
-          <AppText className="mt-0.5 text-xs text-text-secondary">
-            Confirm that this is where customers can find your business.
-          </AppText>
-        </View>
-
-        <View className="ml-3 h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-secondary">
-          <MaterialCommunityIcons
-            name="store-marker-outline"
-            size={19}
-            color={theme.extends.colors.text.secondary}
-          />
-        </View>
-      </View>
-
-      {/* Selected location */}
-      <View className="mt-3 rounded-2xl border border-border-primary bg-background p-3.5">
-        <View className="flex-row items-start">
-          <View className="h-6 w-6 shrink-0 items-center justify-center">
-            <MaterialCommunityIcons
-              name="map-marker"
-              size={21}
-              color={theme.extends.colors.text.secondary}
-            />
-          </View>
-
-          <View className="ml-3 min-w-0 flex-1">
+        <View className="ml-3 min-w-0 flex-1">
+          {status === "checking" ? (
+            <View className="flex-row items-center">
+              <ActivityIndicator
+                size="small"
+                color={theme.extends.colors.brand}
+              />
+              <AppText className="ml-2 text-base text-text-secondary">
+                Finding this address…
+              </AppText>
+            </View>
+          ) : (
             <AppText
               weight="bold"
-              className="text-[10px] uppercase tracking-wide text-text-secondary"
+              className="text-base leading-5 text-text-primary"
+              numberOfLines={2}
             >
-              Selected location
+              {status === "ready"
+                ? address.trim() || "Address unavailable"
+                : TITLES[status]}
             </AppText>
+          )}
 
-            <View className="mt-1 min-h-5 justify-center">
-              {isResolvingAddress ? (
-                <View className="flex-row items-center">
-                  <ActivityIndicator
-                    size="small"
-                    color={theme.extends.colors.brand}
-                  />
-
-                  <AppText className="ml-2 text-sm text-text-secondary">
-                    Finding this location…
-                  </AppText>
-                </View>
-              ) : (
-                <AppText
-                  weight={hasAddress ? "semibold" : "regular"}
-                  className={
-                    hasAddress
-                      ? "text-sm leading-5 text-text-primary"
-                      : "text-sm leading-5 text-text-secondary"
-                  }
-                  numberOfLines={2}
-                >
-                  {hasAddress
-                    ? address
-                    : "We couldn't verify the address for this location."}
-                </AppText>
-              )}
-            </View>
-          </View>
+          <AppText
+            className={`mt-1 text-sm leading-5 ${
+              hasProblem ? "text-text-error" : "text-text-secondary"
+            }`}
+          >
+            {MESSAGES[status]}
+          </AppText>
         </View>
       </View>
 
-      {/* Service-area feedback */}
-      {!isResolvingAddress && !isWithinServiceArea && (
-        <View className="mt-3 flex-row items-start rounded-xl bg-error px-3 py-2.5">
-          <MaterialCommunityIcons
-            name="alert-circle-outline"
-            size={17}
-            color={theme.extends.colors.error}
-          />
-
-          <AppText className="ml-2 flex-1 text-xs leading-4 text-text-error">
-            {serviceAreaFeedback === "unavailable"
-              ? "We couldn't verify this location's service area. Tap the map again or try later."
-              : "This location is outside SugboGo's current business service area in Cebu City."}
-          </AppText>
-        </View>
-      )}
-
-      {/* Confirmation action */}
+      {/* Next action */}
       <Button
-        title="Confirm business location"
-        onPress={onConfirm}
+        title={
+          status === "unavailable"
+            ? "Try again"
+            : needsCheck
+              ? "Check this location"
+              : "Confirm business location"
+        }
+        onPress={needsCheck ? onCheck : onConfirm}
         loading={isConfirming}
-        disabled={isResolvingAddress || isConfirming || !isWithinServiceArea}
+        disabled={
+          isMoving || isConfirming || !(needsCheck || status === "ready")
+        }
         rounded="full"
-        className="mt-4 py-3.5"
+        className="mt-3 py-3.5"
       />
     </View>
   );

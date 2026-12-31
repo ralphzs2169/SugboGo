@@ -1,4 +1,9 @@
+import AddressSummaryCard from "../../components/registration/location/AddressSummaryCard";
 import BarangaySelect from "../../components/registration/location/BarangaySelect";
+import EditAddressSheet, {
+  type AddressFieldConfig,
+} from "../../components/registration/location/EditAddressSheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import {
   isCebuCityBarangay,
   replaceAddressBarangay,
@@ -16,14 +21,15 @@ import { theme } from "@/constants/theme";
 import Button from "@/shared/components/Button";
 import ErrorState from "@/shared/components/ErrorState";
 import { cleanLandmarkNote } from "../../utils/landmarkNote.utils";
-import { ArrivalLandmarkSelection } from "../../components/registration/landmark/ArrivalLandmarkField";
 import FormInput from "@/shared/components/form/FormInput";
 import MerchantChangeRequestSkeleton from "../../components/change-requests/MerchantChangeRequestSkeleton";
+import useOpenAddressFields from "../../hooks/useOpenAddressFields";
 import useMerchantEditorExit from "../../hooks/useMerchantEditorExit";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import useQueryErrorNotification from "@/shared/hooks/useQueryErrorNotification";
 import type { ApiError } from "@/shared/types/apiResponse.types";
 import { handleSystemError } from "@/shared/utils/apiErrors";
+import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
 
 import LocationChangeReviewSections from "../../components/location-change/LocationChangeReviewSections";
 import MerchantChangeReasonCard from "../../components/change-requests/MerchantChangeReasonCard";
@@ -48,6 +54,106 @@ import {
 } from "../../utils/locationChange.utils";
 import { validateMerchantChangeReason } from "../../utils/merchantChangeReason";
 
+const ADDRESS_FIELDS = [
+  "address",
+  "barangay",
+  "city",
+  "province",
+  "postal_code",
+] as const;
+type AddressField = (typeof ADDRESS_FIELDS)[number];
+
+const ADDRESS_FORM_FIELDS: AddressFieldConfig<AddressField>[] = [
+  {
+    name: "address",
+    label: "Address",
+    required: true,
+    maxLength: 255,
+    placeholder: "Street address or building name",
+  },
+  { name: "barangay", label: "Barangay", required: true },
+  {
+    name: "city",
+    label: "City / Municipality",
+    required: true,
+    maxLength: 100,
+    halfWidth: true,
+  },
+  {
+    name: "province",
+    label: "Province",
+    required: true,
+    maxLength: 100,
+    halfWidth: true,
+  },
+  {
+    name: "postal_code",
+    label: "Postal code (Optional)",
+    maxLength: 10,
+    keyboardType: "numbers-and-punctuation",
+  },
+];
+
+/** Reads the address as form text, without empty values. */
+function toAddressValues(
+  location: LocationChangeLocation,
+): Record<AddressField, string> {
+  return {
+    address: location.address,
+    barangay: location.barangay ?? "",
+    city: location.city,
+    province: location.province,
+    postal_code: location.postal_code ?? "",
+  };
+}
+
+/** Changes one detail, also where the address text repeats the barangay. */
+function changeAddress<Address extends { address: string }>(
+  location: Address,
+  field: AddressField,
+  value: string,
+): Address {
+  return {
+    ...location,
+    ...(field === "barangay" && {
+      address: replaceAddressBarangay(location.address, value),
+    }),
+    [field]: value,
+  };
+}
+
+/** Explains each required address detail that is missing, by field. */
+function getAddressErrors(location: Record<AddressField, string>) {
+  const errors: Partial<Record<AddressField, string>> = {};
+
+  if (!location.address.trim()) {
+    errors.address = "Address is required.";
+  }
+
+  if (!isCebuCityBarangay(location.barangay)) {
+    errors.barangay = "Select a valid Cebu City barangay.";
+  }
+
+  if (!location.city.trim()) {
+    errors.city = "City is required.";
+  }
+
+  if (!location.province.trim()) {
+    errors.province = "Province is required.";
+  }
+
+  return errors;
+}
+
+/** Lists the address fields that still need attention. */
+function getUnfinishedFields(location: LocationChangeLocation | null) {
+  return location
+    ? (Object.keys(
+        getAddressErrors(toAddressValues(location)),
+      ) as AddressField[])
+    : [];
+}
+
 /**
  * Allows merchants to prepare and submit a business location change request.
  *
@@ -66,6 +172,7 @@ export default function LocationChangeRequestScreen() {
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
+  const [directionsErrorSignal, setDirectionsErrorSignal] = useState(0);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
 
@@ -107,6 +214,13 @@ export default function LocationChangeRequestScreen() {
   const setReviewPreview = useLocationChangeReviewStore(
     (state) => state.setPreview,
   );
+
+  const addressSheetRef = useRef<BottomSheetModal>(null);
+  const { openFields, closeCompleted } = useOpenAddressFields<AddressField>({
+    source: location && `${location.latitude},${location.longitude}`,
+    missingFields: getUnfinishedFields(location),
+    invalidFields: ADDRESS_FIELDS.filter((field) => fieldErrors[field]),
+  });
 
   const hasChanges = Boolean(
     business &&
@@ -167,21 +281,29 @@ export default function LocationChangeRequestScreen() {
     pendingRequest,
   ]);
 
-  function updateAddress(field: keyof LocationChangeLocation, value: string) {
+  function updateAddress(field: AddressField, value: string) {
     if (!location) {
       return;
     }
 
-    setLocation({
-      ...location,
-      // The saved address text can also contain the barangay.
-      ...(field === "barangay" && {
-        address: replaceAddressBarangay(location.address, value),
-      }),
-      [field]: value,
-    });
+    setLocation(changeAddress(location, field, value));
     setFieldErrors((errors) => ({ ...errors, [field]: "" }));
     setFormError(undefined);
+  }
+
+  function saveAddress(changes: Partial<Record<AddressField, string>>) {
+    if (!location) {
+      return;
+    }
+
+    const changedFields = Object.keys(changes) as AddressField[];
+    setLocation({ ...location, ...changes });
+    setFieldErrors((errors) => ({
+      ...errors,
+      ...Object.fromEntries(changedFields.map((field) => [field, ""])),
+    }));
+    setFormError(undefined);
+    closeCompleted(changedFields);
   }
 
   function reviewRequest() {
@@ -189,23 +311,9 @@ export default function LocationChangeRequestScreen() {
       return;
     }
 
-    const errors: Record<string, string> = {};
-
-    if (!location.address.trim()) {
-      errors.address = "Address is required.";
-    }
-
-    if (!isCebuCityBarangay(location.barangay ?? "")) {
-      errors.barangay = "Select a valid Cebu City barangay.";
-    }
-
-    if (!location.city.trim()) {
-      errors.city = "City is required.";
-    }
-
-    if (!location.province.trim()) {
-      errors.province = "Province is required.";
-    }
+    const errors: Record<string, string> = getAddressErrors(
+      toAddressValues(location),
+    );
 
     if (landmarks.length > 5) {
       errors.landmarks = "Select up to 5 landmarks.";
@@ -223,6 +331,10 @@ export default function LocationChangeRequestScreen() {
     setFieldErrors(errors);
 
     if (Object.keys(errors).length > 0) {
+      // Open the landmark only when nothing above it needs attention first.
+      if (Object.keys(errors).join() === "arrivalDirections") {
+        setDirectionsErrorSignal((count) => count + 1);
+      }
       setFormError("Review the highlighted location details.");
       return;
     }
@@ -309,13 +421,7 @@ export default function LocationChangeRequestScreen() {
         const locationErrors = errors.proposed_location;
         const mappedErrors: Record<string, string> = {};
 
-        for (const field of [
-          "address",
-          "barangay",
-          "city",
-          "province",
-          "postal_code",
-        ]) {
+        for (const field of ADDRESS_FIELDS) {
           const message =
             errors[field]?.[0] ?? errors[`proposed_location.${field}`]?.[0];
 
@@ -580,58 +686,99 @@ export default function LocationChangeRequestScreen() {
             {/* Address details */}
             <RegistrationSection
               title="Address details"
-              icon="map-marker-radius-outline"
+              description="Check that this is right. Tap Edit to correct it."
+              icon="home-map-marker"
             >
-              <FormInput
-                label="Address"
-                required
-                value={location.address}
-                onChangeText={(value) => updateAddress("address", value)}
-                error={fieldErrors.address}
-                maxLength={255}
-                placeholder="Street address or building name"
-              />
-
-              <BarangaySelect
-                value={location.barangay ?? ""}
-                onChange={(value) => updateAddress("barangay", value)}
-                error={fieldErrors.barangay}
+              <AddressSummaryCard
+                address={location.address}
+                barangay={location.barangay ?? ""}
+                city={location.city}
+                province={location.province}
                 disabled={submitRequest.isPending || isSubmittingRequest}
-              />
+                onEdit={() => presentBottomSheet(addressSheetRef)}
+              >
+                {openFields.length > 0 && (
+                  <>
+                    {openFields.includes("address") && (
+                      <FormInput
+                        label="Address"
+                        required
+                        value={location.address}
+                        onChangeText={(value) =>
+                          updateAddress("address", value)
+                        }
+                        error={fieldErrors.address}
+                        maxLength={255}
+                        placeholder="Street address or building name"
+                      />
+                    )}
 
-              <FormInput
-                label="City / Municipality"
-                required
-                value={location.city}
-                onChangeText={(value) => updateAddress("city", value)}
-                error={fieldErrors.city}
-                maxLength={100}
-              />
+                    {openFields.includes("barangay") && (
+                      <BarangaySelect
+                        value={location.barangay ?? ""}
+                        onChange={(value) => updateAddress("barangay", value)}
+                        error={fieldErrors.barangay}
+                        disabled={
+                          submitRequest.isPending || isSubmittingRequest
+                        }
+                      />
+                    )}
 
-              <FormInput
-                label="Province"
-                required
-                value={location.province}
-                onChangeText={(value) => updateAddress("province", value)}
-                error={fieldErrors.province}
-                maxLength={100}
-              />
+                    {openFields.includes("city") && (
+                      <FormInput
+                        label="City / Municipality"
+                        required
+                        value={location.city}
+                        onChangeText={(value) => updateAddress("city", value)}
+                        error={fieldErrors.city}
+                        maxLength={100}
+                      />
+                    )}
 
-              <FormInput
-                label="Postal code (Optional)"
-                value={location.postal_code ?? ""}
-                onChangeText={(value) => updateAddress("postal_code", value)}
-                error={fieldErrors.postal_code}
-                maxLength={10}
-                keyboardType="numbers-and-punctuation"
+                    {openFields.includes("province") && (
+                      <FormInput
+                        label="Province"
+                        required
+                        value={location.province}
+                        onChangeText={(value) =>
+                          updateAddress("province", value)
+                        }
+                        error={fieldErrors.province}
+                        maxLength={100}
+                      />
+                    )}
+
+                    {openFields.includes("postal_code") && (
+                      <FormInput
+                        label="Postal code (Optional)"
+                        value={location.postal_code ?? ""}
+                        onChangeText={(value) =>
+                          updateAddress("postal_code", value)
+                        }
+                        error={fieldErrors.postal_code}
+                        maxLength={10}
+                        keyboardType="numbers-and-punctuation"
+                      />
+                    )}
+                  </>
+                )}
+              </AddressSummaryCard>
+
+              <EditAddressSheet
+                sheetRef={addressSheetRef}
+                fields={ADDRESS_FORM_FIELDS}
+                values={toAddressValues(location)}
+                errors={fieldErrors}
+                validate={getAddressErrors}
+                applyChange={changeAddress}
+                onSave={saveAddress}
               />
             </RegistrationSection>
 
             {/* Landmark selection */}
             <SelectedLandmarksSection
-              title="Nearby Landmarks (optional)"
               selectedLandmarks={landmarks}
-              hasSelectedLocation
+              location={location}
               nearbyLandmarksLoadFailed={nearbyLoadFailed}
               disabled={submitRequest.isPending || isSubmittingRequest}
               directionsErrors={landmarks.map((landmark) =>
@@ -639,6 +786,8 @@ export default function LocationChangeRequestScreen() {
                   ? fieldErrors.arrivalDirections
                   : undefined,
               )}
+              directionsErrorSignal={directionsErrorSignal}
+              error={fieldErrors.landmarks}
               onDirectionsChange={(id, directions) => {
                 setLandmarks(
                   landmarks.map((landmark) =>
@@ -648,37 +797,38 @@ export default function LocationChangeRequestScreen() {
                   ),
                 );
                 if (cleanLandmarkNote(directions)) {
+                  setFormError(undefined);
                   setFieldErrors((errors) => ({
                     ...errors,
                     arrivalDirections: "",
                   }));
                 }
               }}
-              onRemove={(id) =>
-                setLandmarks(landmarks.filter((landmark) => landmark.id !== id))
+              onRemove={(id) => {
+                setLandmarks(
+                  landmarks.filter((landmark) => landmark.id !== id),
+                );
+                setFormError(undefined);
+              }}
+              onRestore={(landmark, index) =>
+                setLandmarks([
+                  ...landmarks.slice(0, index),
+                  landmark,
+                  ...landmarks.slice(index),
+                ])
               }
-              onAddCustom={() =>
-                router.push(
-                  "/(merchant)/location-change/landmarks-picker" as Href,
-                )
-              }
-            />
-            <ArrivalLandmarkSelection
-              landmarks={landmarks}
-              landmarkError={fieldErrors.landmarks}
-              disabled={submitRequest.isPending || isSubmittingRequest}
-              onSelect={(id) => {
+              onArrivalChange={(id) => {
                 useLocationChangeDraftStore.getState().setArrivalLandmark(id);
+                setFormError(undefined);
                 setFieldErrors((errors) => ({
                   ...errors,
                   arrivalDirections: "",
                 }));
               }}
               onAddCustom={() =>
-                router.push({
-                  pathname: "/(merchant)/location-change/landmarks-picker",
-                  params: { purpose: "arrival" },
-                } as Href)
+                router.push(
+                  "/(merchant)/location-change/landmarks-picker" as Href,
+                )
               }
             />
           </>

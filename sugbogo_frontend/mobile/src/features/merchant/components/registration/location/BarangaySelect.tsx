@@ -82,6 +82,8 @@ export default function BarangaySelect({
       {/* Search and official options */}
       <BottomSheetModal
         ref={sheetRef}
+        // Opens on top of the address sheet when it is used inside it.
+        stackBehavior="push"
         snapPoints={["80%"]}
         topInset={insets.top}
         enableDynamicSizing={false}

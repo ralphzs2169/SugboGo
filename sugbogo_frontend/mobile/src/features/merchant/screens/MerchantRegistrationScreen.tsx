@@ -252,6 +252,9 @@ function MerchantRegistrationFormScreen() {
   const setSelectedAddress = useMerchantRegistrationStore(
     (state) => state.setSelectedAddress,
   );
+  const hasPinnedLocation = useMerchantRegistrationStore(
+    (state) => state.selectedLocation !== null,
+  );
   const resetMerchantRegistrationStore = useMerchantRegistrationStore(
     (state) => state.reset,
   );
@@ -819,7 +822,8 @@ function MerchantRegistrationFormScreen() {
       Toast.show({
         type: "info",
         text1: "New changes still need saving",
-        text2: "Your saved section is up to date, but newer local edits have not been saved yet.",
+        text2:
+          "Your saved section is up to date, but newer local edits have not been saved yet.",
       });
       return false;
     }
@@ -875,7 +879,10 @@ function MerchantRegistrationFormScreen() {
           return;
         }
         if (
-          !isBusinessEmailVerified(form.getValues("businessEmail"), verifiedEmail)
+          !isBusinessEmailVerified(
+            form.getValues("businessEmail"),
+            verifiedEmail,
+          )
         ) {
           Toast.show({
             type: "info",
@@ -1112,6 +1119,7 @@ function MerchantRegistrationFormScreen() {
               isResubmission={isResubmission}
               canResubmit={canResubmit && !applicationError}
               hasChanges={hasUnsavedChanges}
+              isStepBlocked={currentStep === 2 && !hasPinnedLocation}
             />
           }
 

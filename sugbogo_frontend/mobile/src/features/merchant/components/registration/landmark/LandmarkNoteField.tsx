@@ -1,3 +1,4 @@
+import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Pressable, View } from "react-native";
 
 import {
@@ -26,12 +27,12 @@ export default function LandmarkNoteField({
   const note = landmark.access_directions ?? "";
 
   return (
-    <View className="mt-3 border-t border-border-primary/60 pt-3">
+    <View className="mt-4">
       <FormTextArea
         label={
           landmark.is_arrival_point
-            ? "Directions from this landmark"
-            : "Directions from this landmark (optional)"
+            ? "How do visitors walk from here?"
+            : "How do visitors walk from here? (optional)"
         }
         accessibilityLabel={`Directions from ${landmark.name}`}
         placeholder="Example: Facing the church, take the alley on the left. Look for the green gate."
@@ -41,6 +42,7 @@ export default function LandmarkNoteField({
         editable={!disabled}
         error={error}
         onChangeText={onChange}
+        InputComponent={BottomSheetTextInput}
       />
 
       {/* Prompts start a sentence without replacing what is typed */}

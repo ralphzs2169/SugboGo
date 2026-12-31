@@ -14,7 +14,14 @@ type ButtonProps = {
   className?: string;
   fontClassName?: string;
   textWeight?: AppTextWeight;
-  variant?: "primary" | "secondary" | "outline" | "soft" | "danger" | "success";
+  variant?:
+    | "primary"
+    | "secondary"
+    | "outline"
+    | "soft"
+    | "danger"
+    | "success"
+    | "muted";
   rounded?: "none" | "sm" | "md" | "lg" | "full";
   size?: "sm" | "md";
   accessibilityLabel?: string;
@@ -53,6 +60,7 @@ export default function Button({
     soft: "border border-brand bg-white",
     danger: "bg-red-500",
     success: "bg-green-500",
+    muted: "bg-surface-muted-strong",
   }[variant];
 
   const variantTextColorClass = {
@@ -62,6 +70,7 @@ export default function Button({
     soft: "text-brand",
     danger: "text-white",
     success: "text-white",
+    muted: "text-text-primary",
   }[variant];
   const textColorClass =
     textTone === "primary" ? "text-text-primary" : variantTextColorClass;
@@ -91,6 +100,7 @@ export default function Button({
     soft: "#F27F0D",
     danger: "#FFFFFF",
     success: "#FFFFFF",
+    muted: "#1A1A1A",
   }[variant];
   const loadingIndicatorColor =
     textTone === "primary"

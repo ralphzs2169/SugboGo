@@ -3,39 +3,48 @@ import { View } from "react-native";
 
 import { theme } from "@/constants/theme";
 import AppText from "@/shared/components/AppText";
+import Button from "@/shared/components/Button";
 
 /**
  * Overlay displayed when no business location has
  * been selected yet in the preview map.
+ *
+ * Holds the only primary action of the step until a location is pinned.
  */
-export default function MapPreviewEmptyState() {
+export default function MapPreviewEmptyState({
+  onPress,
+}: {
+  onPress: () => void;
+}) {
   return (
-    <>
-      <View pointerEvents="none" className="absolute inset-0 bg-black/35" />
+    <View
+      pointerEvents="box-none"
+      className="absolute inset-0 items-center justify-center bg-surface-muted/90 px-6"
+    >
+      <MaterialCommunityIcons
+        name="map-marker-plus-outline"
+        size={30}
+        color={theme.extends.colors.brand}
+        accessible={false}
+      />
 
-      <View
-        pointerEvents="none"
-        className="absolute inset-0 items-center justify-center px-6"
+      <AppText
+        weight="semibold"
+        className="mt-2 text-center text-base text-text-primary"
       >
-        <View className="items-center rounded-xl bg-white/95 px-5 py-4 shadow-md">
-          <MaterialCommunityIcons
-            name="map-marker-plus-outline"
-            size={26}
-            color={theme.extends.colors.brand}
-          />
+        No location yet
+      </AppText>
 
-          <AppText
-            weight="semibold"
-            className="mt-1 text-center text-base  text-text-primary"
-          >
-            Select your business location
-          </AppText>
+      <AppText className="mt-0.5 text-center text-sm text-text-secondary">
+        Pin where customers can find you
+      </AppText>
 
-          <AppText className="mt-0.5 text-center text-sm text-text-secondary">
-            Tap to search or choose on the map
-          </AppText>
-        </View>
-      </View>
-    </>
+      <Button
+        title="Pin your location"
+        onPress={onPress}
+        rounded="full"
+        className="mt-4 min-h-12 px-8 py-3"
+      />
+    </View>
   );
 }

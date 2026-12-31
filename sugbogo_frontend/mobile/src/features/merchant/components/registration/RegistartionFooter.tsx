@@ -14,6 +14,8 @@ type RegistrationFooterProps = {
   isResubmission: boolean;
   canResubmit?: boolean;
   hasChanges?: boolean;
+  /** Whether the step still needs its first action before it can be saved. */
+  isStepBlocked?: boolean;
 };
 
 /**
@@ -38,6 +40,7 @@ export default function RegistrationFooter({
   isResubmission,
   canResubmit = true,
   hasChanges = false,
+  isStepBlocked = false,
 }: RegistrationFooterProps) {
   const isFirstStep = currentStep === 1;
   const isLastStep = currentStep === totalSteps;
@@ -104,11 +107,15 @@ export default function RegistrationFooter({
 
         <Button
           title={primaryButtonTitle}
+          // Leaves the emphasis on the action that unblocks the step.
+          variant={isStepBlocked ? "muted" : "primary"}
           rounded="full"
           className={!isFirstStep && !isLastStep ? "flex-[1.2]" : "flex-1"}
           loading={isSubmitting}
           disabled={
-            isSubmitting || (isLastStep && (hasChanges || !canResubmit))
+            isSubmitting ||
+            isStepBlocked ||
+            (isLastStep && (hasChanges || !canResubmit))
           }
           onPress={onNext}
         />

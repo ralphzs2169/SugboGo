@@ -38,6 +38,44 @@ jest.mock("../../../components/registration/location/BarangaySelect", () => ({
   },
 }));
 
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { useImperativeHandle, useState } =
+    jest.requireActual<typeof import("react")>("react");
+  const { ScrollView, TextInput, View } = jest.requireActual("react-native");
+  return {
+    BottomSheetBackdrop: () => null,
+    BottomSheetScrollView: ScrollView,
+    BottomSheetTextInput: TextInput,
+    BottomSheetModal: function MockSheet({
+      ref,
+      onDismiss,
+      children,
+    }: {
+      ref: React.Ref<{ present: () => void; dismiss: () => void }>;
+      onDismiss: () => void;
+      children: React.ReactNode;
+    }) {
+      const [open, setOpen] = useState(false);
+      useImperativeHandle(ref, () => ({
+        present: () => setOpen(true),
+        dismiss: () => {
+          setOpen(false);
+          onDismiss();
+        },
+      }));
+      return open ? <View testID="address-sheet">{children}</View> : null;
+    },
+  };
+});
+jest.mock("@/shared/hooks/useBottomSheetBackHandler", () => () => ({
+  onChange: jest.fn(),
+  onDismiss: jest.fn(),
+}));
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: (sheetRef: { current: { present: () => void } | null }) =>
+    sheetRef.current?.present(),
+}));
+
 const mockProfile = jest.fn();
 const mockRequests = jest.fn();
 const mockSubmit = jest.fn();
@@ -49,6 +87,7 @@ const mockNavigation = {
   isFocused: () => true,
   dispatch: jest.fn(),
 };
+const mockLandmarksSection = jest.fn();
 const mockConfirmModal = jest.fn((_props: unknown) => null);
 
 jest.mock("expo-router", () => ({
@@ -59,10 +98,6 @@ jest.mock("expo-router", () => ({
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock(
-  "@/shared/components/bottom-sheets/SelectionBottomSheet",
-  () => () => null,
-);
 jest.mock("../../../hooks/business-profile/useMerchantBusinessProfile", () => ({
   __esModule: true,
   default: () => mockProfile(),
@@ -86,7 +121,8 @@ jest.mock(
   "../../../components/registration/landmark/SelectedLandmarksSection",
   () => ({
     __esModule: true,
-    default: () => {
+    default: (props: unknown) => {
+      mockLandmarksSection(props);
       const { Text } = jest.requireActual("react-native");
       return <Text>Nearby Landmarks</Text>;
     },
@@ -148,6 +184,23 @@ const eligible = {
   pending_request_id: null,
 };
 
+/** Waits for the address summary, then opens the address sheet. */
+async function openAddressFields(
+  screen: Awaited<ReturnType<typeof render>>,
+  address = "Current flat address",
+) {
+  await waitFor(() => expect(screen.getByText(address)).toBeTruthy());
+  await act(async () => {
+    fireEvent.press(screen.getByLabelText("Edit address"));
+  });
+}
+
+async function saveAddress(screen: Awaited<ReturnType<typeof render>>) {
+  await act(async () => {
+    fireEvent.press(screen.getByLabelText("Save address"));
+  });
+}
+
 describe("Location change request form", () => {
   afterEach(async () => {
     await cleanup();
@@ -189,13 +242,16 @@ describe("Location change request form", () => {
       screen.getByLabelText("Review Changes").props.accessibilityState.disabled,
     ).toBe(true);
     expect(mockSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Address")).toBeNull();
 
+    await openAddressFields(screen);
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "New flat address",
       );
     });
+    await saveAddress(screen);
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Review Changes"));
     });
@@ -251,24 +307,76 @@ describe("Location change request form", () => {
       },
     });
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Gorordo Ave, Lahug")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Gorordo Ave, Lahug");
     await act(async () => {
       fireEvent.changeText(screen.getByLabelText("Barangay"), "Mabolo");
     });
     expect(screen.getByDisplayValue("Gorordo Ave, Mabolo")).toBeTruthy();
+    expect(useLocationChangeDraftStore.getState().location?.barangay).toBe(
+      "Lahug",
+    );
+    await saveAddress(screen);
     expect(useLocationChangeDraftStore.getState().location).toMatchObject({
       address: "Gorordo Ave, Mabolo",
       barangay: "Mabolo",
     });
   });
 
+  it("opens only the barangay when the live address has none", async () => {
+    mockProfile.mockReturnValue({
+      ...mockProfile(),
+      business: {
+        ...business,
+        location: { ...business.location, barangay: "" },
+      },
+    });
+    const screen = await render(<LocationChangeRequestScreen />);
+    await waitFor(() => expect(screen.getByLabelText("Barangay")).toBeTruthy());
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    expect(screen.queryByLabelText("Province")).toBeNull();
+  });
+
+  it("asks for arrival directions again on every blocked review", async () => {
+    const landmark = {
+      id: "plaza",
+      name: "Plaza",
+      address: "",
+      latitude: 10.31,
+      longitude: 123.881,
+      source: "custom",
+    };
+    const section = () => mockLandmarksSection.mock.lastCall[0];
+    const screen = await render(<LocationChangeRequestScreen />);
+    await waitFor(() => expect(section().location.latitude).toBe(10.31));
+
+    await act(async () => section().onRestore(landmark, 0));
+    await act(async () => section().onArrivalChange("plaza"));
+    const signals = [section().directionsErrorSignal];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(async () =>
+        fireEvent.press(screen.getByLabelText("Review Changes")),
+      );
+      expect(section().directionsErrors).toEqual(["Enter walking directions."]);
+      signals.push(section().directionsErrorSignal);
+    }
+    expect(new Set(signals).size).toBe(3);
+    const notice = "Review the highlighted location details.";
+    expect(screen.getByText(notice)).toBeTruthy();
+
+    await act(async () =>
+      section().onDirectionsChange("plaza", "Take the stairs."),
+    );
+    expect(section().directionsErrors).toEqual([""]);
+    expect(screen.queryByText(notice)).toBeNull();
+    await act(async () =>
+      fireEvent.press(screen.getByLabelText("Review Changes")),
+    );
+    expect(screen.getByLabelText("Reason for change")).toBeTruthy();
+  });
+
   it("keeps a review-only reason when returning to address editing", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     expect(screen.queryByLabelText("Reason for change")).toBeNull();
     await act(async () =>
       fireEvent.changeText(
@@ -276,6 +384,7 @@ describe("Location change request form", () => {
         "New flat address",
       ),
     );
+    await saveAddress(screen);
     await act(async () =>
       fireEvent.press(screen.getByLabelText("Review Changes")),
     );
@@ -305,15 +414,14 @@ describe("Location change request form", () => {
     mockSubmit.mockReturnValueOnce(submission);
     try {
       const screen = await render(<LocationChangeRequestScreen />);
-      await waitFor(() =>
-        expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-      );
+      await openAddressFields(screen);
       await act(async () => {
         fireEvent.changeText(
           screen.getByDisplayValue("Current flat address"),
           "New flat address",
         );
       });
+      await saveAddress(screen);
       await act(async () => {
         fireEvent.press(screen.getByLabelText("Review Changes"));
       });
@@ -383,15 +491,14 @@ describe("Location change request form", () => {
     });
 
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "New flat address",
       );
     });
+    await saveAddress(screen);
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Review Changes"));
     });
@@ -440,15 +547,14 @@ describe("Location change request form", () => {
 
   it("confirms discard on the form Cancel action and clears the draft", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "Unsaved address",
       );
     });
+    await saveAddress(screen);
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Cancel"));
@@ -465,23 +571,22 @@ describe("Location change request form", () => {
 
     const reopened = await render(<LocationChangeRequestScreen />);
     await waitFor(() =>
-      expect(reopened.getByDisplayValue("Current flat address")).toBeTruthy(),
+      expect(reopened.getByText("Current flat address")).toBeTruthy(),
     );
-    expect(reopened.queryByDisplayValue("Unsaved address")).toBeNull();
+    expect(reopened.queryByText("Unsaved address")).toBeNull();
     await reopened.unmount();
   });
 
   it("guards header Back and retains changes when discard is canceled", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "Unsaved address",
       );
     });
+    await saveAddress(screen);
     const headerLeft = mockSetOptions.mock.lastCall[0].headerLeft;
     const headerBackButton = headerLeft();
 
@@ -508,15 +613,14 @@ describe("Location change request form", () => {
 
   it("confirms discard when Android Back is pressed", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "Unsaved address",
       );
     });
+    await saveAddress(screen);
 
     let handleBack: (() => boolean | null | undefined) | undefined;
     const remove = jest.fn();
@@ -543,15 +647,14 @@ describe("Location change request form", () => {
 
   it("keeps the draft while opening the location picker", async () => {
     const screen = await render(<LocationChangeRequestScreen />);
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("Current flat address")).toBeTruthy(),
-    );
+    await openAddressFields(screen, "Current flat address");
     await act(async () => {
       fireEvent.changeText(
         screen.getByDisplayValue("Current flat address"),
         "Unsaved address",
       );
     });
+    await saveAddress(screen);
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Open location picker"));
     });

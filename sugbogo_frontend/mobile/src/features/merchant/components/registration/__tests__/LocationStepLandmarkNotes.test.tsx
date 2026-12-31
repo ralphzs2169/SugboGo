@@ -11,11 +11,46 @@ import { useMerchantRegistrationStore } from "../../../stores/merchantRegistrati
 import BusinessLocationStep from "../steps/BusinessLocationStep";
 
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
-jest.mock(
-  "@/shared/components/bottom-sheets/SelectionBottomSheet",
-  () => () => null,
-);
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useIsFocused: () => true,
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { useImperativeHandle, useState } =
+    jest.requireActual<typeof import("react")>("react");
+  const { ScrollView, TextInput, View } = jest.requireActual("react-native");
+  return {
+    BottomSheetBackdrop: () => null,
+    BottomSheetScrollView: ScrollView,
+    BottomSheetTextInput: TextInput,
+    BottomSheetModal: ({
+      ref,
+      onDismiss,
+      children,
+    }: {
+      ref: React.Ref<{ present: () => void; dismiss: () => void }>;
+      onDismiss: () => void;
+      children: React.ReactNode;
+    }) => {
+      const [open, setOpen] = useState(false);
+      useImperativeHandle(ref, () => ({
+        present: () => setOpen(true),
+        dismiss: () => {
+          setOpen(false);
+          onDismiss();
+        },
+      }));
+      return open ? <View testID="landmark-sheet">{children}</View> : null;
+    },
+  };
+});
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: (ref: { current: { present: () => void } }) =>
+    ref.current.present(),
+}));
 jest.mock("../location/LocationPickerMap", () => () => null);
 jest.mock("../location/BarangaySelect", () => () => null);
 jest.mock("../DuplicateBusinessWarning", () => () => null);
@@ -71,43 +106,46 @@ describe("landmark notes in the location step", () => {
     });
   });
 
-  it("shows a note box for every landmark before an arrival one is chosen", async () => {
+  async function writeNote(
+    screen: Awaited<ReturnType<typeof render>>,
+    name: string,
+    note: string,
+  ) {
+    await fireEvent.press(
+      screen.getByRole("button", { name: new RegExp(`^${name}`) }),
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText(`Directions from ${name}`),
+      note,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+  }
+
+  it("shows every landmark without opening a note box", async () => {
     const screen = await render(<LocationStep />);
 
-    for (const name of names) {
-      expect(screen.getByLabelText(`Directions from ${name}`)).toBeTruthy();
-    }
-    expect(
-      screen.getAllByText("Directions from this landmark (optional)"),
-    ).toHaveLength(3);
+    for (const name of names) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getAllByText("Add directions")).toHaveLength(3);
+    expect(screen.queryByLabelText(/^Directions from/)).toBeNull();
     expect(screen.queryByText("Jeepney arrival")).toBeNull();
   });
 
   it("keeps a separate note for each landmark", async () => {
     const screen = await render(<LocationStep />);
 
-    await fireEvent.changeText(
-      screen.getByLabelText("Directions from Church"),
-      "Take the alley",
-    );
-    await fireEvent.changeText(
-      screen.getByLabelText("Directions from Market"),
-      "Cross the road",
-    );
+    await writeNote(screen, "Church", "Take the alley");
+    await writeNote(screen, "Market", "Cross the road");
 
     expect(savedNotes()).toEqual(["Take the alley", "", "Cross the road"]);
-    expect(screen.getByDisplayValue("Take the alley")).toBeTruthy();
-    expect(screen.getByDisplayValue("Cross the road")).toBeTruthy();
+    expect(screen.getAllByText("Directions added")).toHaveLength(2);
   });
 
-  it("marks only the arrival landmark and keeps the other notes optional", async () => {
+  it("marks only the arrival landmark as needing directions", async () => {
     useMerchantRegistrationStore.getState().setArrivalLandmark("landmark-1");
     const screen = await render(<LocationStep />);
 
     expect(screen.getAllByText("Jeepney arrival")).toHaveLength(1);
-    expect(
-      screen.getAllByText("Directions from this landmark (optional)"),
-    ).toHaveLength(2);
-    expect(screen.getByLabelText("Directions from Plaza")).toBeTruthy();
+    expect(screen.getAllByText("Directions needed")).toHaveLength(1);
+    expect(screen.getAllByText("Add directions")).toHaveLength(2);
   });
 });
