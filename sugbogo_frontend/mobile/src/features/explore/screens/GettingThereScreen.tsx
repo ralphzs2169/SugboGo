@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { Platform, View } from "react-native";
 import {
   SafeAreaView,
@@ -23,6 +24,7 @@ type Props = { businessId: number };
 export default function GettingThereScreen({ businessId }: Props) {
   const detail = useBusinessDetailSource(businessId);
   const insets = useSafeAreaInsets();
+  const [headerHeight, setHeaderHeight] = useState(112);
   const business = detail.source === "live" ? detail.business : null;
 
   if (!business) {
@@ -62,7 +64,12 @@ export default function GettingThereScreen({ businessId }: Props) {
       {/* Destination map and familiar floating back/identity surface */}
       <View className="flex-1 bg-surface-secondary">
         {validCoordinates && Platform.OS !== "web" ? (
-          <BusinessLocationMap location={business.location} interactive />
+          <BusinessLocationMap
+            location={business.location}
+            landmarks={business.landmarks}
+            topInset={insets.top + 12 + headerHeight}
+            interactive
+          />
         ) : (
           <View className="flex-1 items-center justify-center px-5">
             <AppText className="text-sm text-text-secondary">
@@ -74,6 +81,7 @@ export default function GettingThereScreen({ businessId }: Props) {
           pointerEvents="box-none"
           className="absolute left-0 right-0 px-screen-x"
           style={{ top: insets.top + 12 }}
+          onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
         >
           <RoadRouteContextCard
             businessName={business.business_name}

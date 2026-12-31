@@ -5,6 +5,8 @@ import {
   landmarkLines,
   markerBox,
   placeLandmark,
+  placeLandmarks,
+  regionWithLandmarks,
   sampleLine,
   screenProjector,
 } from "../journeyMap.utils";
@@ -152,6 +154,29 @@ describe("journey map geometry", () => {
         markerBox(landmark.point, { width: 300, above: 100, below: 100 }),
       ];
       expect(placeLandmark(landmark, { ...space, covers })).toBeNull();
+    });
+
+    it("keeps the names of several landmarks off each other", () => {
+      const beside = { ...landmark, point: { x: 210, y: 300 } };
+      const [first, second] = placeLandmarks([landmark, beside], {
+        covers: [],
+        visible,
+      });
+      expect(first).toEqual({ x: 0.5, y: 1 });
+      expect(second).toEqual({ x: 0, y: 0.5 });
+      expect(
+        placeLandmarks(Array(6).fill(landmark), { covers: [], visible }),
+      ).toContain(null);
+    });
+
+    it("zooms out only for landmarks outside the usual view", () => {
+      const place = { latitude: 10.3, longitude: 123.9 };
+      const near = { latitude: 10.3005, longitude: 123.9005 };
+      const far = { latitude: 10.304, longitude: 123.9 };
+      expect(regionWithLandmarks(place, [near]).latitudeDelta).toBe(0.006);
+      const region = regionWithLandmarks(place, [near, far]);
+      expect(region).toMatchObject(place);
+      expect(region.latitudeDelta).toBeCloseTo(0.02);
     });
 
     it("splits long names into two even lines", () => {

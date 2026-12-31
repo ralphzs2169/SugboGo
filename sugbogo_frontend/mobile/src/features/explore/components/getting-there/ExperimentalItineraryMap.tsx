@@ -18,19 +18,18 @@ import MapMarker from "@/shared/components/MapMarker";
 import AppText from "@/shared/components/AppText";
 import SnapshotMapMarker from "@/shared/components/map-related/SnapshotMapMarker";
 import { RIDE_COLORS, RouteBadge } from "./ItineraryPresentation";
-import LandmarkIcon from "./LandmarkIcon";
+import LandmarkMarker, { landmarkSize } from "./LandmarkMarker";
 import {
   arrangeBubbles,
   boxesOverlap,
   journeyCorners,
   LANDMARK_PIN,
   labelBox,
-  landmarkLines,
-  landmarkNameSpace,
   markerBox,
   placeLandmark,
   sampleLine,
   screenProjector,
+  validCoordinate,
   type BubbleSide,
 } from "../../utils/journeyMap.utils";
 import { spotLandmark } from "../../utils/itinerarySpot.utils";
@@ -70,11 +69,6 @@ const MARKER_LAYER = { dot: 4, tripEnd: 5, landmark: 6, bubble: 7 };
 const ROUTE_LINE = { width: 7, selectedWidth: 8, edge: 2 };
 /** Added to a color to fade the rides that are not selected. */
 const FADED_ALPHA = "59";
-const LANDMARK_LINE_HEIGHT = 15;
-/** Where the white copies behind a name go, which together form its outline. */
-const TEXT_OUTLINE = [-1.5, 0, 1.5].flatMap((x) =>
-  [-1.5, 0, 1.5].filter((y) => x || y).map((y) => [x, y]),
-);
 /**
  * Both platforms hide Google's place names, so that only this trip's landmarks
  * show. Street names are darker than on other maps because they cross the route.
@@ -111,14 +105,6 @@ const BUBBLE_LAYOUT = {
   },
 } as const;
 
-function validCoordinate(point: ItineraryCoordinate) {
-  return (
-    Number.isFinite(point.latitude) &&
-    Math.abs(point.latitude) <= 90 &&
-    Number.isFinite(point.longitude) &&
-    Math.abs(point.longitude) <= 180
-  );
-}
 export function validItineraryPath(path: ItineraryCoordinate[]) {
   return (
     path.length >= 2 &&
@@ -211,13 +197,6 @@ function bubbleSize({ action, routeCode }: JourneyLabel) {
     height: routeCode ? 38 : 30,
   };
 }
-function landmarkSize(name: string) {
-  const lines = landmarkLines(name);
-  return {
-    width: 8 + Math.max(...lines.map((line) => line.length)) * 6.6,
-    height: 4 + lines.length * LANDMARK_LINE_HEIGHT,
-  };
-}
 /** Mark where the passenger boards, transfers, or gets off. */
 function StopDot({
   coordinate,
@@ -299,103 +278,6 @@ function StopBubble({
         />
       </View>
     </SnapshotMapMarker>
-  );
-}
-/** Point out the landmark that helps the passenger recognize the selected stop. */
-function LandmarkLabel({
-  name,
-  location,
-  visible,
-  anchor,
-  onPress,
-}: {
-  name: string;
-  location: ItineraryCoordinate;
-  visible: boolean;
-  /** The point of the name that faces the landmark, or null to hide only the name. */
-  anchor: { x: number; y: number } | null;
-  onPress: () => void;
-}) {
-  const place = anchor ?? { x: 0.5, y: 1 };
-  const space = landmarkNameSpace(place);
-  return (
-    <>
-      <SnapshotMapMarker
-        testID="journey-landmark-icon"
-        coordinate={location}
-        anchor={{ x: 0.5, y: 1 }}
-        snapshotKey="landmark"
-        tappable={visible}
-        onPress={onPress}
-        opacity={visible ? 1 : 0}
-        zIndex={MARKER_LAYER.landmark}
-      >
-        <View className="items-center">
-          <LandmarkIcon size={LANDMARK_PIN.size} />
-          <View
-            className="w-0.5 bg-text-primary"
-            style={{ height: LANDMARK_PIN.stand }}
-          />
-        </View>
-      </SnapshotMapMarker>
-      <SnapshotMapMarker
-        testID="journey-landmark-label"
-        coordinate={location}
-        anchor={place}
-        snapshotKey={`${name}:${place.x}:${place.y}`}
-        tappable={false}
-        opacity={visible && anchor ? 1 : 0}
-        zIndex={MARKER_LAYER.landmark}
-      >
-        <View
-          style={{
-            paddingLeft: space.left,
-            paddingRight: space.right,
-            paddingTop: space.top,
-            paddingBottom: space.bottom,
-          }}
-        >
-          <OutlinedName
-            name={name}
-            align={place.x === 0 ? "left" : place.x === 1 ? "right" : "center"}
-          />
-        </View>
-      </SnapshotMapMarker>
-    </>
-  );
-}
-/** Outline text in white, as the map does, so that it reads without a card. */
-function OutlinedName({
-  name,
-  align,
-}: {
-  name: string;
-  align: "left" | "center" | "right";
-}) {
-  const text = landmarkLines(name).join("\n");
-  const style = { lineHeight: LANDMARK_LINE_HEIGHT, textAlign: align };
-  return (
-    <View className="p-0.5">
-      {TEXT_OUTLINE.map(([left, top]) => (
-        <AppText
-          key={`${left}:${top}`}
-          weight="bold"
-          className="absolute text-small text-white"
-          style={[style, { left: 2 + left, top: 2 + top }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-        >
-          {text}
-        </AppText>
-      ))}
-      <AppText
-        weight="bold"
-        className="text-small text-text-primary"
-        style={style}
-      >
-        {text}
-      </AppText>
-    </View>
   );
 }
 /** Show the avatar or business photo at an end of the trip, and redraw it once the picture loads. */
@@ -833,11 +715,12 @@ export default function ExperimentalItineraryMap({
         imageUrl={destinationPhotoUrl}
       />
       {landmarks.map(({ id, name, location }) => (
-        <LandmarkLabel
+        <LandmarkMarker
           key={`landmark:${id}`}
           name={name}
           location={location}
           visible={id === selectedLandmark?.id}
+          zIndex={MARKER_LAYER.landmark}
           anchor={
             (id === landmarkPlace?.id ? landmarkPlace.anchor : null) ??
             (id === namedLandmark ? { x: 0.5, y: 1 } : null)
