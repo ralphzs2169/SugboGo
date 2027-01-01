@@ -41,7 +41,16 @@ import {
 } from "../../../__tests__/merchantPlusAnalytics.fixtures";
 jest.mock("@/features/notifications/components/NotificationBellButton", () => ({
   __esModule: true,
-  default: () => null,
+  default: function MockNotificationBell() {
+    const { Pressable } = jest.requireActual("react-native");
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Notifications, 4 unread"
+        onPress={() => mockNavigate("/notifications")}
+      />
+    );
+  },
 }));
 const mockExport = jest.fn();
 jest.mock("../../../components/analytics/AnalyticsExport", () => ({
@@ -93,19 +102,28 @@ jest.mock("@/shared/components/bottom-sheets/SelectionBottomSheet", () => ({
     onSelect: (value: string) => void;
     selectedValue: string;
   }) {
-    const { useImperativeHandle } = jest.requireActual("react");
+    const { useImperativeHandle, useState } = jest.requireActual("react");
     const { Pressable, Text } = jest.requireActual("react-native");
+    // Like the real sheet, options exist only while their own sheet is open.
+    const [open, setOpen] = useState(false);
     useImperativeHandle(sheetRef, () => ({
-      present: mockPresentPeriod,
-      dismiss: jest.fn(),
+      present: () => {
+        mockPresentPeriod();
+        setOpen(true);
+      },
+      dismiss: () => setOpen(false),
     }));
+    if (!open) return null;
     return options.map((option) => (
       <Pressable
         key={option.value}
         accessibilityRole="button"
         accessibilityLabel={option.label}
         accessibilityState={{ selected: selectedValue === option.value }}
-        onPress={() => onSelect(option.value)}
+        onPress={() => {
+          setOpen(false);
+          onSelect(option.value);
+        }}
       >
         <Text>{option.label}</Text>
       </Pressable>
@@ -334,7 +352,7 @@ describe("MerchantAnalyticsScreen", () => {
   ) {
     await fireEvent.press(sectionPeriodControl(screen, title));
     await fireEvent.press(
-      screen.getAllByRole("button", { name: `Last ${days} days` })[0],
+      screen.getByRole("button", { name: `Last ${days} days` }),
     );
   }
 

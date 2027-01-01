@@ -111,6 +111,18 @@ describe("server-gated, account-scoped Plus queries", () => {
     );
   });
 
+  it("does not request reports when a successful answer is incomplete", async () => {
+    status.mockResolvedValue(
+      plusSuccess({ has_plus_access: true } as MerchantPlusStatus),
+    );
+    const { result } = await renderHook(() => useReports(), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(result.current.access.state).toBe("unverified"));
+    expect(result.current.access.allowed).toBe(false);
+    expect(visibility).not.toHaveBeenCalled();
+  });
+
   it("separates periods, intervals and custom date selections in cache", async () => {
     const { result, rerender } = await renderHook(
       ({

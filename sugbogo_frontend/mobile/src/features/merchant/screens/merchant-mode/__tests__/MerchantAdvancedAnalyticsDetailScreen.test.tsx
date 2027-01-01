@@ -104,16 +104,23 @@ describe("advanced Plus detail integration", () => {
       screen.getByLabelText("Recorded saves, similar businesses: median: 0"),
     ).toBeTruthy();
     expect(
-      screen.getByText(/needs more reviews with a sentiment label/),
+      screen.getByText(/More reviews with feedback labels are needed for your business/),
     ).toBeTruthy();
     expect(
-      screen.queryByLabelText(/Positive reviews.*similar businesses: median/),
+      screen.queryByLabelText(/Positive feedback.*similar businesses: median/),
     ).toBeNull();
     await fireEvent.press(
-      screen.getByRole("button", { name: "Show Plus measurement details" }),
+      screen.getByRole("button", { name: "About peer comparisons" }),
     );
-    expect(screen.getByText(/broader business group is used/)).toBeTruthy();
+    expect(
+      screen.getAllByText(/broader business group is used/).length,
+    ).toBeGreaterThan(0);
     expect(service.getMerchantPlusStoredInsights).not.toHaveBeenCalled();
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Change reporting period, currently 90 days",
+      }),
+    );
     await fireEvent.press(screen.getByRole("button", { name: "Last 7 days" }));
     await waitFor(() =>
       expect(service.getMerchantPlusPeers).toHaveBeenLastCalledWith(
@@ -146,11 +153,11 @@ describe("advanced Plus detail integration", () => {
       .mockResolvedValueOnce(plusSuccess(report));
     const screen = await renderDetail("peers");
     await screen.findByLabelText(
-      "Vouches added that still count, your business: 1",
+      "Specialty vouches added, your business: 1",
     );
     await fireEvent.press(
       screen.getByRole("button", {
-        name: /Some peer comparisons unavailable.*retry/i,
+        name: /Recorded profile visits unavailable.*retry/i,
       }),
     );
     await screen.findByLabelText("Recorded profile visits, your business: 0");

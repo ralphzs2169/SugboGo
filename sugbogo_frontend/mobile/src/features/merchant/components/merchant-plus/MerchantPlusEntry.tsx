@@ -7,8 +7,8 @@ import SafePressable from "@/shared/components/SafePressable";
 import Skeleton from "@/shared/components/Skeleton";
 import { theme } from "@/constants/theme";
 import useMerchantPlusAccess from "../../hooks/analytics/useMerchantPlusAccess";
+import { merchantPlusCheckFailed } from "../../utils/merchantPlusAccessState";
 import {
-  hasPaidMerchantPlus,
   hasResumableMerchantPlusCheckout,
   merchantPlusExpiry,
   merchantPlusPaymentState,
@@ -102,12 +102,19 @@ export default function MerchantPlusEntry({
       </View>
     );
   }
-  const active = !access.error && hasPaidMerchantPlus(access.status);
-  const preview = access.status?.access_source === "preview";
+  const checkFailed = merchantPlusCheckFailed(access.state);
+  const active = access.state === "paid";
+  const preview = access.state === "preview";
   const unresolved = !!access.status?.unresolved_payment_id;
   const resume = hasResumableMerchantPlusCheckout(access.status);
 
-  if (discovery && !active && !access.error && (!unresolved || resume)) {
+  // Preview access is free, so it never shows the locked offer or its price.
+  if (
+    discovery &&
+    !active &&
+    !checkFailed &&
+    (resume || (!unresolved && !preview))
+  ) {
     if (dismissed && !resume) return null;
 
     return (
@@ -305,7 +312,7 @@ export default function MerchantPlusEntry({
   }
 
   let entryStatus: { label: string; tone: keyof typeof ENTRY_STATUS };
-  if (access.error) {
+  if (checkFailed) {
     entryStatus = { label: "Check access status", tone: "neutral" };
   } else if (active && expiry) {
     entryStatus = { label: `Active until ${expiry}`, tone: "active" };
@@ -316,7 +323,7 @@ export default function MerchantPlusEntry({
   } else {
     entryStatus = {
       label: preview
-        ? "Not active · Analytics preview"
+        ? "Preview · No payment needed"
         : "Not active",
       tone: "neutral",
     };

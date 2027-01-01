@@ -74,8 +74,11 @@ export function AnalyticsReportLinks({
   group = "further",
 }: Props) {
   const access = useMerchantPlusAccess();
+  // Lock only on a confirmed restriction. While access is loading or cannot be
+  // checked, the report page shows its own loading or retry state instead.
+  const restricted = access.state === "restricted";
   const handleOpenReport = (kind: ReportItem["kind"]) => {
-    if (kind !== "review-insights" && !access.allowed) {
+    if (kind !== "review-insights" && restricted) {
       router.push("/(merchant)/merchant-plus");
       return;
     }
@@ -101,9 +104,7 @@ export function AnalyticsReportLinks({
   return (
     <View>
       {reports.map((report, index) => {
-        const locked =
-          report.kind !== "review-insights" &&
-          !access.allowed;
+        const locked = report.kind !== "review-insights" && restricted;
         return (
           <SafePressable
             key={report.kind}

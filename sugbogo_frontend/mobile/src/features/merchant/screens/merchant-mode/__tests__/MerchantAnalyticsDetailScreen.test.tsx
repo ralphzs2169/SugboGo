@@ -132,12 +132,19 @@ describe("lazy Core Plus detail reports", () => {
 
   it("fetches only Pocket detail, preserves distinct savers and exposes explicit zero weeks", async () => {
     const screen = await renderDetail("pocket");
-    await screen.findByLabelText("Accounts that saved your business: 3");
-    expect(screen.getByLabelText("Recorded saves: 5")).toBeTruthy();
+    await screen.findByLabelText(/^Saving accounts: 3\./);
+    expect(screen.getByLabelText(/^Recorded saves: 5\./)).toBeTruthy();
     await fireEvent.press(
       screen.getByRole("button", { name: "About Pocket activity" }),
     );
-    expect(screen.getByText(/even if it later/)).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Detailed Pocket measurement information",
+      }),
+    );
+    expect(
+      screen.getByText(/does not erase an earlier recorded save/),
+    ).toBeTruthy();
     await fireEvent.press(
       screen.getByRole("button", { name: "Close Pocket information" }),
     );
@@ -151,6 +158,11 @@ describe("lazy Core Plus detail reports", () => {
       screen.getByRole("button", { name: "View Recorded saves exact values" }),
     );
     expect(screen.getByText("0")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Change reporting period, currently 90 days",
+      }),
+    );
     await fireEvent.press(screen.getByRole("button", { name: "Last 7 days" }));
     await waitFor(() =>
       expect(service.getMerchantPlusPocket).toHaveBeenLastCalledWith(
@@ -162,28 +174,29 @@ describe("lazy Core Plus detail reports", () => {
 
   it("selects individual specialty cohorts without requesting another report", async () => {
     const screen = await renderDetail("specialties");
-    await screen.findByLabelText(
-      "Coffee: 2 vouches added in this period that still count, 2 supporting accounts",
-    );
+    const distribution =
+      "Specialty vouch distribution, 3 qualifying vouches. Coffee: 2. Friendly service: 1";
+    await screen.findByLabelText(distribution);
     await fireEvent.press(
-      screen.getByRole("button", { name: "Specialty: Friendly service" }),
+      screen.getByRole("button", { name: "Coffee, hide line" }),
     );
     expect(
-      screen.getByLabelText(
-        "Friendly service: 1 vouches added in this period that still count, 1 supporting accounts",
-      ),
-    ).toBeTruthy();
+      screen.getByRole("button", { name: "Coffee, show line" }).props
+        .accessibilityState.selected,
+    ).toBe(false);
     expect(
-      screen.getByRole("button", { name: "Specialty: Friendly service" }).props
+      screen.getByRole("button", { name: "Friendly service, hide line" }).props
         .accessibilityState.selected,
     ).toBe(true);
+    // Hiding a chart line must not change the reported counts.
+    expect(screen.getByLabelText(distribution)).toBeTruthy();
     expect(service.getMerchantPlusSpecialties).toHaveBeenCalledTimes(1);
     expect(service.getMerchantPlusPocket).not.toHaveBeenCalled();
     await fireEvent.press(
-      screen.getByRole("button", { name: "Show Plus measurement details" }),
+      screen.getByRole("button", { name: "About specialty vouch trends" }),
     );
     expect(
-      screen.getByText(/do not show net growth or past support totals/),
+      screen.getByText(/not historical support totals or net growth/),
     ).toBeTruthy();
   });
 
@@ -241,7 +254,7 @@ describe("lazy Core Plus detail reports", () => {
     expect(screen.queryByText(/66\.67%/)).toBeNull();
     expect(screen.queryByTestId("review-feedback-bar")).toBeNull();
     expect(screen.getByLabelText("Reviews replied to: 0%")).toBeTruthy();
-    expect(screen.getByText("No usable reply times")).toBeTruthy();
+    expect(screen.getByText("No reply times available yet")).toBeTruthy();
     expect(screen.queryByText("vs prev")).toBeNull();
     expect(screen.queryAllByTestId("review-feedback-bar")).toHaveLength(0);
   });
@@ -263,7 +276,7 @@ describe("lazy Core Plus detail reports", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Customer feedback")).toBeNull();
     expect(screen.getByText("Your replies")).toBeTruthy();
-    expect(screen.getByLabelText("Loading review activity")).toBeTruthy();
+    expect(screen.getByLabelText("Loading chart")).toBeTruthy();
     expect(screen.queryByText("Reporting period")).toBeNull();
     await fireEvent.press(
       screen.getByRole("button", { name: "About review activity" }),
@@ -292,7 +305,7 @@ describe("lazy Core Plus detail reports", () => {
         .accessibilityState.selected,
     ).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Last 7 days" }));
-    expect(screen.getByLabelText("Loading review activity")).toBeTruthy();
+    expect(screen.getByLabelText("Loading chart")).toBeTruthy();
     expect(screen.queryByLabelText("New reviews: 4")).toBeNull();
     expect(screen.getByText("Reviews over time")).toBeTruthy();
     await act(async () => finish(plusSuccess(reviewReport())));
@@ -302,7 +315,7 @@ describe("lazy Core Plus detail reports", () => {
         .mocked(service.getMerchantPlusReviewPerformance)
         .mock.calls.map(([selection]) => selection.period),
     ).toEqual(["90", "7"]);
-    expect(service.getMerchantPlusStatus).not.toHaveBeenCalled();
+    expect(service.getMerchantPlusStatus).toHaveBeenCalled();
     expect(service.getMerchantPlusPocket).not.toHaveBeenCalled();
   });
 
@@ -381,12 +394,21 @@ describe("lazy Core Plus detail reports", () => {
       .mockResolvedValueOnce(plusSuccess(report));
     const screen = await renderDetail("pocket");
     await screen.findByText("No recorded activity in this period");
-    expect(screen.getByLabelText("Recorded saves: 0")).toBeTruthy();
+    expect(screen.getByLabelText(/^Recorded saves: 0\./)).toBeTruthy();
     expect(
-      screen.getByLabelText("Accounts that saved your business: 0"),
+      screen.getByLabelText(/^Saving accounts: 0\./),
     ).toBeTruthy();
     expect(screen.queryByTestId("analytics-chart-viewport")).toBeNull();
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    // Routine coverage limits now live in the information sheet.
+    await fireEvent.press(
+      screen.getByRole("button", { name: "About Pocket activity" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Detailed Pocket measurement information",
+      }),
+    );
     expect(screen.getByText(/Some activity may not be recorded/)).toBeTruthy();
   });
 
@@ -401,18 +423,18 @@ describe("lazy Core Plus detail reports", () => {
       .mocked(service.getMerchantPlusPocket)
       .mockResolvedValueOnce(plusSuccess(report));
     const screen = await renderDetail("pocket");
-    await screen.findByLabelText("Recorded saves: Unavailable");
+    await screen.findByLabelText(/^Recorded saves: Unavailable\./);
     expect(screen.getByTestId("analytics-chart-viewport")).toBeTruthy();
     expect(screen.getByText(/Some figures could not be loaded/)).toBeTruthy();
     expect(
-      screen.getByLabelText("Accounts that saved your business: 3"),
+      screen.getByLabelText(/^Saving accounts: 3\./),
     ).toBeTruthy();
     await fireEvent.press(
       screen.getByRole("button", {
         name: /Some recorded activity is unavailable.*retry/i,
       }),
     );
-    await screen.findByLabelText("Recorded saves: 5");
+    await screen.findByLabelText(/^Recorded saves: 5\./);
   });
 
   it("does not treat an unavailable report as zero activity", async () => {
@@ -428,14 +450,14 @@ describe("lazy Core Plus detail reports", () => {
     expect(
       screen.queryByText("No recorded activity in this period"),
     ).toBeNull();
-    expect(screen.queryByLabelText("Recorded saves: 5")).toBeNull();
-    expect(screen.getByTestId("analytics-chart-empty-state")).toHaveStyle({
-      minHeight: 196,
-    });
+    expect(screen.queryByLabelText(/^Recorded saves: 5\./)).toBeNull();
+    expect(screen.getByTestId("analytics-error-state")).toBeTruthy();
+    expect(screen.queryByTestId("analytics-chart-empty-state")).toBeNull();
+    expect(screen.queryByTestId("analytics-chart-viewport")).toBeNull();
     await fireEvent.press(
       screen.getByRole("button", { name: /Report data unavailable.*retry/i }),
     );
-    await screen.findByLabelText("Recorded saves: 5");
+    await screen.findByLabelText(/^Recorded saves: 5\./);
   });
 
   it("shows no qualifying specialty additions while preserving selection", async () => {
@@ -451,19 +473,40 @@ describe("lazy Core Plus detail reports", () => {
       .mocked(service.getMerchantPlusSpecialties)
       .mockResolvedValueOnce(plusSuccess(report));
     const screen = await renderDetail("specialties");
-    await screen.findByText("No vouches from these dates still count");
-    expect(
-      screen.getByLabelText(
-        "Coffee: 0 vouches added in this period that still count, 0 supporting accounts",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByTestId("analytics-chart-viewport")).toBeNull();
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Specialty: Friendly service" }),
+    // One empty specialty stays visible as zero beside specialties with support.
+    await screen.findByLabelText(
+      "Specialty vouch distribution, 1 qualifying vouches. Coffee: 0. Friendly service: 1",
     );
-    expect(screen.getByTestId("analytics-column-2026-10-05")).toBeTruthy();
     expect(
-      screen.queryByText("No vouches from these dates still count"),
+      screen.queryByText("No qualifying vouches from these dates"),
+    ).toBeNull();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Friendly service, hide line" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Coffee, hide line" }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+  });
+
+  it("explains when no specialty has qualifying additions", async () => {
+    const report = specialtyReport();
+    report.specialties.forEach((specialty) => {
+      specialty.added_and_still_valid = 0;
+      specialty.distinct_supporters = 0;
+      specialty.series.forEach((row) => {
+        row.added_and_still_valid = 0;
+        row.distinct_supporters = 0;
+      });
+    });
+    jest
+      .mocked(service.getMerchantPlusSpecialties)
+      .mockResolvedValueOnce(plusSuccess(report));
+    const screen = await renderDetail("specialties");
+    await screen.findByText("No qualifying vouches from these dates");
+    expect(screen.queryByLabelText(/^Weekly specialty vouches/)).toBeNull();
+    expect(
+      screen.queryByLabelText(/^Specialty vouch distribution/),
     ).toBeNull();
   });
 
@@ -532,11 +575,11 @@ describe("lazy Core Plus detail reports", () => {
       .mocked(service.getMerchantPlusReviewPerformance)
       .mockResolvedValueOnce(plusSuccess(report));
     const screen = await renderDetail("reviews");
-    await screen.findByText("No new reviews in this period");
-    expect(
-      screen.getByLabelText("Reviews replied to: Unavailable"),
-    ).toBeTruthy();
-    expect(screen.getByText("No reviews in this period")).toBeTruthy();
+    await screen.findByText("No reviews during these dates");
+    expect(screen.getByLabelText("New reviews: 0")).toBeTruthy();
+    // With no reviews, the app hides reply figures instead of implying a rate.
+    expect(screen.queryByLabelText(/^Reviews replied to/)).toBeNull();
+    expect(screen.queryByTestId("review-reply-progress")).toBeNull();
     expect(screen.queryByTestId("analytics-chart-viewport")).toBeNull();
   });
 
@@ -555,6 +598,25 @@ describe("lazy Core Plus detail reports", () => {
     expect(service.getMerchantPlusStatus).toHaveBeenCalled();
   });
 
+  it("offers another check when the access answer is incomplete", async () => {
+    client.removeQueries({ queryKey: merchantPlusStatusKey(42) });
+    jest
+      .mocked(service.getMerchantPlusStatus)
+      .mockResolvedValueOnce(
+        plusSuccess({ has_plus_access: true } as ReturnType<typeof plusStatus>),
+      );
+    const screen = await renderDetail("pocket");
+    await screen.findByText("Unable to check report access");
+    expect(screen.queryByText("Merchant Plus required")).toBeNull();
+    expect(service.getMerchantPlusPocket).not.toHaveBeenCalled();
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: /Unable to check report access.*retry/i,
+      }),
+    );
+    await screen.findByLabelText(/^Recorded saves: 5\./);
+  });
+
   it("recovers a report failure and keeps cached data after a failed refresh", async () => {
     jest.mocked(service.getMerchantPlusPocket).mockResolvedValueOnce({
       success: false,
@@ -567,7 +629,7 @@ describe("lazy Core Plus detail reports", () => {
         name: /Unable to load this report.*retry/i,
       }),
     );
-    await screen.findByLabelText("Recorded saves: 5");
+    await screen.findByLabelText(/^Recorded saves: 5\./);
     jest.mocked(service.getMerchantPlusPocket).mockResolvedValueOnce({
       success: false,
       code: "NETWORK_ERROR",
@@ -575,12 +637,12 @@ describe("lazy Core Plus detail reports", () => {
     });
     await act(async () => {
       await screen
-        .getByTestId("plus-detail-scroll")
+        .getByTestId("analytics-detail-scroll")
         .props.refreshControl.props.onRefresh();
     });
     await screen.findByRole("button", {
       name: /Unable to refresh this report.*retry/i,
     });
-    expect(screen.getByLabelText("Recorded saves: 5")).toBeTruthy();
+    expect(screen.getByLabelText(/^Recorded saves: 5\./)).toBeTruthy();
   });
 });

@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import MerchantPlusScreen from "../MerchantPlusScreen";
 import MerchantPlusEntry from "../../../components/merchant-plus/MerchantPlusEntry";
 import AnalyticsMoreInsights from "../../../components/analytics/AnalyticsMoreInsights";
+import { MERCHANT_PLUS_BENEFITS } from "../../../constants/merchantPlusBenefits";
 import { plusStatus } from "../../../__tests__/merchantPlusAnalytics.fixtures";
 
 let mockStatus = offer();
@@ -9,7 +10,9 @@ let mockError: unknown = null;
 const mockStart = jest.fn();
 const mockPush = jest.fn();
 const mockRefetch = jest.fn();
+const mockReplace = jest.fn();
 let mockBusy = false;
+let mockLoading = false;
 
 function offer() {
   return {
@@ -28,27 +31,43 @@ function offer() {
     },
   };
 }
+/** Mirrors the server while enforcement is off: free access and no checkout. */
+function previewOffer() {
+  return {
+    ...offer(),
+    has_plus_access: true,
+    access_source: "preview" as const,
+    enforcement_enabled: false,
+    checkout_enabled: false,
+  };
+}
 jest.mock("expo-router", () => ({
   router: {
     push: (...args: unknown[]) => mockPush(...args),
-    replace: jest.fn(),
+    replace: (...args: unknown[]) => mockReplace(...args),
   },
   useNavigation: () => ({ isFocused: () => true }),
 }));
 jest.mock("../../../hooks/analytics/useMerchantPlusAccess", () => ({
   __esModule: true,
-  default: () => ({
-    status: mockStatus,
-    allowed: mockStatus.has_plus_access && !mockError,
-    state: mockError
-      ? "error"
-      : mockStatus.has_plus_access
-        ? "accessible"
-        : "restricted",
-    error: mockError,
-    isFetching: false,
-    refetch: mockRefetch,
-  }),
+  default: () => {
+    // Uses the real access rules so these screens cannot drift from them.
+    const { allowsMerchantPlus, merchantPlusAccessState } =
+      jest.requireActual("../../../utils/merchantPlusAccessState");
+    const state = merchantPlusAccessState({
+      status: mockStatus,
+      error: mockError,
+      loading: mockLoading,
+    });
+    return {
+      status: mockStatus,
+      allowed: allowsMerchantPlus(state),
+      state,
+      error: mockError,
+      isFetching: false,
+      refetch: mockRefetch,
+    };
+  },
 }));
 jest.mock("../../../hooks/payments/useMerchantPlusCheckout", () => ({
   __esModule: true,
@@ -65,21 +84,20 @@ beforeEach(() => {
   mockStatus = offer();
   mockError = null;
   mockBusy = false;
+  mockLoading = false;
 });
 
-it("presents the fixed offer and four benefits with an explicit Pay action", async () => {
+it("presents the fixed offer and every available benefit with an explicit Pay action", async () => {
   const screen = await render(<MerchantPlusScreen />);
   expect(screen.getByText("₱1.00")).toBeTruthy();
   expect(screen.getByText("30 days of Merchant Plus")).toBeTruthy();
   expect(
     screen.getByText("One-time payment · No automatic renewal"),
   ).toBeTruthy();
-  for (const benefit of [
-    "Peer comparisons",
-    "Specialty trends",
-    "Visit timing",
-  ]) {
-    expect(screen.getByText(benefit)).toBeTruthy();
+  expect(MERCHANT_PLUS_BENEFITS).toHaveLength(8);
+  for (const benefit of MERCHANT_PLUS_BENEFITS) {
+    expect(screen.getByText(benefit.title)).toBeTruthy();
+    expect(screen.getByText(benefit.detail)).toBeTruthy();
   }
   expect(screen.queryByText("Review insights")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Pay ₱1.00" }));
@@ -104,14 +122,9 @@ it("replaces the offer with access and real backend expiry", async () => {
 });
 
 it("checks availability again without starting checkout when it is unavailable", async () => {
-  mockStatus = {
-    ...offer(),
-    checkout_enabled: false,
-    has_plus_access: true,
-    access_source: "preview",
-  };
+  mockStatus = { ...offer(), checkout_enabled: false };
   const screen = await render(<MerchantPlusScreen />);
-  expect(screen.getByText(/Preview mode:/)).toBeTruthy();
+  expect(screen.queryByText(/Preview mode:/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Pay ₱1.00" })).toBeNull();
 
   await fireEvent.press(screen.getByRole("button", { name: "Check again" }));
@@ -121,26 +134,77 @@ it("checks availability again without starting checkout when it is unavailable",
 });
 
 it("keeps preview access separate from a paid Merchant Plus entitlement", async () => {
-  mockStatus = {
-    ...offer(),
-    has_plus_access: true,
-    access_source: "preview",
-  };
+  mockStatus = previewOffer();
   const screen = await render(<MerchantPlusEntry />);
-  expect(screen.getByText("Not active · Analytics preview")).toBeTruthy();
+  expect(screen.getByText("Preview · No payment needed")).toBeTruthy();
   expect(screen.queryByText("Access enabled")).toBeNull();
 
+  // Preview is free, so neither entry may advertise a price or a purchase.
   await screen.rerender(<MerchantPlusEntry discovery />);
+  expect(screen.getByText("Preview · No payment needed")).toBeTruthy();
   expect(
-    screen.getByRole("button", { name: "Try 30 days for ₱1" }),
-  ).toBeTruthy();
+    screen.queryByRole("button", { name: "Try 30 days for ₱1" }),
+  ).toBeNull();
 
   await screen.rerender(<MerchantPlusScreen />);
+  expect(screen.getByText(/No payment is needed/)).toBeTruthy();
+  expect(screen.queryByText("₱1.00")).toBeNull();
+  expect(screen.queryByText(/Checkout is unavailable/)).toBeNull();
   expect(screen.queryByText("Merchant Plus is active")).toBeNull();
   expect(screen.queryByText("Active until")).toBeNull();
-  expect(screen.getByRole("button", { name: "Pay ₱1.00" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pay ₱1.00" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "View Analytics" }));
+  expect(mockReplace).toHaveBeenCalledWith("/(merchant)/(tabs)/analytics");
   expect(mockStart).not.toHaveBeenCalled();
 });
+
+it("keeps an unfinished payment visible during preview", async () => {
+  mockStatus = {
+    ...previewOffer(),
+    unresolved_payment_id: 1,
+    unresolved_payment_status: "pending",
+    checkout_outcome: "pending",
+  } as typeof mockStatus;
+  const screen = await render(<MerchantPlusEntry discovery />);
+  expect(screen.getByText("Payment not confirmed")).toBeTruthy();
+  await screen.rerender(<MerchantPlusScreen />);
+  expect(screen.getByText("Payment not confirmed")).toBeTruthy();
+});
+
+it("asks for another check instead of selling or granting access on an incomplete answer", async () => {
+  mockStatus = {
+    ...offer(),
+    has_plus_access: undefined,
+  } as unknown as typeof mockStatus;
+  const screen = await render(<MerchantPlusScreen />);
+  expect(screen.getByText("Unable to check Merchant Plus")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pay ₱1.00" })).toBeNull();
+  await screen.rerender(<MerchantPlusEntry discovery />);
+  expect(screen.getByText("Check access status")).toBeTruthy();
+});
+
+it.each(["loading", "error", "unverified"])(
+  "does not lock report rows or open the sales screen while access is %s",
+  async (state) => {
+    if (state === "loading") mockLoading = true;
+    if (state === "error") mockError = new Error("offline");
+    if (state === "unverified") {
+      mockStatus = {
+        ...offer(),
+        has_plus_access: undefined,
+      } as unknown as typeof mockStatus;
+    }
+    const open = jest.fn();
+    const screen = await render(<AnalyticsMoreInsights onOpen={open} />);
+    expect(screen.queryByText("Merchant Plus required")).toBeNull();
+    // The report page then shows its own loading or retry state.
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Open Peer comparisons" }),
+    );
+    expect(open).toHaveBeenCalledWith("peers");
+    expect(mockPush).not.toHaveBeenCalled();
+  },
+);
 
 it.each([
   ["pending", "Payment not confirmed"],
@@ -403,7 +467,7 @@ it("routes locked Further insights to Plus and restores report navigation after 
   );
   expect(mockPush).toHaveBeenCalledWith("/(merchant)/merchant-plus");
   expect(open).not.toHaveBeenCalled();
-  mockStatus = { ...offer(), has_plus_access: true };
+  mockStatus = previewOffer();
   await screen.rerender(<AnalyticsMoreInsights onOpen={open} />);
   await fireEvent.press(
     screen.getByRole("button", { name: "Open Peer comparisons" }),
