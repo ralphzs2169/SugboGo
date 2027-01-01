@@ -63,6 +63,7 @@ from apps.transit.services.published_transit_read import PublishedTransitRead
 from apps.transit.services.ride_landmark_service import (
     choose_ride_heading,
     choose_ride_landmarks,
+    heading_name,
     takes_other_streets,
 )
 from apps.transit.services.route_connection_service import (
@@ -799,7 +800,7 @@ def _ride_headings(journey, *, alternatives, variants, spot_names):
         )
         # Routes that separate right after the drop-off still share the place beside it.
         if heading is None and alighting and (boarding is None or alighting.landmark != boarding.landmark):
-            heading = alighting.landmark
+            heading = heading_name(alighting.landmark)
         headings.append(heading)
     return headings
 

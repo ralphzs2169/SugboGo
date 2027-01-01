@@ -993,6 +993,13 @@ class ExperimentalItineraryViewTests(TestCase):
         self.assertEqual(option["alternative_routes"], [["A2"]])
         (ride,) = self._detail(option["selection"]).data["data"]["ride_legs"]
         self.assertEqual(ride["heading_landmark"], "Stop Chapel")
+        # The direction uses the name of the area, and the stop keeps the name of the building.
+        use_places(
+            self, landmarks=[(123.917, 10.3101, "JY Supermarket"), (123.921, 10.310, "End Chapel")],
+        )
+        (ride,) = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertEqual(ride["heading_landmark"], "JY Square")
+        self.assertEqual(ride["alighting"]["spot_name"]["landmark"], "JY Supermarket")
 
     def test_a_disputed_route_is_not_merged_with_an_unreviewed_one(self):
         other = self._variant("A2", (123.900, 10.310), (123.920, 10.310))
