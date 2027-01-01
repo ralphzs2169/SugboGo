@@ -26,13 +26,13 @@ import {
   LANDMARK_PIN,
   labelBox,
   markerBox,
-  placeLandmark,
+  placeLandmarks,
   sampleLine,
   screenProjector,
   validCoordinate,
   type BubbleSide,
 } from "../../utils/journeyMap.utils";
-import { spotLandmark } from "../../utils/itinerarySpot.utils";
+import { rideLandmarks, spotLandmark } from "../../utils/itinerarySpot.utils";
 import { journeyWalks, type WalkingPath } from "../../utils/walkingPath.utils";
 import type {
   ItineraryAccess,
@@ -170,14 +170,27 @@ export function journeyLabels(detail: ItineraryDetail) {
 }
 type JourneyLabel = ReturnType<typeof journeyLabels>[number];
 
-/** List the landmark by each stop. */
-export function journeyLandmarks(labels: JourneyLabel[]) {
-  return labels.flatMap(({ id, step, access }) => {
+/** List the landmark by each stop, then those to look for during each ride. */
+export function journeyLandmarks(
+  labels: JourneyLabel[],
+  rides: ItineraryDetail["ride_legs"],
+) {
+  const stops = labels.flatMap(({ id, step, access }) => {
     const landmark = spotLandmark(access);
-    return landmark && validCoordinate(landmark.location)
-      ? [{ id, step, ...landmark }]
-      : [];
+    return landmark ? [{ id, step, isGetReady: false, ...landmark }] : [];
   });
+  const passed = rides.flatMap((ride, index) =>
+    rideLandmarks(ride).map(({ name, location, isGetReady }, order) => ({
+      id: `ride:${index}:${order}`,
+      step: { kind: "ride", index } as JourneyMapStep,
+      isGetReady,
+      name,
+      location,
+    })),
+  );
+  return [...stops, ...passed].filter(({ location }) =>
+    validCoordinate(location),
+  );
 }
 
 function isSameStep(first: JourneyMapStep, second: JourneyMapStep | null) {
@@ -384,15 +397,25 @@ export default function ExperimentalItineraryMap({
   const [bubbleSides, setBubbleSides] = useState<
     Record<string, BubbleSide | null>
   >({});
-  const landmarks = useMemo(() => journeyLandmarks(labels), [labels]);
-  const selectedLandmark = landmarks.find(({ step }) =>
-    isSameStep(step, selectedStep),
+  const landmarks = useMemo(
+    () => journeyLandmarks(labels, itinerary.ride_legs),
+    [labels, itinerary],
   );
-  /** Where the name of the selected stop's landmark goes, once it has space. */
-  const [landmarkPlace, setLandmarkPlace] = useState<{
-    id: string;
-    anchor: { x: number; y: number } | null;
-  } | null>(null);
+  const selectedLandmarks = useMemo(
+    () =>
+      landmarks
+        .filter(({ step }) => isSameStep(step, selectedStep))
+        // The place to get ready is the most useful name, so it is placed first.
+        .sort(
+          (first, second) =>
+            Number(second.isGetReady) - Number(first.isGetReady),
+        ),
+    [landmarks, selectedStep],
+  );
+  /** Where the names of the selected step's landmarks go, once they have space. */
+  const [landmarkPlaces, setLandmarkPlaces] = useState<
+    Record<string, { x: number; y: number } | null>
+  >({});
   /** The landmark whose name the passenger asked for, even where it covers something. */
   const [namedLandmark, setNamedLandmark] = useState<string | null>(null);
   const [isStartCrowded, setIsStartCrowded] = useState(false);
@@ -451,10 +474,12 @@ export default function ExperimentalItineraryMap({
     let points: ItineraryCoordinate[] | undefined;
     if (selectedStep?.kind === "ride")
       points = itinerary.ride_legs[selectedStep.index]?.geometry;
-    else if (selectedWalkLine?.length)
-      points = selectedLandmark
-        ? [...selectedWalkLine, selectedLandmark.location]
-        : selectedWalkLine;
+    else if (selectedWalkLine?.length) points = selectedWalkLine;
+    if (points)
+      points = [
+        ...points,
+        ...selectedLandmarks.map(({ location }) => location),
+      ];
     const mapPadding = `${headerBottom}:${sheetHeight}`;
     const fit = () => {
       settledPadding.current = mapPadding;
@@ -489,7 +514,7 @@ export default function ExperimentalItineraryMap({
     size,
     selectedStep,
     selectedWalkLine,
-    selectedLandmark,
+    selectedLandmarks,
     padding,
     overview,
     overviewVersion,
@@ -557,20 +582,20 @@ export default function ExperimentalItineraryMap({
         },
       ];
       const line = lines.flatMap((path) => sampleLine(path.map(project)));
-      const landmark = selectedLandmark && {
-        point: project(selectedLandmark.location),
-        ...landmarkSize(selectedLandmark.name),
-      };
+      const names = selectedLandmarks.map(({ name, location }) => ({
+        point: project(location),
+        ...landmarkSize(name),
+      }));
       const sides = arrangeBubbles(bubbles, {
-        dots: landmark
-          ? [
-              ...stops,
-              markerBox(landmark.point, {
-                width: LANDMARK_PIN.size,
-                above: LANDMARK_PIN.size + LANDMARK_PIN.stand,
-              }),
-            ]
-          : stops,
+        dots: [
+          ...stops,
+          ...names.map(({ point }) =>
+            markerBox(point, {
+              width: LANDMARK_PIN.size,
+              above: LANDMARK_PIN.size + LANDMARK_PIN.stand,
+            }),
+          ),
+        ],
         pictures,
         line,
         visible,
@@ -588,20 +613,24 @@ export default function ExperimentalItineraryMap({
           return side ? [labelBox(bubble, side)] : [];
         }),
       ];
-      setLandmarkPlace(
-        selectedLandmark && landmark
-          ? {
-              id: selectedLandmark.id,
-              anchor: placeLandmark(landmark, { covers, line, visible }),
-            }
-          : null,
+      const places = placeLandmarks(names, {
+        covers,
+        line,
+        // Names along a ride are always near its line.
+        canCoverLine: selectedStep?.kind === "ride",
+        visible,
+      });
+      setLandmarkPlaces(
+        Object.fromEntries(
+          selectedLandmarks.map(({ id }, index) => [id, places[index]]),
+        ),
       );
     } catch {
       /* Keep labels usable if native projection is not ready. */
     }
   }, [
     labels,
-    selectedLandmark,
+    selectedLandmarks,
     startsAtCurrentLocation,
     selectedStep,
     showLabels,
@@ -714,15 +743,16 @@ export default function ExperimentalItineraryMap({
         variant="destination"
         imageUrl={destinationPhotoUrl}
       />
-      {landmarks.map(({ id, name, location }) => (
+      {landmarks.map(({ id, step, name, location, isGetReady }) => (
         <LandmarkMarker
           key={`landmark:${id}`}
           name={name}
           location={location}
-          visible={id === selectedLandmark?.id}
+          visible={isSameStep(step, selectedStep)}
+          highlighted={isGetReady}
           zIndex={MARKER_LAYER.landmark}
           anchor={
-            (id === landmarkPlace?.id ? landmarkPlace.anchor : null) ??
+            landmarkPlaces[id] ??
             (id === namedLandmark ? { x: 0.5, y: 1 } : null)
           }
           onPress={() =>

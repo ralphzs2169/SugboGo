@@ -60,6 +60,7 @@ from apps.transit.services.place_name_service import (
 )
 from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.published_transit_read import PublishedTransitRead
+from apps.transit.services.ride_landmark_service import choose_ride_landmarks
 from apps.transit.services.route_connection_service import (
     RouteConnection,
     TransferValidationStatus,
@@ -752,6 +753,23 @@ def _spot_names(journey, arrival):
     return names
 
 
+def _ride_landmarks(journey, *, alternatives, variants, spot_names):
+    """Choose the places to look for during each ride, naming each place only once in a trip."""
+    used = {name.landmark for name in spot_names.values() if name and name.landmark}
+    rides = []
+    for leg, others in zip(journey.ride_legs, alternatives, strict=True):
+        landmarks = choose_ride_landmarks(
+            leg.ride_geometry.coords,
+            other_routes=[variants[variant_id].geometry.coords for variant_id in others],
+            excluded_names=used,
+        )
+        used.update(landmark.name for landmark in landmarks.passing)
+        if landmarks.get_ready:
+            used.add(landmarks.get_ready.name)
+        rides.append(landmarks)
+    return rides
+
+
 def _walk_token(walk, *, business_id, user_id):
     """Sign one walk's endpoints so that its path can be requested later, or return None."""
     if (
@@ -1131,6 +1149,8 @@ class ExperimentalItineraryService:
             named_points={point for point, name in spot_names.items() if name},
         )
         _current_selection(payload)
+        # Selections signed before this field was added remain valid until they expire.
+        alternatives = payload.get("alternatives") or [[] for _ in payload["legs"]]
         return {
             "business_id": business_id,
             "origin": origin,
@@ -1151,8 +1171,10 @@ class ExperimentalItineraryService:
                 walks.walk(walk.origin, walk.destination, walk.straight_line_distance_meters)
                 for walk in result.walks
             ],
-            # Selections signed before this field was added remain valid until they expire.
-            "alternatives": payload.get("alternatives") or [[] for _ in payload["legs"]],
+            "alternatives": alternatives,
+            "ride_landmarks": _ride_landmarks(
+                journey, alternatives=alternatives, variants=variants, spot_names=spot_names,
+            ),
             **_readiness(result, variants),
         }
 

@@ -156,6 +156,13 @@ export type ItineraryAccess = {
   } | null;
 };
 
+/** A place from OpenStreetMap to look for during a ride. */
+export type ItineraryRideLandmark = {
+  name: string;
+  location: ItineraryCoordinate;
+  meters_before_stop: number;
+};
+
 export type ItineraryRide = {
   variant_id: number;
   geometry_revision: string;
@@ -168,6 +175,10 @@ export type ItineraryRide = {
   alighting: ItineraryAccess;
   ride_distance_meters: number;
   geometry: ItineraryCoordinate[];
+  /** Places along the ride, in travel order. Older servers do not send them. */
+  passing_landmarks?: ItineraryRideLandmark[];
+  /** The place that tells the passenger to get ready. Older servers do not send it. */
+  get_ready_landmark?: ItineraryRideLandmark | null;
 };
 
 type ItineraryTransfer = {

@@ -169,6 +169,35 @@ describe("journey map geometry", () => {
       ).toContain(null);
     });
 
+    it("covers the route line only when allowed and nothing else is free", () => {
+      const line = sampleLine([
+        { x: 20, y: 300 },
+        { x: 380, y: 300 },
+      ]);
+      const covered = [-60, -45, -30, -15, 0, 15, 30, 45, 60].flatMap(
+        (offset) =>
+          sampleLine([
+            { x: 0, y: 300 + offset },
+            { x: 400, y: 300 + offset },
+          ]),
+      );
+      const space = { covers: [], visible };
+      expect(placeLandmarks([landmark], { ...space, line: covered })).toEqual([
+        null,
+      ]);
+      expect(
+        placeLandmarks([landmark], {
+          ...space,
+          line: covered,
+          canCoverLine: true,
+        }),
+      ).toEqual([{ x: 0.5, y: 1 }]);
+      // Free space beside the line still comes first.
+      expect(
+        placeLandmarks([landmark], { ...space, line, canCoverLine: true }),
+      ).toEqual(placeLandmarks([landmark], { ...space, line }));
+    });
+
     it("zooms out only for landmarks outside the usual view", () => {
       const place = { latitude: 10.3, longitude: 123.9 };
       const near = { latitude: 10.3005, longitude: 123.9005 };

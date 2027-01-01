@@ -11,7 +11,11 @@ from apps.transit.services import named_spot_service, place_name_service
 from apps.transit.services.coordinate_route_matching_service import RoutePosition
 from apps.transit.services.named_spot_service import named_ride_keys
 from apps.transit.services.pedestrian_access_service import AccessUse, access_location_key
-from apps.transit.services.place_name_generation_service import build_corners, build_landmarks
+from apps.transit.services.place_name_generation_service import (
+    build_corners,
+    build_landmarks,
+    build_ride_landmarks,
+)
 from apps.transit.services.place_name_service import Place, PlaceIndex, describe_spot
 
 
@@ -55,9 +59,35 @@ class CornerGenerationTests(SimpleTestCase):
         ]), [])
 
     def test_landmarks_use_area_centers_and_drop_duplicates(self):
-        mall = {"tags": {"name": "Metro  Mall"}, "center": {"lon": 123.9, "lat": 10.3}}
+        mall = {
+            "tags": {"name": "Metro  Mall"},
+            "bounds": {"minlon": 123.8, "minlat": 10.2, "maxlon": 124.0, "maxlat": 10.4},
+        }
         closed = {"tags": {"name": "Formerly Plaza Fair"}, "lon": 123.9, "lat": 10.3}
         self.assertEqual(build_landmarks([mall, mall, closed]), [[123.9, 10.3, "Metro Mall"]])
+
+    def test_ride_landmarks_keep_only_buildings_that_match_their_type(self):
+        def building(name, **tags):
+            return {
+                "tags": {"name": name, **tags},
+                "bounds": {"minlon": 123.8, "minlat": 10.2, "maxlon": 124.0, "maxlat": 10.4},
+            }
+        self.assertEqual(
+            build_ride_landmarks([
+                building("Metro Mall", shop="mall"),
+                building("Town School", amenity="school"),
+                # Each of these would confuse a passenger.
+                building("Grand Lobby", amenity="hospital"),
+                building("Closed Mall", shop="mall"),
+                building("Grocery Store", shop="supermarket"),
+                building("A Very Long Name That Does Not Fit Beside a Pin", shop="mall"),
+                {"tags": {"name": "Point Mall", "shop": "mall"}, "lon": 123.9, "lat": 10.3},
+            ]),
+            [
+                [123.8, 10.2, 124.0, 10.4, "Metro Mall", 1],
+                [123.8, 10.2, 124.0, 10.4, "Town School", 3],
+            ],
+        )
 
 
 class PlaceNameTests(SimpleTestCase):

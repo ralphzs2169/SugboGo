@@ -10,7 +10,7 @@ from apps.explorer_operations.explore_businesses.services.experimental_connectio
     experimental_connection_index,
 )
 from apps.transit.models import JeepneyRouteVariant
-from apps.transit.services.place_name_service import place_indexes
+from apps.transit.services.place_name_service import place_indexes, ride_landmark_places
 from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.walking_network_service import walking_network
 
@@ -37,7 +37,7 @@ def _prepare_routes():
 def preload_itinerary_data():
     """Load each part separately. A missing part is logged and does not stop the server or the others."""
     try:
-        for load in (walking_network, place_indexes, _prepare_routes):
+        for load in (walking_network, place_indexes, ride_landmark_places, _prepare_routes):
             try:
                 load()
             except Exception:

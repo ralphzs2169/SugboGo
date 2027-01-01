@@ -26,7 +26,7 @@ from apps.transit.constants import (
     TRANSFER_MINUTES,
     TRANSFER_PENALTY_METERS,
 )
-from apps.transit.services.place_name_service import Place, PlaceIndex
+from apps.transit.services.place_name_service import Place, PlaceIndex, RideLandmarkPlace
 from apps.transit.models import JeepneyRoute, JeepneyRouteVariant, RouteTransitPoint, TransitPoint
 from apps.transit.services.coordinate_journey_service import CoordinateJourneyService
 from apps.transit.services.direct_journey_service import DirectJourneyService
@@ -36,7 +36,7 @@ from apps.transit.services.route_connection_service import RouteConnectionBudget
 from apps.users.models import User
 
 
-def use_places(test, *, corners=(), landmarks=()):
+def use_places(test, *, corners=(), landmarks=(), ride_landmarks=()):
     """Replace the bundled street corners and landmarks for one test."""
     indexes = tuple(
         PlaceIndex(Place(*row) for row in rows)
@@ -47,6 +47,10 @@ def use_places(test, *, corners=(), landmarks=()):
             f"apps.transit.services.{module}.place_indexes",
             return_value=indexes,
         ))
+    test.enterContext(patch(
+        "apps.transit.services.ride_landmark_service.ride_landmark_places",
+        return_value=tuple(RideLandmarkPlace(*row) for row in ride_landmarks),
+    ))
 
 
 @override_settings(
@@ -918,6 +922,32 @@ class ExperimentalItineraryViewTests(TestCase):
             [ride["alternative_route_codes"] for ride in detail["ride_legs"]],
             [[], ["B2"]],
         )
+
+    def test_rides_list_places_to_look_for(self):
+        def building(longitude, latitude, name):
+            return longitude - 0.0001, latitude + 0.0001, longitude + 0.0001, latitude + 0.0003, name, 1
+        use_places(
+            self,
+            landmarks=[(123.920, 10.3101, "Transfer Mall")],
+            ride_landmarks=[
+                building(123.907, 10.310, "Early Mall"),
+                building(123.915, 10.310, "Ready Mall"),
+                # This name already describes the transfer spot.
+                building(123.916, 10.310, "Transfer Mall"),
+                # A trip names each place once.
+                building(123.920, 10.325, "Early Mall"),
+            ],
+        )
+        option = self._search().data["data"]["options"][0]
+        first, second, _ = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertEqual([item["name"] for item in first["passing_landmarks"]], ["Early Mall"])
+        ready = first["get_ready_landmark"]
+        self.assertEqual(ready["name"], "Ready Mall")
+        self.assertAlmostEqual(ready["location"]["longitude"], 123.915, places=6)
+        self.assertAlmostEqual(ready["location"]["latitude"], 10.3102, places=6)
+        self.assertAlmostEqual(ready["meters_before_stop"], 547, delta=12)
+        self.assertEqual(second["passing_landmarks"], [])
+        self.assertIsNone(second["get_ready_landmark"])
 
     def test_a_disputed_route_is_not_merged_with_an_unreviewed_one(self):
         other = self._variant("A2", (123.900, 10.310), (123.920, 10.310))

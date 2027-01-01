@@ -1404,6 +1404,73 @@ describe("route details on the map", () => {
     mockZoom = 1;
   });
 
+  it("shows what a ride passes and when to get ready", async () => {
+    const landmark = (name: string, longitude: number, meters: number) => ({
+      name,
+      location: { latitude: 10.3102, longitude },
+      meters_before_stop: meters,
+    });
+    const screen = await openMap((detail) => {
+      detail.ride_legs[0].passing_landmarks = [
+        landmark("City Market", 123.91, 4300),
+        landmark("Grand Mall", 123.925, 2700),
+      ];
+      detail.ride_legs[0].get_ready_landmark = landmark(
+        "North Terminal",
+        123.945,
+        532,
+      );
+    });
+    expect(shownPins(screen)).toHaveLength(0);
+    await openSteps(screen);
+    // The steps list them before the ride is selected, so that selecting it moves nothing.
+    const steps = within(screen.getByTestId("journey-sheet"));
+    expect(steps.getByText("City Market")).toBeTruthy();
+    expect(
+      steps.getByText(
+        "When you pass North Terminal, about 550 m before your stop",
+      ),
+    ).toBeTruthy();
+    expect(
+      steps.getByText("Place names © OpenStreetMap contributors"),
+    ).toBeTruthy();
+    mockFit.mockClear();
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: /^Ride J1\. You'll pass City Market, Grand Mall\. Get ready to get off\./,
+      }),
+    );
+    expect(shownPins(screen)).toHaveLength(3);
+    // A crowded name can hide, but the place to get ready is named first.
+    await waitFor(() =>
+      expect(
+        shownLandmarks(screen).map(({ props }) => props.coordinate.longitude),
+      ).toContain(123.945),
+    );
+    await waitFor(() => expect(mockFit).toHaveBeenCalled());
+    expect(mockFit.mock.lastCall![0]).toContainEqual({
+      latitude: 10.3102,
+      longitude: 123.945,
+    });
+    await fireEvent.press(screen.getByRole("button", { name: /^Ride J2\./ }));
+    expect(shownPins(screen)).toHaveLength(0);
+    await waitFor(() => expect(shownLandmarks(screen)).toHaveLength(0));
+  });
+
+  it("shows no ride landmarks when the server sends none", async () => {
+    const screen = await openMap((detail) => {
+      detail.ride_legs[0].get_ready_landmark = null;
+    });
+    await openSteps(screen);
+    expect(screen.queryByText("You'll pass")).toBeNull();
+    expect(screen.queryByText("Get ready to get off")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Ride J1. Show this ride on the map",
+      }),
+    ).toBeTruthy();
+  });
+
   it("shows the avatar only for a start chosen away from the current location", async () => {
     const opacity = (screen: Screen, id: string) =>
       screen.getByTestId(id).props.opacity;
