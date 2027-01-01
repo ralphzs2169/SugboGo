@@ -1,4 +1,7 @@
+import type { RefObject } from "react";
+
 import useRegistrationErrorScroll from "../../hooks/registration/useRegistrationErrorScroll";
+import type { BusinessEmailFieldHandle } from "../BusinessEmailField";
 import BusinessIdentityStep from "./steps/BusinessIdentityStep";
 import BusinessLocationStep from "./steps/BusinessLocationStep";
 import BusinessPhotosStep from "./steps/BusinessPhotosStep";
@@ -31,6 +34,7 @@ type RegistrationStepContentProps = {
   onEditSection: (step: number) => void;
   verifiedEmail: string | null;
   onEmailVerified: (email: string) => void;
+  emailFieldRef?: RefObject<BusinessEmailFieldHandle | null>;
   isResubmission: boolean;
   feedback: ApplicationFeedbackResponse[];
   registerErrorScrollTarget: ReturnType<
@@ -53,6 +57,7 @@ export default function RegistrationStepContent({
   onEditSection,
   verifiedEmail,
   onEmailVerified,
+  emailFieldRef,
   isResubmission,
   feedback,
   registerErrorScrollTarget,
@@ -71,6 +76,7 @@ export default function RegistrationStepContent({
           refetchCategories={refetchCategories}
           verifiedEmail={verifiedEmail}
           onEmailVerified={onEmailVerified}
+          emailFieldRef={emailFieldRef}
           registerErrorScrollTarget={registerErrorScrollTarget}
         />
       );

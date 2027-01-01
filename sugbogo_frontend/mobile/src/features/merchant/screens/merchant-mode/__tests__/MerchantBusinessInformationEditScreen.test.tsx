@@ -13,6 +13,36 @@ import MerchantBusinessInformationEditScreen from "../MerchantBusinessInformatio
 
 jest.setTimeout(15000);
 
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual(
+    "@react-native-async-storage/async-storage/jest/async-storage-mock",
+  ),
+);
+jest.mock("@gorhom/bottom-sheet", () => {
+  const React = jest.requireActual("react");
+  const { TextInput, View } = jest.requireActual("react-native");
+  const BottomSheetModal = ({ ref, children, onDismiss }: any) => {
+    const [open, setOpen] = React.useState(false);
+    React.useImperativeHandle(ref, () => ({
+      present: () => setOpen(true),
+      dismiss: () => {
+        setOpen(false);
+        onDismiss();
+      },
+    }));
+    return open ? <View>{children}</View> : null;
+  };
+  return {
+    BottomSheetModal,
+    BottomSheetScrollView: View,
+    BottomSheetTextInput: TextInput,
+    BottomSheetBackdrop: () => null,
+  };
+});
+jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
+  presentBottomSheet: (sheet: any) => sheet.current.present(),
+}));
+
 const mockProfile = jest.fn();
 const mockUpdateInformation = jest.fn();
 const mockApplyVerifiedEmail = jest.fn();
@@ -49,6 +79,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },
+  useIsFocused: () => true,
   useNavigation: () => ({
     setOptions: mockSetOptions,
     isFocused: () => true,
@@ -340,8 +371,14 @@ describe("MerchantBusinessInformationEditScreen", () => {
 
   it("switches the business email with a code and never through Save Changes", async () => {
     const email = "new@example.com";
-    mockSendCode.mockResolvedValue({ success: true, data: { email, resend_in: 60 } });
-    mockVerifyCode.mockResolvedValue({ success: true, data: { email, verified: true } });
+    mockSendCode.mockResolvedValue({
+      success: true,
+      data: { email, verified: false, resend_in: 60 },
+    });
+    mockVerifyCode.mockResolvedValue({
+      success: true,
+      data: { email, verified: true },
+    });
     const screen = await render(<MerchantBusinessInformationEditScreen />);
     await fireEvent.changeText(
       screen.getByDisplayValue(business.business_email),
@@ -361,12 +398,13 @@ describe("MerchantBusinessInformationEditScreen", () => {
     );
     expect(mockUpdateInformation).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByText("Send Code"));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Verify business email" }),
+    );
     await fireEvent.changeText(
       await screen.findByLabelText("6-digit code"),
       "123456",
     );
-    await fireEvent.press(screen.getByText("Verify Email"));
     await waitFor(() =>
       expect(mockApplyVerifiedEmail).toHaveBeenCalledWith(email),
     );

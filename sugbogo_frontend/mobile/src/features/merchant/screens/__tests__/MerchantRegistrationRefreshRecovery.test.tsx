@@ -27,6 +27,11 @@ const savedLocation = {
   isWithinServiceArea: true,
 };
 
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual(
+    "@react-native-async-storage/async-storage/jest/async-storage-mock",
+  ),
+);
 jest.mock(
   "../../utils/merchant-application/comparisons/getUnsavedSections.utils",
   () => ({

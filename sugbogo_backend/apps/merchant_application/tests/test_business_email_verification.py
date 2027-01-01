@@ -71,7 +71,7 @@ class ApplicationEmailTests(BusinessEmailTestCase):
     def identity(self):
         return MerchantApplicationIdentity.objects.get(MAPP_ID__USER_ID=self.user)
 
-    def test_code_is_hashed_never_returned_and_works_once(self):
+    def test_code_is_hashed_never_returned_and_can_be_repeated(self):
         IdentityService.save_identity(self.user, self._identity_payload())
         response = self.send()
         self.assertEqual(response.status_code, 200)
@@ -82,7 +82,48 @@ class ApplicationEmailTests(BusinessEmailTestCase):
 
         self.assertEqual(self.verify().status_code, 200)
         self.assertTrue(self.identity().is_business_email_verified)
+        # The first answer may be lost, so the same code is accepted again.
+        self.assertEqual(self.verify().status_code, 200)
+        self.assertEqual(self.verify(self.wrong_code()).status_code, 400)
+
+    def test_repeated_code_does_not_verify_an_address_that_was_replaced(self):
+        IdentityService.save_identity(self.user, self._identity_payload())
+        self.send()
+        self.verify()
+        IdentityService.save_identity(self.user, {"MIDN_BUSINESS_EMAIL": "new@example.com"})
         self.assertEqual(self.verify().status_code, 400)
+        self.assertFalse(self.identity().is_business_email_verified)
+
+    def test_typing_the_verified_address_back_keeps_it_verified(self):
+        self.send()
+        self.verify()
+        self.send(email="other@example.com")
+        IdentityService.save_identity(self.user, self._identity_payload())
+        self.assertTrue(self.identity().is_business_email_verified)
+
+    def test_confirmed_account_email_needs_no_code(self):
+        self.user.EMAIL_VERIFIED = True
+        self.user.save()
+        response = self.send(email=self.user.USER_EMAIL)
+        self.assertTrue(response.data["data"]["verified"])
+        self.sender.assert_not_called()
+        payload = {**self._identity_payload(), "MIDN_BUSINESS_EMAIL": self.user.USER_EMAIL}
+        IdentityService.save_identity(self.user, payload)
+        self.assertTrue(self.identity().is_business_email_verified)
+
+        # A draft saved before this rule is marked as soon as the merchant asks.
+        MerchantApplicationIdentity.objects.update(MIDN_BUSINESS_EMAIL_VERIFIED_AT=None)
+        self.send(email=self.user.USER_EMAIL)
+        self.assertTrue(self.identity().is_business_email_verified)
+
+    def test_unconfirmed_account_email_still_needs_a_code(self):
+        self.user.EMAIL_VERIFIED = False
+        self.user.save()
+        self.assertFalse(self.send(email=self.user.USER_EMAIL).data["data"]["verified"])
+        self.sender.assert_called_once()
+        payload = {**self._identity_payload(), "MIDN_BUSINESS_EMAIL": self.user.USER_EMAIL}
+        IdentityService.save_identity(self.user, payload)
+        self.assertFalse(self.identity().is_business_email_verified)
 
     def test_code_can_be_verified_before_the_first_save(self):
         self.send()
@@ -121,7 +162,7 @@ class ApplicationEmailTests(BusinessEmailTestCase):
 
     def test_sends_wait_a_minute_and_stop_after_five_an_hour(self):
         self.assertEqual(self.send().status_code, 200)
-        response = self.send(email="other@example.com")
+        response = self.send()
         self.assertEqual(response.status_code, 429)
         self.assertLessEqual(response.data["errors"]["retry_after"], 60)
         for _ in range(4):
@@ -129,6 +170,11 @@ class ApplicationEmailTests(BusinessEmailTestCase):
             self.assertEqual(self.send().status_code, 200)
         self.age_codes(seconds=61)
         self.assertEqual(self.send().status_code, 429)
+
+    def test_a_typo_can_be_fixed_at_once_but_five_an_hour_still_apply(self):
+        for number in range(5):
+            self.assertEqual(self.send(email=f"shop{number}@example.com").status_code, 200)
+        self.assertEqual(self.send(email="shop5@example.com").status_code, 429)
 
     def test_address_limit_covers_other_accounts(self):
         self.send()
@@ -236,6 +282,15 @@ class ApprovedBusinessEmailTests(BusinessEmailTestCase):
         self.verify(None, "new@example.com", BUSINESS)
         self.business.refresh_from_db()
         self.assertEqual(self.business.BUSN_EMAIL, "new@example.com")
+        self.assertTrue(self.business.is_email_verified)
+
+    def test_confirmed_account_email_switches_without_a_code(self):
+        self.user.EMAIL_VERIFIED = True
+        self.user.save()
+        self.send(self.user.USER_EMAIL, BUSINESS)
+        self.sender.assert_not_called()
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.BUSN_EMAIL, self.user.USER_EMAIL)
         self.assertTrue(self.business.is_email_verified)
 
     def test_application_code_cannot_change_the_business(self):

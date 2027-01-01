@@ -122,7 +122,7 @@ export default function MerchantBusinessInformationEditScreen() {
       Toast.show({
         type: "info",
         text1: "Verify the new business email first",
-        text2: "Enter its code, or change the email back before saving.",
+        text2: "Tap Verify beside it, or change the email back before saving.",
       });
       return;
     }
@@ -296,7 +296,7 @@ export default function MerchantBusinessInformationEditScreen() {
                 You can update your business description, access directions and
                 contact details without administrator approval. Changes will
                 appear on your business listing after saving. A new business
-                email appears once you enter its code.
+                email appears once you verify it.
               </AppText>
             </View>
           </View>
