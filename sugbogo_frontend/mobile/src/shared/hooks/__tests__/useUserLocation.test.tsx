@@ -9,6 +9,8 @@ import * as Location from "expo-location";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import useUserLocation, {
+  LOCATION_TIMEOUT_MS,
+  PRECISE_LOCATION_METERS,
   RECENT_LOCATION_MAX_AGE_MS,
   USER_LOCATION_QUERY_KEY,
 } from "../useUserLocation";
@@ -25,6 +27,7 @@ jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   getForegroundPermissionsAsync: jest.fn(),
   getCurrentPositionAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
 }));
 
 describe("useUserLocation", () => {
@@ -85,6 +88,36 @@ describe("useUserLocation", () => {
     expect(result.current.longitude).toBe(123.88);
     expect(Location.getCurrentPositionAsync).toHaveBeenCalledWith({
       accuracy: Location.Accuracy.High,
+    });
+  });
+
+  it.each([
+    ["uses a recent precise location", true],
+    ["reports the location as unavailable", false],
+  ])("stops waiting for a weak signal and %s", async (_, hasRecent) => {
+    jest.useFakeTimers();
+    const recent = fix();
+    jest
+      .mocked(Location.getCurrentPositionAsync)
+      .mockReturnValue(new Promise(() => {}));
+    jest
+      .mocked(Location.getLastKnownPositionAsync)
+      .mockResolvedValue(hasRecent ? recent : null);
+    const { result } = await renderHook(useUserLocation, { wrapper: Wrapper });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(LOCATION_TIMEOUT_MS - 1_000);
+    });
+    expect(result.current.status).toBe("loading");
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(result.current.status).toBe(hasRecent ? "available" : "unavailable");
+    expect(result.current.location).toEqual(hasRecent ? recent : null);
+    expect(Location.getLastKnownPositionAsync).toHaveBeenCalledWith({
+      maxAge: RECENT_LOCATION_MAX_AGE_MS,
+      requiredAccuracy: PRECISE_LOCATION_METERS,
     });
   });
 

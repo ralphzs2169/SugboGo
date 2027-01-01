@@ -6,14 +6,14 @@ import { useItinerarySelectionStore } from "../../stores/itinerarySelection.stor
 import { useJourneyOriginStore } from "../../stores/journeyOrigin.store";
 import ExperimentalItineraryScreen from "../ExperimentalItineraryScreen";
 
-let mockPhone = { latitude: 10.31, longitude: 123.9 };
+let mockPhone = { latitude: 10.31, longitude: 123.9, accuracy: 12 };
 jest.mock("expo-location", () => ({
   Accuracy: { High: 4 },
   PermissionStatus: { GRANTED: "granted", DENIED: "denied" },
   requestForegroundPermissionsAsync: async () => ({ status: "granted" }),
   getCurrentPositionAsync: async () => ({
     timestamp: Date.now(),
-    coords: { ...mockPhone, accuracy: 5 },
+    coords: { ...mockPhone },
   }),
 }));
 jest.mock("expo-router", () => ({
@@ -42,7 +42,39 @@ beforeEach(() => {
     message: "",
   });
   useJourneyOriginStore.getState().clearOrigin();
+  mockPhone = { latitude: 10.31, longitude: 123.9, accuracy: 12 };
 });
+
+it.each([
+  [12, null],
+  [100, null],
+  [312, /May be off by about 300 m\./],
+  [2000, /May be off by about 2\.0 km\./],
+])(
+  "warns only when the location is unsure: %i m",
+  async (accuracy, warning) => {
+    mockPhone = { ...mockPhone, accuracy };
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ExperimentalItineraryScreen businessId={12} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(starts()).toHaveLength(1));
+    if (warning) expect(screen.getByText(warning)).toBeTruthy();
+    else expect(screen.queryByText(/May be off/)).toBeNull();
+
+    // A chosen place is exact.
+    await act(async () =>
+      useJourneyOriginStore.getState().confirmOrigin(12, {
+        type: "selected",
+        latitude: 10.4,
+        longitude: 123.9,
+        label: "Chosen place",
+      }),
+    );
+    expect(screen.queryByText(/May be off/)).toBeNull();
+  },
+);
 
 it("searches from where the phone is now, never from an earlier location", async () => {
   await render(

@@ -31,7 +31,7 @@ export default function LocationUnavailableState({
   const description =
     status === "denied"
       ? permissionDescription
-      : "SugboGo couldn't get your current location. Check that location services are available, then try again.";
+      : "SugboGo couldn't get your current location. Make sure location is turned on. If you are indoors, move near a window or outside, then try again.";
 
   return (
     <View className="items-center rounded-card border border-border-primary bg-surface px-5 py-8">
