@@ -1,8 +1,7 @@
-import BusinessAvailabilityNotice from "@/features/business-availability/components/BusinessAvailabilityNotice";
 import useBusinessAvailability from "@/features/business-availability/hooks/useBusinessAvailability";
 import { router, Stack } from "expo-router";
 import { useRef, useState } from "react";
-import { FlatList, Platform, ScrollView, View } from "react-native";
+import { FlatList, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 import { Image } from "expo-image";
@@ -14,110 +13,18 @@ import {
   getAuthSessionGeneration,
   isAuthSessionGenerationCurrent,
 } from "@/shared/api/authSessionGeneration.service";
-import JourneyStep from "@/features/explore/components/getting-there/jeepney-guidance/JourneyStep";
-import ArrivalLandmarkGuidance from "@/features/explore/components/getting-there/ArrivalLandmarkGuidance";
-import MerchantAccessDirections from "@/features/explore/components/getting-there/MerchantAccessDirections";
-import InfoBanner from "@/shared/components/InfoBanner";
 import { formatJourneyDistance } from "@/features/explore/utils/directJourney.utils";
 import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import ErrorState from "@/shared/components/ErrorState";
 import Skeleton from "@/shared/components/Skeleton";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
-import { calculateDistanceInKm } from "@/shared/utils/distance.utils";
 
-import {
-  SavedTripSteps,
-  SavedTripSummary,
-} from "../components/SavedTripGuidance";
+import SavedJourneyDetail from "../components/SavedJourneyDetail";
+import { SavedTripSummary } from "../components/SavedTripGuidance";
 import useSavedJourneys from "../hooks/useSavedJourneys";
 import { deleteSavedJourney } from "../services/savedJourneys.service";
-import {
-  needsJourneyReview,
-  type SavedDirectJourneySnapshot,
-  type SavedJourneyListItem,
-} from "../utils/savedJourney.utils";
-
-/** Names the route of a journey saved by an earlier version of the app. */
-function SavedDirectJourneyHeading({
-  snapshot,
-}: {
-  snapshot: SavedDirectJourneySnapshot;
-}) {
-  return (
-    <>
-      <View className="flex-row items-center gap-2 self-start rounded-lg bg-brand px-2.5 py-2">
-        <MaterialCommunityIcons
-          name="bus"
-          size={15}
-          color="#FFFFFF"
-          accessible={false}
-        />
-        <AppText weight="superbold" className="text-base text-white">
-          {snapshot.journey.jeepney_route_code}
-        </AppText>
-      </View>
-      <AppText
-        weight="semibold"
-        className="text-sm leading-5 text-text-primary"
-      >
-        {snapshot.journey.route_variant.origin.name} →{" "}
-        {snapshot.journey.route_variant.destination.name}
-      </AppText>
-    </>
-  );
-}
-
-/** Lists the steps of a journey saved by an earlier version of the app. */
-function SavedDirectJourneySteps({
-  snapshot,
-}: {
-  snapshot: SavedDirectJourneySnapshot;
-}) {
-  return (
-    <>
-      <JourneyStep
-        number={1}
-        variant="origin"
-        title={`Board at ${snapshot.journey.boarding_transit_point.name}`}
-        detail={`${formatJourneyDistance(
-          calculateDistanceInKm(
-            snapshot.origin.latitude,
-            snapshot.origin.longitude,
-            snapshot.journey.boarding_transit_point.latitude,
-            snapshot.journey.boarding_transit_point.longitude,
-          ) * 1000,
-        )} from saved starting point`}
-      />
-      <JourneyStep
-        number={2}
-        icon="bus"
-        title={`Take ${snapshot.journey.jeepney_route_code}`}
-        detail={`Toward ${snapshot.journey.route_variant.destination.name} · ${formatJourneyDistance(snapshot.journey.ride.approximate_distance_meters)} ride`}
-      />
-      <JourneyStep
-        number={3}
-        variant="destination"
-        title={`Get off at ${snapshot.journey.alighting_transit_point.name}`}
-        detail={`${formatJourneyDistance(
-          calculateDistanceInKm(
-            snapshot.journey.alighting_transit_point.latitude,
-            snapshot.journey.alighting_transit_point.longitude,
-            snapshot.journey.business_location.latitude,
-            snapshot.journey.business_location.longitude,
-          ) * 1000,
-        )} from ${snapshot.business.name}`}
-        supportingLabel="Nearby landmark"
-        supportingText={snapshot.journey.landmark_context?.name}
-        isLast
-      />
-      <AppText className="mt-4 border-t border-border-primary/60 pt-3 text-xs leading-5 text-text-tertiary">
-        Access distances are straight-line estimates from your saved starting
-        point.
-      </AppText>
-    </>
-  );
-}
+import { type SavedJourneyListItem } from "../utils/savedJourney.utils";
 
 /** Provides local-only saved guidance without depending on maps, GPS, or authenticated APIs. */
 export default function OfflineRoutesScreen({
@@ -186,18 +93,40 @@ export default function OfflineRoutesScreen({
       className="flex-1 bg-surface"
     >
       <Stack.Screen
-        options={{ title: journeyKey ? "Saved journey" : "Saved journeys" }}
+        options={{
+          title: journeyKey ? "Saved journey" : "Saved journeys",
+          headerRight:
+            journeyKey && selected && snapshot
+              ? () => (
+                  <SafePressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove saved journey"
+                    className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+                    onPress={() => requestDeletion(selected)}
+                  >
+                    <MaterialCommunityIcons
+                      name="trash-can-outline"
+                      size={22}
+                      color={theme.extends.colors.text.secondary}
+                      accessible={false}
+                    />
+                  </SafePressable>
+                )
+              : undefined,
+        }}
       />
-      <View className="flex-row items-center justify-between gap-3 px-4 py-4">
-        <AppText className="min-w-0 flex-1 text-sm text-text-secondary">
-          Guidance saved for offline use.
-        </AppText>
-        {!journeyKey && !saved.isLoading && !saved.error && (
-          <AppText weight="semibold" className="text-xs text-text-secondary">
-            {saved.items.length} saved
+      {!journeyKey && (
+        <View className="flex-row items-center justify-between gap-3 px-screen-x py-4">
+          <AppText className="min-w-0 flex-1 text-sm text-text-secondary">
+            Guidance saved for offline use.
           </AppText>
-        )}
-      </View>
+          {!saved.isLoading && !saved.error && (
+            <AppText weight="semibold" className="text-xs text-text-secondary">
+              {saved.items.length} saved
+            </AppText>
+          )}
+        </View>
+      )}
       {/* Local loading, failure, and access states */}
       {!saved.ownerId ? (
         <View className="px-screen-x py-6">
@@ -219,116 +148,19 @@ export default function OfflineRoutesScreen({
           onPrimaryAction={() => void saved.reload()}
         />
       ) : saved.isLoading ? (
-        <View className="gap-4 px-screen-x">
+        <View className="gap-4 px-screen-x pt-2">
           <Skeleton className="h-24 rounded-card" />
           <Skeleton className="h-24 rounded-card" />
         </View>
       ) : journeyKey ? (
         snapshot ? (
-          <ScrollView contentContainerClassName="gap-5 px-screen-x pb-6">
-            {/* Snapshot identity and freshness */}
-            <View className="gap-2">
-              <AppText weight="bold" className="text-lg text-text-primary">
-                {snapshot.business.name}
-              </AppText>
-              {snapshot.formatVersion === 2 ? (
-                <SavedTripSummary trip={snapshot.trip} />
-              ) : (
-                <SavedDirectJourneyHeading snapshot={snapshot} />
-              )}
-            </View>
-            <View className="flex-row items-start gap-3 rounded-xl bg-surface-muted p-4">
-              <MaterialCommunityIcons
-                name="map-marker-radius-outline"
-                size={20}
-                color={theme.extends.colors.text.secondary}
-                accessible={false}
-              />
-              <View className="min-w-0 flex-1">
-                <AppText
-                  weight="semibold"
-                  className="text-xs text-text-secondary"
-                >
-                  Saved starting point
-                </AppText>
-                <AppText className="mt-1 text-sm leading-5 text-text-primary">
-                  {["Current location", "Selected map location"].includes(
-                    snapshot.origin.label.trim(),
-                  )
-                    ? `${snapshot.origin.latitude.toFixed(5)}, ${snapshot.origin.longitude.toFixed(5)}`
-                    : snapshot.origin.label}
-                </AppText>
-              </View>
-            </View>
-            <BusinessAvailabilityNotice
-              record={availability.get(snapshot.business.id)}
-              online={availability.online}
-              error={availability.error}
-              onRetry={() => void availability.refetch()}
-            />
-            {/* Text guidance remains usable without map tiles or GPS */}
-            <View>
-              <AppText
-                weight="bold"
-                className="mb-4 text-base text-text-primary"
-              >
-                How to get there
-              </AppText>
-              {snapshot.formatVersion === 2 ? (
-                <SavedTripSteps
-                  trip={snapshot.trip}
-                  destinationName={snapshot.business.name}
-                />
-              ) : (
-                <SavedDirectJourneySteps snapshot={snapshot} />
-              )}
-            </View>
-            {snapshot.formatVersion === 1 && (
-              <ArrivalLandmarkGuidance
-                landmark={snapshot.journey.arrival_landmark}
-              />
-            )}
-            <MerchantAccessDirections
-              directions={snapshot.business.access_directions}
-              presentation="inline"
-              className=""
-            />
-            <InfoBanner
-              title={
-                needsJourneyReview(snapshot.savedAt)
-                  ? "Review before your next trip"
-                  : "Saved device guidance"
-              }
-              variant={
-                needsJourneyReview(snapshot.savedAt) ? "warning" : "info"
-              }
-            >
-              <AppText className="text-xs leading-5 text-text-secondary">
-                {needsJourneyReview(snapshot.savedAt)
-                  ? "Saved over a week ago. Check this journey and any access notes online before your next trip."
-                  : "Stops, service and access notes may change. Confirm current guidance when online."}
-              </AppText>
-              <AppText className="text-xs text-text-tertiary">
-                Saved {new Date(snapshot.savedAt).toLocaleString()}
-              </AppText>
-            </InfoBanner>
-            <SafePressable
-              accessibilityRole="button"
-              accessibilityLabel="Remove saved journey"
-              className="min-h-12 flex-row items-center justify-center gap-2 rounded-full active:bg-surface-muted"
-              onPress={() => requestDeletion(selected!)}
-            >
-              <MaterialCommunityIcons
-                name="trash-can-outline"
-                size={18}
-                color={theme.extends.colors.text.secondary}
-                accessible={false}
-              />
-              <AppText weight="medium" className="text-sm text-text-secondary">
-                Remove saved journey
-              </AppText>
-            </SafePressable>
-          </ScrollView>
+          <SavedJourneyDetail
+            snapshot={snapshot}
+            isUnavailable={
+              availability.get(snapshot.business.id)?.state === "unavailable"
+            }
+            online={availability.online}
+          />
         ) : (
           <View className="gap-4 px-screen-x py-6">
             <AppText className="text-text-secondary">
