@@ -320,6 +320,20 @@ class ExperimentalItineraryViewTests(TestCase):
         )
         self.assertEqual(sequences(), [["A"], ["NEAR"]])
 
+    def test_a_walk_beyond_the_usual_limit_shows_its_real_length(self):
+        # The route is 220 meters away, but the only way there goes far around.
+        origin = (123.904, 10.308)
+        around = [origin, (123.904, 10.297), (123.912, 10.297), (123.912, 10.310)]
+        self.origin = Point(*origin, srid=4326)
+        self.destination.return_value = (Point(123.918, 10.310, srid=4326), 100)
+        self._use_streets(around, [(123.900, 10.310), (123.904, 10.310), (123.912, 10.310), (123.920, 10.310)])
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        walk = self._detail(option["selection"]).data["data"]["access_walk"]
+        self.assertAlmostEqual(walk["walking_distance_meters"], 4410, delta=25)
+        self.assertAlmostEqual(walk["estimated_minutes"], 58.8, delta=0.5)
+        self.assertEqual(walk["path"]["distance_meters"], round(walk["walking_distance_meters"]))
+        self.provider.assert_not_called()
+
     def test_a_walk_without_streets_is_estimated_and_left_to_google(self):
         self.origin = Point(123.904, 10.308, srid=4326)
         self.destination.return_value = (Point(123.918, 10.310, srid=4326), 100)
@@ -904,12 +918,27 @@ class ExperimentalItineraryViewTests(TestCase):
         (ride,) = self._detail(selection).data["data"]["ride_legs"]
         self.assertEqual(ride["route_code"], "A")
         self.assertEqual(ride["alternative_route_codes"], ["A2"])
+        self.assertEqual(ride["other_street_route_codes"], [])
 
         # An alternative that changes can no longer be promised to the passenger.
         JeepneyRouteVariant.objects.filter(JRT_ID__JRT_CODE="A2").update(
             JRV_GEOMETRY=LineString((123.900, 10.320), (123.920, 10.320), srid=4326),
         )
         self.assertEqual(self._detail(selection).status_code, 409)
+
+    def test_an_alternative_on_other_streets_is_named(self):
+        self._variant("A2", (123.900, 10.310), (123.920, 10.310))
+        JeepneyRouteVariant.objects.filter(JRT_ID__JRT_CODE="A2").update(
+            JRV_GEOMETRY=LineString(
+                (123.900, 10.310), (123.907, 10.310), (123.907, 10.3107), (123.912, 10.3107),
+                (123.912, 10.310), (123.920, 10.310), srid=4326,
+            ),
+        )
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        options = self._search(max_transfers=0).data["data"]["options"]
+        (ride,) = self._detail(options[0]["selection"]).data["data"]["ride_legs"]
+        self.assertEqual(ride["alternative_route_codes"], ["A2"])
+        self.assertEqual(ride["other_street_route_codes"], ["A2"])
 
     def test_transfer_alternatives_stay_with_their_own_ride(self):
         self._variant("B2", (123.920, 10.310), (123.920, 10.330))
