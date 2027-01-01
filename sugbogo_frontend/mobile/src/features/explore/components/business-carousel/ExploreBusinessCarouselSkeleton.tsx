@@ -29,10 +29,10 @@ export default function ExploreBusinessCarouselSkeleton({
           <View
             key={item}
             style={{ width: cardWidth }}
-            className="overflow-hidden rounded-card border border-border-primary bg-surface"
+            className="mb-2 overflow-hidden rounded-card border border-border-primary bg-surface"
           >
             {/* Business image */}
-            <Skeleton className="h-[190px] w-full rounded-none" />
+            <Skeleton className="h-[200px] w-full rounded-none" />
 
             {/* Business content */}
             <View className="px-3 pb-3 pt-3">

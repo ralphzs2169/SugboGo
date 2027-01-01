@@ -1,8 +1,15 @@
-import { hashKey, useQueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  useIsRestoring,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { router } from "expo-router";
+import * as Location from "expo-location";
 import type { LocationObject } from "expo-location";
 import { useEffect, useRef, useState } from "react";
 import {
+  Alert,
+  Linking,
   RefreshControl,
   ScrollView,
   type LayoutChangeEvent,
@@ -46,6 +53,10 @@ import { EXPLORE_FILTER_OPTIONS_QUERY_KEY } from "../constants/exploreHomepageQu
 import ExploreFilterOptionsFeedback from "../components/ExploreFilterOptionsFeedback";
 import { navigateToExploreResults } from "../utils/exploreResultsNavigation";
 import type { ExploreCollectionType } from "../types/exploreBusiness.types";
+
+// A precise first fix can take long indoors, so a recent one fills in meanwhile.
+const SLOW_LOCATION_MS = 5_000;
+const RECENT_FIX_MAX_AGE_MS = 10 * 60_000;
 
 /**
  * Displays the Explorer discovery experience and coordinates its business feeds.
@@ -113,7 +124,45 @@ export default function ExploreScreen({
     return () => setTourLocationReady?.(false);
   }, [setTourLocationReady]);
 
+  const isRestoring = useIsRestoring();
+  const [interimLocation, setInterimLocation] =
+    useState<LocationObject | null>(null);
+  const isWaitingForFirstLocation =
+    !offline && locationStatus === "loading" && openNowLocation === null;
+
+  useEffect(() => {
+    if (!isWaitingForFirstLocation) return;
+
+    let isCurrent = true;
+    const timeout = setTimeout(() => {
+      void Location.getLastKnownPositionAsync({
+        maxAge: RECENT_FIX_MAX_AGE_MS,
+      })
+        .then((recentFix) => {
+          if (!isCurrent || recentFix === null) return;
+          setInterimLocation(recentFix);
+          setOpenNowLocation(recentFix);
+        })
+        // Permission may still be undecided; the precise request keeps running.
+        .catch(() => undefined);
+    }, SLOW_LOCATION_MS);
+
+    return () => {
+      isCurrent = false;
+      clearTimeout(timeout);
+    };
+  }, [isWaitingForFirstLocation]);
+
   const nearbyLocation = openNowLocation;
+  // Includes the render between receiving a location and applying it below.
+  const isLocating =
+    nearbyLocation === null &&
+    (locationStatus === "loading" || userLocation !== null || isRestoring);
+  let locationIssue: "denied" | "unavailable" | null = null;
+  if (!isLocating && nearbyLocation === null) {
+    if (locationStatus === "denied") locationIssue = "denied";
+    if (locationStatus === "unavailable") locationIssue = "unavailable";
+  }
 
   useEffect(() => {
     if (refreshInProgress.current) return;
@@ -139,7 +188,10 @@ export default function ExploreScreen({
 
   const openNow = useOpenNowBusinesses(
     nearbyLocation,
-    !offline && !isRefreshingNearby && !isRefreshingLocation,
+    !offline &&
+      !isRefreshingNearby &&
+      (!isRefreshingLocation ||
+        (interimLocation !== null && nearbyLocation === interimLocation)),
   );
 
   const discoveryFeed = useDiscoveryFeed(!offline);
@@ -209,6 +261,23 @@ export default function ExploreScreen({
       refreshInProgress.current = false;
       setIsRefreshing(false);
     }
+  };
+
+  const handleResolveLocation = async () => {
+    const result = await refreshLocation();
+    if (result.status !== "denied") return;
+
+    Alert.alert(
+      "Location Permission Needed",
+      "Allow location access in Settings to see places open near you.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Open Settings",
+          onPress: () => void Linking.openSettings().catch(() => undefined),
+        },
+      ],
+    );
   };
 
   const handleViewportLayout = (event: LayoutChangeEvent) => {
@@ -310,7 +379,12 @@ export default function ExploreScreen({
           navigate(() => navigateToExploreResults({}, true))
         }
       />
-      {!offline && <ExploreFilterOptionsFeedback state={filterOptions} />}
+      {!offline && (
+        <ExploreFilterOptionsFeedback
+          state={filterOptions}
+          showLoading={false}
+        />
+      )}
 
       {/* Discovery content */}
       <BookmarkTourSurfaceContext.Provider value={bookmarkTour.surface}>
@@ -370,10 +444,10 @@ export default function ExploreScreen({
                 <OpenNowBusinessesSection
                   feed={openNow}
                   userLocation={nearbyLocation}
-                  isLocating={
-                    locationStatus === "loading" && openNowLocation === null
-                  }
+                  isLocating={isLocating}
+                  locationIssue={locationIssue}
                   isUsingLastLocation={isUsingLastLocation}
+                  onResolveLocation={() => void handleResolveLocation()}
                   impressions={openNowImpressions}
                   onBusinessPress={handleBusinessPress}
                 />

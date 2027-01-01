@@ -8,6 +8,7 @@ import Skeleton from "@/shared/components/Skeleton";
 import type { BusinessImpressionObservation } from "../../hooks/useBusinessImpressions";
 import type { ExploreBusiness } from "../../types/exploreBusiness.types";
 import ExploreBusinessCarousel from "../business-carousel/ExploreBusinessCarouselSection";
+import ExploreBusinessCarouselSkeleton from "../business-carousel/ExploreBusinessCarouselSkeleton";
 import ExploreSectionHeader from "../ExploreSectionHeader";
 import HiddenGemSpotlight from "./HiddenGemSpotlight";
 import ExploreQueryNotice from "../ExploreQueryNotice";
@@ -68,15 +69,26 @@ export default function HiddenGemsSection({
 
   if ((isLoading || isRetrying) && !isPaused && businesses.length === 0) {
     return (
-      <View className="py-6">
-        <ExploreSectionHeader
-          title="Hidden Gems"
-          subtitle="Great local places that deserve more discovery."
-        />
-
+      <View testID="hidden-gems-loading">
         {/* Full-width spotlight placeholder */}
-        <View className="px-4">
-          <Skeleton className="h-72 w-full rounded-card" />
+        <View className="pb-2 pt-6">
+          <ExploreSectionHeader
+            title="Hidden Gems"
+            subtitle="Great local places that deserve more discovery."
+          />
+          <View className="px-4">
+            <Skeleton className="h-72 w-full rounded-card" />
+          </View>
+        </View>
+
+        {/* Reserve the remaining gems so sections below stay in place. */}
+        <View className="py-6">
+          <View className="mb-3 px-4">
+            <Skeleton className="h-6 w-40 rounded-md" />
+          </View>
+          <View className="pt-3">
+            <ExploreBusinessCarouselSkeleton variant="default" />
+          </View>
         </View>
       </View>
     );

@@ -1,4 +1,7 @@
-import type { ExploreOperatingHours } from "../types/exploreBusiness.types";
+import type {
+  BusinessNextOpening,
+  ExploreOperatingHours,
+} from "../types/exploreBusiness.types";
 
 type BusinessHoursSummary = {
   status: "open" | "closed" | "unavailable";
@@ -90,6 +93,15 @@ export function formatCompactTime(time: string): string {
   const displayHour = hours % 12 || 12;
   if (minutes === 0) return `${displayHour} ${period}`;
   return `${displayHour}:${minutes.toString().padStart(2, "0")} ${period}`;
+}
+
+/** Labels a closed place with its next listed opening, or nothing when open. */
+export function formatNextOpening(
+  opening: BusinessNextOpening | null | undefined,
+): string | undefined {
+  return opening
+    ? `Opens ${opening.day} at ${formatTime(opening.time)}`
+    : undefined;
 }
 
 function getDayHours(

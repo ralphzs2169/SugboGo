@@ -31,7 +31,7 @@ describe("Explore discovery results transport", () => {
     expect(apiClient.get).toHaveBeenCalledWith(
       "/explorer/explore/open-now/",
       {
-        params: { latitude: 10.33, longitude: 123.9 },
+        params: { latitude: 10.33, longitude: 123.9, include_fallback: true },
         signal: controller.signal,
       },
     );

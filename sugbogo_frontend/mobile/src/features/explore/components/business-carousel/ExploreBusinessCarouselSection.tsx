@@ -27,7 +27,8 @@ type Props = {
   impressions: BusinessImpressionObservation;
   userLocation: LocationObject | null;
   cardVariant?: "default" | "featured";
-  availabilityLabel?: string;
+  availabilityLabel?:
+    string | ((business: ExploreBusiness) => string | undefined);
   hiddenGemsOnly?: boolean;
   headerContent?: ReactNode;
   sectionTestID: string;
@@ -161,7 +162,11 @@ export default function ExploreBusinessCarousel({
                   distance={distance}
                   distanceAccuracy={userLocation?.coords.accuracy ?? null}
                   variant={cardVariant}
-                  availabilityLabel={availabilityLabel}
+                  availabilityLabel={
+                    typeof availabilityLabel === "function"
+                      ? availabilityLabel(business)
+                      : availabilityLabel
+                  }
                   isHiddenGem={hiddenGemsOnly || business.is_hidden_gem === true}
                   onPress={() =>
                     onBusinessPress(

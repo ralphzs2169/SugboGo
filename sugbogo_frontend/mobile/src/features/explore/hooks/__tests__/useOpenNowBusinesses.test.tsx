@@ -87,7 +87,7 @@ it("preserves server order and separates results for changed coordinates", async
   );
   expect(
     clients[0].getQueryData([...OPEN_NOW_BUSINESSES_QUERY_KEY, 10.33, 123.9]),
-  ).toEqual([{ id: 42 }, { id: 7 }]);
+  ).toEqual({ mode: "open_nearby", items: [{ id: 42 }, { id: 7 }] });
 });
 
 it("uses explicit fresh coordinates even before the observer location changes", async () => {
@@ -239,4 +239,46 @@ it("retains results on refresh failure and recovers through the query retry", as
   });
   await waitFor(() => expect(result.current.error).toBeNull());
   expect(result.current.businesses).toEqual([]);
+});
+
+const moalboal = {
+  coords: { latitude: 9.95, longitude: 123.4, accuracy: 10 },
+} as LocationObject;
+
+it("exposes the server fallback mode with its places", async () => {
+  (getOpenNowBusinesses as jest.Mock).mockResolvedValue({
+    success: true,
+    data: { mode: "opening_soon", items: [{ id: 5 }] },
+  });
+  const { result } = await renderHook(() => useOpenNowBusinesses(lahug), {
+    wrapper: wrapper(),
+  });
+
+  await waitFor(() => expect(result.current.mode).toBe("opening_soon"));
+  expect(result.current.businesses).toEqual([{ id: 5 }]);
+});
+
+it.each([
+  ["keeps the cards for a new reading in the same area", itPark, 2, false],
+  ["starts over after a real move", moalboal, 0, true],
+])("%s", async (_name, nextLocation, keptCount, isLoading) => {
+  const { result, rerender } = await renderHook(
+    ({ location }: { location: LocationObject }) =>
+      useOpenNowBusinesses(location),
+    { initialProps: { location: lahug }, wrapper: wrapper() },
+  );
+  await waitFor(() => expect(result.current.businesses).toHaveLength(2));
+
+  let finish!: (value: unknown) => void;
+  (getOpenNowBusinesses as jest.Mock).mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await rerender({ location: nextLocation });
+  expect(result.current.businesses).toHaveLength(keptCount);
+  expect(result.current.isLoading).toBe(isLoading);
+
+  await act(async () => finish({ success: true, data: [{ id: 99 }] }));
+  await waitFor(() => expect(result.current.businesses[0]?.id).toBe(99));
 });

@@ -170,3 +170,188 @@ class OpenNowBusinessesServiceTests(OpenNowBusinessesTestMixin, TestCase):
             [business.BUSN_ID for business in businesses],
             [remote.BUSN_ID],
         )
+
+
+class OpenNowPreviewFallbackTests(OpenNowBusinessesTestMixin, TestCase):
+    """Verify each fallback stage and that closed places are never called open.
+
+    The reference time is Monday 1:00 AM in Cebu.
+    """
+
+    def create_closed_business(
+        self,
+        *shifts,
+        latitude=10.303,
+        **kwargs,
+    ):
+        """Create a business from (day, open time, close time) listed shifts."""
+        business = self.create_business(
+            latitude=latitude,
+            longitude=123.9,
+            **kwargs,
+        )
+        BusinessOperatingHours.objects.bulk_create(
+            [
+                BusinessOperatingHours(
+                    BUSN_ID=business,
+                    BOHR_DAY=day,
+                    BOHR_IS_OPEN=True,
+                    BOHR_OPEN_TIME=open_time,
+                    BOHR_CLOSE_TIME=close_time,
+                )
+                for day, open_time, close_time in shifts
+            ],
+        )
+        return business
+
+    def preview(self, at=None):
+        return OpenNowBusinessesService.get_preview(
+            user=self.explorer,
+            latitude=10.3,
+            longitude=123.9,
+            at=at or self.reference_time,
+        )
+
+    def assertPreview(self, preview, mode, businesses):
+        self.assertEqual(preview.mode, mode)
+        self.assertEqual(
+            [business.BUSN_ID for business in preview.businesses],
+            [business.BUSN_ID for business in businesses],
+        )
+
+    def test_open_nearby_places_are_not_mixed_with_fallbacks(self):
+        nearby = self.create_open_business()
+        self.create_open_business(latitude=10.34)
+        self.create_closed_business(("monday", time(8), time(17)))
+
+        self.assertPreview(
+            self.preview(),
+            OpenNowBusinessesService.OPEN_NEARBY,
+            [nearby],
+        )
+
+    def test_uses_open_places_farther_away_within_the_fallback_radius(self):
+        ten_km_band = self.create_open_business(latitude=10.36, gap="1")
+        five_km_band = self.create_open_business(latitude=10.34, gap="0")
+        self.create_open_business(latitude=10.6)
+        self.create_closed_business(("monday", time(8), time(17)))
+
+        self.assertPreview(
+            self.preview(),
+            OpenNowBusinessesService.OPEN_FARTHER,
+            [five_km_band, ten_km_band],
+        )
+
+    def test_opening_soon_prefers_nearby_then_the_earliest_opening(self):
+        later = self.create_closed_business(("monday", time(9), time(17)))
+        earlier = self.create_closed_business(("monday", time(8), time(17)))
+        tomorrow = self.create_closed_business(("tuesday", time(6), time(17)))
+        farther = self.create_closed_business(
+            ("monday", time(5), time(17)),
+            latitude=10.34,
+        )
+
+        preview = self.preview()
+
+        self.assertPreview(
+            preview,
+            OpenNowBusinessesService.OPENING_SOON,
+            [earlier, later, tomorrow, farther],
+        )
+        self.assertEqual(
+            [
+                (business.next_opening_day, business.next_opening_time)
+                for business in preview.businesses
+            ],
+            [(0, time(8)), (0, time(9)), (1, time(6)), (0, time(5))],
+        )
+
+    def test_opening_soon_ignores_unusable_distant_and_later_schedules(self):
+        self.create_business()
+        self.create_closed_business(("monday", time(8), time(8)))
+        self.create_closed_business(("monday", time(8), None))
+        self.create_closed_business(("wednesday", time(8), time(17)))
+        self.create_closed_business(
+            ("monday", time(8), time(17)),
+            latitude=10.6,
+        )
+        self.create_closed_business(
+            ("monday", time(8), time(17)),
+            status_value=Business.BusinessStatus.SUSPENDED,
+        )
+        closed_day = self.create_closed_business(("monday", time(8), time(17)))
+        closed_day.operating_hours.update(BOHR_IS_OPEN=False)
+
+        self.assertPreview(
+            self.preview(),
+            OpenNowBusinessesService.OPEN_NEARBY,
+            [],
+        )
+
+    def test_finished_shift_uses_tomorrow_including_sunday_to_monday(self):
+        business = self.create_closed_business(
+            ("sunday", time(8), time(17)),
+            ("monday", time(10), time(17)),
+        )
+        # Sunday 8:00 PM in Cebu.
+        preview = self.preview(
+            at=datetime(2026, 10, 25, 12, tzinfo=datetime_timezone.utc),
+        )
+
+        self.assertPreview(
+            preview,
+            OpenNowBusinessesService.OPENING_SOON,
+            [business],
+        )
+        self.assertEqual(preview.businesses[0].next_opening_day, 1)
+        self.assertEqual(preview.businesses[0].next_opening_time, time(10))
+
+    def test_all_day_schedule_tomorrow_opens_at_midnight(self):
+        business = self.create_business()
+        BusinessOperatingHours.objects.create(
+            BUSN_ID=business,
+            BOHR_DAY=BusinessOperatingHours.Day.TUESDAY,
+            BOHR_IS_OPEN=True,
+            BOHR_IS_24_HOURS=True,
+        )
+
+        preview = self.preview()
+
+        self.assertEqual(preview.businesses[0].next_opening_day, 1)
+        self.assertEqual(preview.businesses[0].next_opening_time, time(0))
+
+    def test_place_becomes_open_exactly_at_its_opening_time(self):
+        business = self.create_closed_business(("monday", time(8), time(17)))
+
+        # Monday 8:00 AM in Cebu.
+        self.assertPreview(
+            self.preview(
+                at=datetime(2026, 10, 26, 0, tzinfo=datetime_timezone.utc),
+            ),
+            OpenNowBusinessesService.OPEN_NEARBY,
+            [business],
+        )
+
+    def test_opening_soon_excludes_places_that_are_still_open(self):
+        overnight = self.create_closed_business(
+            ("sunday", time(20), time(3)),
+            ("monday", time(20), time(3)),
+        )
+
+        listed = OpenNowBusinessesService.list_opening_soon_businesses(
+            user=self.explorer,
+            latitude=10.3,
+            longitude=123.9,
+            at=self.reference_time,
+        )
+
+        self.assertNotIn(
+            overnight.BUSN_ID,
+            [business.BUSN_ID for business in listed],
+        )
+
+    def test_opening_soon_is_limited_to_six_places(self):
+        for _ in range(8):
+            self.create_closed_business(("monday", time(8), time(17)))
+
+        self.assertEqual(len(self.preview().businesses), 6)

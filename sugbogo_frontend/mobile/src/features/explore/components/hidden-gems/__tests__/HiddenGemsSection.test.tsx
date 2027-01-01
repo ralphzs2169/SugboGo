@@ -174,6 +174,8 @@ describe("HiddenGemsSection", () => {
     );
 
     expect(screen.getByText("Hidden Gems")).toBeTruthy();
+    // The spotlight and the carousel below it are both reserved.
+    expect(screen.getByTestId("hidden-gems-loading").children).toHaveLength(2);
     expect(screen.queryByTestId("hidden-gems-scroll")).toBeNull();
   });
 

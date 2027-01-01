@@ -58,6 +58,7 @@ const location = {
 } as LocationObject;
 const refetch = jest.fn(async () => undefined);
 const feed = {
+  mode: "open_nearby",
   businesses: [],
   isLoading: false,
   isFetching: false,
@@ -70,12 +71,14 @@ const props = {
   feed,
   userLocation: location,
   isLocating: false,
+  locationIssue: null,
+  onResolveLocation: jest.fn(),
   isUsingLastLocation: false,
   impressions: {} as never,
   onBusinessPress: jest.fn(),
 };
 
-it("hides the section when location is unavailable", async () => {
+it("stays hidden before the location outcome is known", async () => {
   const screen = await render(
     <OpenNowBusinessesSection {...props} userLocation={null} />,
   );
@@ -99,7 +102,7 @@ it.each([
   expect(screen.queryByText(/Showing places near your last location/)).toBeNull();
 });
 
-it("hides the section after an empty result and shows it when places become available", async () => {
+it("hides the section only after every fallback is empty and shows it when places become available", async () => {
   const screen = await render(
     <OpenNowBusinessesSection {...props} feed={{ ...feed, isLoading: true }} />,
   );
@@ -141,7 +144,8 @@ it("shows available places in server order without a See all action", async () =
   const carouselProps = mockCarousel.mock.calls[0][0];
 
   expect(carouselProps.businesses).toBe(businesses);
-  expect(carouselProps.availabilityLabel).toBeUndefined();
+  expect(carouselProps.title).toBe("Open Now Near You");
+  expect(carouselProps.availabilityLabel(businesses[0])).toBeUndefined();
   expect(carouselProps.onSeeAll).toBeUndefined();
   expect(carouselProps.onBusinessPress).toBe(props.onBusinessPress);
 });
@@ -164,4 +168,54 @@ it("labels retained location and shows an availability warning after a failure",
   expect(screen.getByText(/Opening status may have changed/)).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Retry nearby open places"));
   expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["open_farther", "Open Now Around Cebu"],
+  ["opening_soon", "Opening Soon Near You"],
+] as const)("names the %s fallback honestly", async (mode, title) => {
+  const businesses = [{ id: 42 }] as ExploreBusiness[];
+  await render(
+    <OpenNowBusinessesSection {...props} feed={{ ...feed, mode, businesses }} />,
+  );
+
+  expect(mockCarousel.mock.calls[0][0].title).toBe(title);
+});
+
+it("labels each closed place with its next opening", async () => {
+  const businesses = [
+    { id: 1, next_opening: { day: "today", time: "08:00:00" } },
+    { id: 2, next_opening: { day: "tomorrow", time: "13:30:00" } },
+  ] as ExploreBusiness[];
+  await render(
+    <OpenNowBusinessesSection
+      {...props}
+      feed={{ ...feed, mode: "opening_soon", businesses }}
+    />,
+  );
+  const { availabilityLabel } = mockCarousel.mock.calls[0][0];
+
+  expect(businesses.map(availabilityLabel)).toEqual([
+    "Opens today at 8:00 AM",
+    "Opens tomorrow at 1:30 PM",
+  ]);
+});
+
+it.each([
+  ["denied", "Turn on location"],
+  ["unavailable", "Try again"],
+] as const)("keeps its place with a way forward when location is %s", async (locationIssue, action) => {
+  const onResolveLocation = jest.fn();
+  const screen = await render(
+    <OpenNowBusinessesSection
+      {...props}
+      userLocation={null}
+      locationIssue={locationIssue}
+      onResolveLocation={onResolveLocation}
+    />,
+  );
+
+  expect(screen.getByText("Open Now Near You")).toBeTruthy();
+  await fireEvent.press(screen.getByText(action));
+  expect(onResolveLocation).toHaveBeenCalledTimes(1);
 });

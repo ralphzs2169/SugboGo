@@ -8,6 +8,7 @@ from core.responses import success_response
 from ..serializers.explore_business_serializer import ExploreBusinessSerializer
 from ..serializers.open_now_businesses_serializers import (
     OpenNowBusinessesQuerySerializer,
+    OpenNowPreviewSerializer,
 )
 from ..services.open_now_businesses_service import OpenNowBusinessesService
 
@@ -27,16 +28,31 @@ class OpenNowBusinessesView(APIView):
         self,
         request,
     ):
-        """Return at most six eligible businesses in their server-ranked order."""
+        """Return at most six eligible businesses in their server-ranked order.
+
+        Callers that opt into fallbacks receive the preview mode with its items.
+        """
         query_serializer = OpenNowBusinessesQuerySerializer(
             data=request.query_params,
         )
         query_serializer.is_valid(
             raise_exception=True,
         )
+        coordinates = dict(query_serializer.validated_data)
+
+        if coordinates.pop("include_fallback"):
+            preview = OpenNowBusinessesService.get_preview(
+                user=request.user,
+                **coordinates,
+            )
+
+            return success_response(
+                data=OpenNowPreviewSerializer(preview).data,
+            )
+
         businesses = OpenNowBusinessesService.list_open_now_businesses(
             user=request.user,
-            **query_serializer.validated_data,
+            **coordinates,
         )
         serializer = ExploreBusinessSerializer(
             businesses,

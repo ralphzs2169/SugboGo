@@ -46,6 +46,22 @@ export type ExploreBusiness = {
   category: ExploreBusinessCategory;
   specialty_tags: ExploreBusinessSpecialtyTag[];
   location: ExploreBusinessLocation;
+  /** Present only in the Open Now preview; null when the place is already open. */
+  next_opening?: BusinessNextOpening | null;
+};
+
+/** The next listed opening in Philippine time, such as 08:00:00 tomorrow. */
+export type BusinessNextOpening = {
+  day: "today" | "tomorrow";
+  time: string;
+};
+
+export type OpenNowPreviewMode =
+  "open_nearby" | "open_farther" | "opening_soon";
+
+export type OpenNowPreview = {
+  mode: OpenNowPreviewMode;
+  items: ExploreBusiness[];
 };
 
 export type ExploreSpecialty = {

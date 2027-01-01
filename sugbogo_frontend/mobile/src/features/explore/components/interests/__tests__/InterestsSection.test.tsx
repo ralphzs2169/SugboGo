@@ -3,10 +3,12 @@ import Toast from "react-native-toast-message";
 import { router } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { useAuthStore } from "@/features/auth/store/auth.store";
 import { handleSystemError } from "@/shared/utils/apiErrors";
 
 import InterestsSection from "../UserInterestsSection";
 import useRecommendations from "../../../hooks/useRecommendations";
+import { useRecommendationLayoutStore } from "../../../stores/recommendationLayout.store";
 import { RECOMMENDATIONS_QUERY_KEY } from "../../../constants/exploreHomepageQueries";
 import type {
   ExploreBusiness,
@@ -36,6 +38,11 @@ const mockBusinessCard = jest.fn(
 );
 
 jest.mock("../../../hooks/useRecommendations");
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual(
+    "@react-native-async-storage/async-storage/jest/async-storage-mock",
+  ),
+);
 jest.mock("../../../api/exploreBusiness.service", () => ({
   getRecommendations: jest.fn(),
 }));
@@ -309,6 +316,58 @@ describe("Recommendation presentation", () => {
     expect(empty.getByText("No matching places yet")).toBeTruthy();
     expect(empty.queryByText("Choose interests")).toBeNull();
     await empty.unmount();
+  });
+
+  describe("loading placeholder", () => {
+    const loadingState = {
+      isPersonalized: undefined,
+      businesses: [],
+      isLoading: true,
+      error: null,
+      refetch: jest.fn(),
+    };
+
+    beforeEach(() => {
+      useAuthStore.setState({ user: { id: 3 } as never });
+    });
+
+    afterEach(() => {
+      useAuthStore.setState({ user: null });
+      useRecommendationLayoutStore.setState({
+        ownerId: null,
+        isPersonalized: null,
+      });
+    });
+
+    it("matches the setup card for an account that last received it", async () => {
+      (useRecommendations as jest.Mock).mockReturnValue({
+        ...loadingState,
+        isPersonalized: false,
+        isLoading: false,
+      });
+      const first = await renderSection();
+      expect(first.getByText("Make SugboGo yours")).toBeTruthy();
+      await first.unmount();
+
+      (useRecommendations as jest.Mock).mockReturnValue(loadingState);
+      const next = await renderSection();
+      expect(next.getByTestId("interest-setup-loading")).toBeTruthy();
+      expect(next.queryByTestId("recommendations-loading")).toBeNull();
+      expect(next.queryByText("For You")).toBeNull();
+      await next.unmount();
+    });
+
+    it.each([
+      ["another account", 9, false],
+      ["a personalized account", 3, true],
+    ])("keeps the card list for %s", async (_name, ownerId, isPersonalized) => {
+      useRecommendationLayoutStore.setState({ ownerId, isPersonalized });
+      (useRecommendations as jest.Mock).mockReturnValue(loadingState);
+      const screen = await renderSection();
+      expect(screen.getByTestId("recommendations-loading")).toBeTruthy();
+      expect(screen.queryByTestId("interest-setup-loading")).toBeNull();
+      await screen.unmount();
+    });
   });
 
   it("uses persistent retry and avoids duplicate Toast after global handling", async () => {
