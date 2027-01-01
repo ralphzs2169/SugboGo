@@ -28,6 +28,28 @@ class Place:
 
 
 @dataclass(frozen=True)
+class RideLandmarkPlace:
+    """The edges of a building that passengers can look for. Rank 1 is the easiest to recognize."""
+
+    west: float
+    south: float
+    east: float
+    north: float
+    name: str
+    rank: int
+
+    @property
+    def longitude(self) -> float:
+        """Return the middle of the building."""
+        return (self.west + self.east) / 2
+
+    @property
+    def latitude(self) -> float:
+        """Return the middle of the building."""
+        return (self.south + self.north) / 2
+
+
+@dataclass(frozen=True)
 class SpotName:
     """How to describe a suggested spot."""
 
@@ -81,6 +103,13 @@ def place_indexes():
         PlaceIndex(Place(*row) for row in data["corners"]),
         PlaceIndex(Place(*row) for row in data["landmarks"]),
     )
+
+
+@lru_cache(maxsize=1)
+def ride_landmark_places():
+    """Load the bundled buildings for rides once per process."""
+    data = json.loads(PLACE_NAMES_PATH.read_text(encoding="utf-8"))
+    return tuple(RideLandmarkPlace(*row) for row in data["ride_landmarks"])
 
 
 def describe_spot(point):

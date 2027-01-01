@@ -30,6 +30,7 @@ export default function LandmarkMarker({
   name,
   location,
   visible = true,
+  highlighted = false,
   anchor,
   zIndex,
   onPress,
@@ -37,6 +38,7 @@ export default function LandmarkMarker({
   name: string;
   location: ItineraryCoordinate;
   visible?: boolean;
+  highlighted?: boolean;
   /** The point of the name that faces the landmark, or null to hide only the name. */
   anchor: { x: number; y: number } | null;
   zIndex: number;
@@ -50,14 +52,14 @@ export default function LandmarkMarker({
         testID="journey-landmark-icon"
         coordinate={location}
         anchor={{ x: 0.5, y: 1 }}
-        snapshotKey="landmark"
+        snapshotKey={`landmark:${highlighted}`}
         tappable={visible}
         onPress={onPress}
         opacity={visible ? 1 : 0}
         zIndex={zIndex}
       >
         <View className="items-center">
-          <LandmarkIcon size={LANDMARK_PIN.size} />
+          <LandmarkIcon size={LANDMARK_PIN.size} highlighted={highlighted} />
           <View
             className="w-0.5 bg-text-primary"
             style={{ height: LANDMARK_PIN.stand }}

@@ -17,6 +17,8 @@ import type {
 } from "../../types/experimentalItinerary.types";
 import {
   cornerLandmark,
+  getReadyPhrase,
+  rideLandmarks,
   spotContext,
   spotDestination,
   spotLandmark,
@@ -130,14 +132,19 @@ function LandmarkCredit({ accesses }: { accesses: ItineraryAccess[] }) {
 
 /** Credit the map data behind spot names and the walking paths sent with the trip. */
 function OpenStreetMapCredit({
-  accesses,
+  rides,
   walks,
 }: {
-  accesses: ItineraryAccess[];
+  rides: ItineraryRide[];
   walks: ItineraryWalk[];
 }) {
   const uses = [
-    accesses.some((access) => access.spot_name) && "place names",
+    rides.some(
+      (ride) =>
+        ride.boarding.spot_name ||
+        ride.alighting.spot_name ||
+        rideLandmarks(ride).length,
+    ) && "place names",
     walks.some((walk) => walk.path) && "walking paths",
   ].filter((use) => typeof use === "string");
   if (!uses.length) return null;
@@ -226,6 +233,62 @@ function NearbyLandmark({ access }: { access: ItineraryAccess }) {
         Near {name}
       </AppText>
     </View>
+  );
+}
+
+/** Describe a ride's landmarks for screen readers, which read its row as one button. */
+function rideLandmarkSummary(ride: ItineraryRide) {
+  const ready = ride.get_ready_landmark;
+  const passing = ride.passing_landmarks?.map(({ name }) => name).join(", ");
+  return [
+    passing && ` You'll pass ${passing}.`,
+    ready && ` Get ready to get off. ${getReadyPhrase(ready)}.`,
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+/**
+ * List what to look for during a ride. It always shows, because steps that grow
+ * when selected would move the others while the sheet scrolls to one of them.
+ */
+function RideLandmarks({ ride }: { ride: ItineraryRide }) {
+  const passing = ride.passing_landmarks ?? [];
+  const ready = ride.get_ready_landmark;
+  return (
+    <>
+      {passing.length > 0 && (
+        <View className="mt-2 gap-1">
+          <AppText className="text-xs text-text-secondary">
+            {"You'll pass"}
+          </AppText>
+          {passing.map(({ name }) => (
+            <View key={name} className="flex-row items-center gap-1.5">
+              <LandmarkIcon size={22} />
+              <AppText
+                weight="semibold"
+                className="min-w-0 flex-1 text-xs leading-5 text-text-primary"
+              >
+                {name}
+              </AppText>
+            </View>
+          ))}
+        </View>
+      )}
+      {ready && (
+        <View className="mt-2 flex-row items-center gap-2 rounded-lg border border-border-primary bg-white px-2 py-1.5">
+          <LandmarkIcon size={22} highlighted />
+          <View className="min-w-0 flex-1">
+            <AppText weight="bold" className="text-xs leading-5">
+              Get ready to get off
+            </AppText>
+            <AppText className="text-xs leading-5 text-text-secondary">
+              {getReadyPhrase(ready)}
+            </AppText>
+          </View>
+        </View>
+      )}
+    </>
   );
 }
 
@@ -422,7 +485,7 @@ export function JourneyTimeline({
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Ride ${formatRouteChoices(codes)}. Show this ride on the map`}
+                accessibilityLabel={`Ride ${formatRouteChoices(codes)}.${rideLandmarkSummary(ride)} Show this ride on the map`}
                 accessibilityState={{ selected: isSelected("ride", index) }}
                 onPress={() => onSelectRide?.(index)}
               >
@@ -454,6 +517,7 @@ export function JourneyTimeline({
                   {formatJourneyDistance(ride.ride_distance_meters)}
                   {codes.length > 1 && " · Take whichever comes first"}
                 </AppText>
+                <RideLandmarks ride={ride} />
               </Pressable>
               {(ride.boarding.permission === "prohibited" ||
                 ride.alighting.permission === "prohibited") && (
@@ -519,7 +583,7 @@ export function JourneyTimeline({
         Wait and cross only where it is safe.
       </AppText>
       <LandmarkCredit accesses={accesses} />
-      <OpenStreetMapCredit accesses={accesses} walks={walks} />
+      <OpenStreetMapCredit rides={detail.ride_legs} walks={walks} />
     </View>
   );
 }

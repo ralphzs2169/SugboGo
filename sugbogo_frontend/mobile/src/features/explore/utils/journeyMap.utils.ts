@@ -303,10 +303,23 @@ export function placeLandmark(
   );
 }
 
-/** Place the names of several landmarks, the most useful first, without overlaps. */
+/**
+ * Place the names of several landmarks, the most useful first, without overlaps.
+ * With `canCoverLine`, a name without better space may go over the route line.
+ */
 export function placeLandmarks(
   labels: Label[],
-  { covers, visible }: { covers: ScreenBox[]; visible: ScreenBox },
+  {
+    covers,
+    line = [],
+    canCoverLine = false,
+    visible,
+  }: {
+    covers: ScreenBox[];
+    line?: ScreenPoint[];
+    canCoverLine?: boolean;
+    visible: ScreenBox;
+  },
 ) {
   const { size, stand } = LANDMARK_PIN;
   const pins = labels.map(({ point }) =>
@@ -314,15 +327,17 @@ export function placeLandmarks(
   );
   const names: ScreenBox[] = [];
   return labels.map((label, index) => {
-    const anchor = placeLandmark(label, {
+    const space = {
       covers: [
         ...covers,
         ...pins.filter((_, other) => other !== index),
         ...names,
       ],
-      line: [],
       visible,
-    });
+    };
+    const anchor =
+      placeLandmark(label, { ...space, line }) ??
+      (canCoverLine ? placeLandmark(label, { ...space, line: [] }) : null);
     if (anchor) names.push(landmarkNameBox(label, anchor));
     return anchor;
   });

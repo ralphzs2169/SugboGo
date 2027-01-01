@@ -21,6 +21,30 @@ ABBREVIATIONS = {"Street": "St.", "Avenue": "Ave.", "Boulevard": "Blvd.", "Road"
 STREET_WORDS = {"street", "avenue", "boulevard", "road", "drive", "extension"}
 # Names such as "Formerly Plaza Fair" describe a place that passengers can no longer see.
 CLOSED_PLACE = re.compile(r"\b(former|formerly|closed|demolished|defunct)\b", re.IGNORECASE)
+# Buildings that people recognize from a moving jeepney, by rank. A name must also fit its type,
+# because small shops and offices are often tagged as the larger place they belong to.
+RIDE_LANDMARK_TYPES = (
+    (1, "shop", "mall", r""),
+    (1, "amenity", "hospital", r"hospital|medical|doctors"),
+    (1, "amenity", "marketplace", r"market"),
+    (1, "amenity", "bus_station", r"terminal"),
+    (1, "amenity", "townhall", r"city hall|capitol"),
+    (1, "amenity", "university", r"university"),
+    (1, "tourism", "museum", r"museum|museo"),
+    (1, "tourism", "attraction", r"fort|lookout|temple"),
+    (2, "shop", "supermarket", r""),
+    (2, "shop", "department_store", r""),
+    (2, "amenity", "place_of_worship", r"parish|church|cathedral|basilica|shrine|temple|iglesia"),
+    (2, "amenity", "college", r"college"),
+    (2, "amenity", "townhall", r"barangay hall"),
+    (2, "amenity", "police", r"police station"),
+    (3, "amenity", "school", r"school|academy"),
+    (3, "leisure", "park", r"plaza|park"),
+)
+# Names that are wrong, or too vague to look for.
+HIDDEN_RIDE_LANDMARKS = {"cabancalan test market", "grocery store"}
+# Longer names do not fit beside a pin or on one line of a step.
+MAXIMUM_RIDE_LANDMARK_NAME = 40
 # Divided roads cross at several nodes that a passenger sees as one corner.
 SAME_CORNER_METERS = 45.0
 
@@ -31,7 +55,7 @@ def landmark_query(bounds):
         f'nwr[name][{key}~"^({"|".join(values)})$"];'
         for key, values in LANDMARK_FILTERS.items()
     )
-    return f"[out:json][timeout:60][bbox:{_bounds(bounds)}];({selectors});out center tags;"
+    return f"[out:json][timeout:60][bbox:{_bounds(bounds)}];({selectors});out tags bb;"
 
 
 def road_query(bounds):
@@ -114,12 +138,58 @@ def build_corners(ways):
     )
 
 
+def _box(element):
+    """Return the west, south, east and north edges of a mapped area, or None for a single point."""
+    bounds = element.get("bounds")
+    return bounds and tuple(bounds[edge] for edge in ("minlon", "minlat", "maxlon", "maxlat"))
+
+
+def _place_name(element):
+    return " ".join(element["tags"]["name"].split())
+
+
 def build_landmarks(elements):
     """Return one named point for each recognizable place."""
     landmarks = set()
     for element in elements:
-        center = element.get("center", element)
-        name = " ".join(element["tags"]["name"].split())
+        west, south, east, north = _box(element) or (
+            element["lon"], element["lat"], element["lon"], element["lat"],
+        )
+        name = _place_name(element)
         if name and not CLOSED_PLACE.search(name):
-            landmarks.add((round(center["lon"], 6), round(center["lat"], 6), name))
+            landmarks.add((round((west + east) / 2, 6), round((south + north) / 2, 6), name))
+    return [list(landmark) for landmark in sorted(landmarks)]
+
+
+def _ride_landmark_rank(tags, name):
+    """Return how easily passengers recognize a place, where 1 is best, or None when it is unsuitable."""
+    return min(
+        (
+            rank
+            for rank, key, value, words in RIDE_LANDMARK_TYPES
+            if tags.get(key) == value and re.search(words, name, re.IGNORECASE)
+        ),
+        default=None,
+    )
+
+
+def build_ride_landmarks(elements):
+    """Return the edges, name and rank of each building that passengers can look for during a ride.
+
+    Single points are left out. Most of them are small shops or offices, and their size is unknown.
+    """
+    landmarks = set()
+    for element in elements:
+        box = _box(element)
+        name = _place_name(element)
+        if (
+            box is None
+            or len(name) > MAXIMUM_RIDE_LANDMARK_NAME
+            or name.casefold() in HIDDEN_RIDE_LANDMARKS
+            or CLOSED_PLACE.search(name)
+        ):
+            continue
+        rank = _ride_landmark_rank(element["tags"], name)
+        if rank is not None:
+            landmarks.add((*(round(edge, 6) for edge in box), name, rank))
     return [list(landmark) for landmark in sorted(landmarks)]

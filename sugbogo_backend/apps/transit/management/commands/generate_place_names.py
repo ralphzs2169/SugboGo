@@ -9,6 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from apps.transit.services.place_name_generation_service import (
     build_corners,
     build_landmarks,
+    build_ride_landmarks,
     landmark_query,
     road_query,
 )
@@ -20,6 +21,7 @@ METRO_CEBU_BOUNDS = (10.22, 123.79, 10.42, 124.02)
 # A much smaller answer means a partial download, not that the city lost its streets.
 MINIMUM_CORNERS = 1000
 MINIMUM_LANDMARKS = 200
+MINIMUM_RIDE_LANDMARKS = 200
 
 
 def download_openstreetmap(query):
@@ -56,9 +58,15 @@ class Command(BaseCommand):
         roads_response = download_openstreetmap(road_query(METRO_CEBU_BOUNDS))
         corners = build_corners(roads_response["elements"])
         landmarks = build_landmarks(landmarks_response["elements"])
-        if len(corners) < MINIMUM_CORNERS or len(landmarks) < MINIMUM_LANDMARKS:
+        ride_landmarks = build_ride_landmarks(landmarks_response["elements"])
+        if (
+            len(corners) < MINIMUM_CORNERS
+            or len(landmarks) < MINIMUM_LANDMARKS
+            or len(ride_landmarks) < MINIMUM_RIDE_LANDMARKS
+        ):
             raise CommandError(
-                f"Only {len(corners)} corners and {len(landmarks)} landmarks were returned. "
+                f"Only {len(corners)} corners, {len(landmarks)} landmarks and "
+                f"{len(ride_landmarks)} ride landmarks were returned. "
                 "The existing file was kept."
             )
         header = {
@@ -70,9 +78,15 @@ class Command(BaseCommand):
         # One place per line keeps future refreshes reviewable.
         sections = [
             f'"{name}": [\n{",\n".join(json.dumps(row, ensure_ascii=False) for row in rows)}\n]'
-            for name, rows in (("corners", corners), ("landmarks", landmarks))
+            for name, rows in (
+                ("corners", corners),
+                ("landmarks", landmarks),
+                ("ride_landmarks", ride_landmarks),
+            )
         ]
         content = f'{json.dumps(header, ensure_ascii=False)[:-1]},\n{",\n".join(sections)}\n}}\n'
         json.loads(content)
         options["output"].write_text(content, encoding="utf-8", newline="\n")
-        self.stdout.write(f"Saved {len(corners)} corners and {len(landmarks)} landmarks.")
+        self.stdout.write(
+            f"Saved {len(corners)} corners, {len(landmarks)} landmarks and {len(ride_landmarks)} ride landmarks."
+        )

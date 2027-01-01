@@ -83,6 +83,17 @@ def _spot_name(name):
     }
 
 
+def _ride_landmark(landmark):
+    """Expose a place to look for during a ride."""
+    if landmark is None:
+        return None
+    return {
+        "name": landmark.name,
+        "location": _coordinate(landmark.point),
+        "meters_before_stop": round(landmark.meters_before_stop),
+    }
+
+
 def _access(location, landmark, spot_names):
     """Keep provisional access and operational permission separate from centerline geometry."""
     return {
@@ -319,11 +330,14 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "alighting": _access(access.alighting, access.alighting_landmark, value["spot_names"]),
                 "ride_distance_meters": leg.ride_distance_meters,
                 "geometry": DirectJourneyMapService._serialize_geometry(leg.ride_geometry),
+                "passing_landmarks": [_ride_landmark(landmark) for landmark in landmarks.passing],
+                "get_ready_landmark": _ride_landmark(landmarks.get_ready),
             }
-            for leg, access, alternatives in zip(
+            for leg, access, alternatives, landmarks in zip(
                 result.journey.ride_legs,
                 result.ride_access,
                 value["alternatives"],
+                value["ride_landmarks"],
                 strict=True,
             )
         ]

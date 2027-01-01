@@ -15,6 +15,7 @@ class ItineraryPreloadTests(SimpleTestCase):
         self.connection = self.enterContext(patch.object(service, "connection"))
         self.network = self.enterContext(patch.object(service, "walking_network"))
         self.places = self.enterContext(patch.object(service, "place_indexes"))
+        self.ride_places = self.enterContext(patch.object(service, "ride_landmark_places"))
         self.routes = self.enterContext(patch.object(service, "_prepare_routes"))
 
     def test_missing_data_does_not_stop_the_other_parts(self):
@@ -24,6 +25,7 @@ class ItineraryPreloadTests(SimpleTestCase):
             service.preload_itinerary_data()
         self.assertEqual(len(logs.records), 2)
         self.places.assert_called_once_with()
+        self.ride_places.assert_called_once_with()
         self.routes.assert_called_once_with()
         self.connection.close.assert_called_once_with()
 
