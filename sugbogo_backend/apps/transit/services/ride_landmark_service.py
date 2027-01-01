@@ -323,6 +323,11 @@ def takes_other_streets(
     return apart * _SAMPLE_METERS >= _OTHER_STREETS_METERS
 
 
+def heading_name(name: str | None) -> str | None:
+    """Return the name that people use for the area around a place."""
+    return HEADING_NAMES.get(name, name)
+
+
 def choose_ride_heading(
     ride_coordinates: Sequence[Sequence[float]],
     *,
@@ -343,4 +348,4 @@ def choose_ride_heading(
         if name.casefold() not in excluded
     ]
     best = min(shared, key=lambda name: (max(choice[name] for choice in choices), name), default=None)
-    return HEADING_NAMES.get(best, best)
+    return heading_name(best)
