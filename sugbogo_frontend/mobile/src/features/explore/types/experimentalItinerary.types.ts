@@ -171,6 +171,8 @@ export type ItineraryRide = {
   route_alignment_status: RouteAlignmentStatus;
   route_provenance: string | null;
   direction: { from: string; toward: string };
+  /** A place at or after the drop-off that every route for this ride is heading to. Older servers do not send it. */
+  heading_landmark?: string | null;
   boarding: ItineraryAccess;
   alighting: ItineraryAccess;
   ride_distance_meters: number;

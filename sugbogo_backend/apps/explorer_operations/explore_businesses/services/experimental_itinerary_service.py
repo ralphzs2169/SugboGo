@@ -60,7 +60,7 @@ from apps.transit.services.place_name_service import (
 )
 from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.published_transit_read import PublishedTransitRead
-from apps.transit.services.ride_landmark_service import choose_ride_landmarks
+from apps.transit.services.ride_landmark_service import choose_ride_heading, choose_ride_landmarks
 from apps.transit.services.route_connection_service import (
     RouteConnection,
     TransferValidationStatus,
@@ -770,6 +770,26 @@ def _ride_landmarks(journey, *, alternatives, variants, spot_names):
     return rides
 
 
+def _ride_headings(journey, *, alternatives, variants, spot_names):
+    """Name a place that the jeepneys of each ride are heading toward."""
+    headings = []
+    for leg, others in zip(journey.ride_legs, alternatives, strict=True):
+        boarding, alighting = (
+            spot_names[position.point.coords]
+            for position in (leg.boarding_position, leg.alighting_position)
+        )
+        heading = choose_ride_heading(
+            leg.ride_geometry.coords,
+            routes=[variants[variant_id].geometry.coords for variant_id in (leg.variant_id, *others)],
+            excluded_names={boarding.landmark} if boarding and boarding.landmark else (),
+        )
+        # Routes that separate right after the drop-off still share the place beside it.
+        if heading is None and alighting and (boarding is None or alighting.landmark != boarding.landmark):
+            heading = alighting.landmark
+        headings.append(heading)
+    return headings
+
+
 def _walk_token(walk, *, business_id, user_id):
     """Sign one walk's endpoints so that its path can be requested later, or return None."""
     if (
@@ -1173,6 +1193,9 @@ class ExperimentalItineraryService:
             ],
             "alternatives": alternatives,
             "ride_landmarks": _ride_landmarks(
+                journey, alternatives=alternatives, variants=variants, spot_names=spot_names,
+            ),
+            "ride_headings": _ride_headings(
                 journey, alternatives=alternatives, variants=variants, spot_names=spot_names,
             ),
             **_readiness(result, variants),

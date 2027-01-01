@@ -1,10 +1,7 @@
 import type {
   ItineraryAccess,
   ItineraryRide,
-  ItineraryRideLandmark,
 } from "../types/experimentalItinerary.types";
-
-const READY_DISTANCE_STEP_METERS = 50;
 
 /** Turn "A corner B", the local way to name an intersection, into words visitors know too. */
 function describeCorner(corner: string): string {
@@ -61,15 +58,14 @@ export function rideLandmarks(ride: ItineraryRide) {
   ];
 }
 
-/** Say which place comes shortly before the drop-off. */
-export function getReadyPhrase({
-  name,
-  meters_before_stop: meters,
-}: ItineraryRideLandmark): string {
-  const distance =
-    Math.round(meters / READY_DISTANCE_STEP_METERS) *
-    READY_DISTANCE_STEP_METERS;
-  return `When you pass ${name}, about ${distance} m before your stop`;
+/** Name where the jeepney is going, which tells its two directions apart. */
+export function rideHeading(ride: ItineraryRide): string | null {
+  if (ride.heading_landmark) return ride.heading_landmark;
+  const toward = ride.direction.toward.trim();
+  return ride.route_alignment_status === "reviewed" &&
+    !/source path endpoint|endpoint-/i.test(toward)
+    ? toward || null
+    : null;
 }
 
 /** Say when a spot has no name. */

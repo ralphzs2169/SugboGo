@@ -7,8 +7,11 @@ import {
   placeLandmark,
   placeLandmarks,
   regionWithLandmarks,
+  ROUTE_ARROWS,
+  routeArrows,
   sampleLine,
   screenProjector,
+  screenUnprojector,
 } from "../journeyMap.utils";
 
 const start = { latitude: 10.3, longitude: 123.9 };
@@ -215,6 +218,90 @@ describe("journey map geometry", () => {
         "Barangay Hall",
       ]);
       expect(landmarkLines("Marketmarketmarket")).toHaveLength(1);
+    });
+  });
+
+  it("turns screen positions back into coordinates", () => {
+    const corners = journeyCorners([start, move(0.02, 0.04)]);
+    const points = [
+      { x: 100, y: 500 },
+      { x: 100, y: 100 },
+      { x: 300, y: 500 },
+    ];
+    const place = move(0.013, 0.007);
+    const result = screenUnprojector(corners, points)!(
+      screenProjector(corners, points)(place),
+    );
+    expect(result.latitude).toBeCloseTo(place.latitude, 8);
+    expect(result.longitude).toBeCloseTo(place.longitude, 8);
+    const unsized = points.map(() => ({ x: 0, y: 0 }));
+    expect(screenUnprojector(corners, unsized)).toBeNull();
+  });
+
+  describe("route arrows", () => {
+    const visible = { left: 0, right: 400, top: 0, bottom: 800 };
+    const arrowsOn = (
+      line: { x: number; y: number }[],
+      avoid: { x: number; y: number }[] = [],
+    ) => routeArrows(line, { visible, avoid });
+
+    it("point the way the line is traveled", () => {
+      const line = [
+        { x: 20, y: 300 },
+        { x: 380, y: 300 },
+      ];
+      const east = arrowsOn(line);
+      expect(east.length).toBeGreaterThan(4);
+      for (const [left, tip, right] of east) {
+        expect(tip.x).toBeGreaterThan(left.x);
+        expect(tip.y).toBeCloseTo(300);
+        expect(left.y - 300).toBeCloseTo(300 - right.y);
+      }
+      for (const [left, tip] of arrowsOn([...line].reverse()))
+        expect(tip.x).toBeLessThan(left.x);
+    });
+
+    it("stay on the visible line, off the stops, and within the limit", () => {
+      const long = arrowsOn([
+        { x: 200, y: -4000 },
+        { x: 200, y: 4000 },
+      ]);
+      expect(long.length).toBeLessThanOrEqual(ROUTE_ARROWS.perRide);
+      for (const [, tip] of long) {
+        expect(tip.y).toBeGreaterThan(-5);
+        expect(tip.y).toBeLessThan(805);
+      }
+      const stop = { x: 50, y: 300 };
+      for (const [, tip] of arrowsOn([stop, { x: 380, y: 300 }], [stop]))
+        expect(tip.x - stop.x).toBeGreaterThan(ROUTE_ARROWS.clearance - 5);
+    });
+
+    it("do not cross where a route returns on the same street", () => {
+      const tips = arrowsOn([
+        { x: 20, y: 300 },
+        { x: 380, y: 300 },
+        { x: 380, y: 302 },
+        { x: 20, y: 302 },
+      ]).map(([, tip]) => tip);
+      tips.forEach((tip, index) =>
+        tips
+          .slice(index + 1)
+          .forEach((other) =>
+            expect(
+              Math.hypot(tip.x - other.x, tip.y - other.y),
+            ).toBeGreaterThan(10),
+          ),
+      );
+    });
+
+    it("leave out lines too short for an arrow", () => {
+      expect(arrowsOn([{ x: 20, y: 300 }])).toEqual([]);
+      expect(
+        arrowsOn([
+          { x: 20, y: 300 },
+          { x: 30, y: 300 },
+        ]),
+      ).toEqual([]);
     });
   });
 

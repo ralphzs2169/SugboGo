@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Linking, Pressable, View, type LayoutChangeEvent } from "react-native";
 import AppText from "@/shared/components/AppText";
@@ -17,11 +17,10 @@ import type {
 } from "../../types/experimentalItinerary.types";
 import {
   cornerLandmark,
-  getReadyPhrase,
+  rideHeading,
   rideLandmarks,
   spotContext,
   spotDestination,
-  spotLandmark,
   spotPhrase,
 } from "../../utils/itinerarySpot.utils";
 import {
@@ -29,6 +28,7 @@ import {
   formatWalk,
   isLinkedWalk,
   journeyWalks,
+  walkLength,
   type WalkingPath,
 } from "../../utils/walkingPath.utils";
 import ArrivalLandmarkGuidance from "./ArrivalLandmarkGuidance";
@@ -86,7 +86,14 @@ function isSameTransferSpot(
 
 /** Separate the parts that apply to a step. */
 function joinFacts(...facts: string[]) {
-  return facts.filter(Boolean).join(" · ");
+  const text = facts.filter(Boolean).join(" · ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Name the landmark by a corner, which the step's title leaves out. */
+function nearLandmark(access: ItineraryAccess) {
+  const name = cornerLandmark(access);
+  return name ? `Near ${name}` : "";
 }
 
 /** List every route a passenger can take for a ride, starting with the suggested one. */
@@ -143,6 +150,7 @@ function OpenStreetMapCredit({
       (ride) =>
         ride.boarding.spot_name ||
         ride.alighting.spot_name ||
+        ride.heading_landmark ||
         rideLandmarks(ride).length,
     ) && "place names",
     walks.some((walk) => walk.path) && "walking paths",
@@ -219,73 +227,48 @@ function TimelineRow({
   );
 }
 
-/** Name the landmark by a corner, with its icon when the map shows it too. */
-function NearbyLandmark({ access }: { access: ItineraryAccess }) {
-  const name = cornerLandmark(access);
-  if (!name) return null;
-  return (
-    <View className="mt-1 flex-row items-center gap-1.5">
-      {spotLandmark(access) && <LandmarkIcon size={22} />}
-      <AppText
-        weight="semibold"
-        className="min-w-0 flex-1 text-xs leading-5 text-text-primary"
-      >
-        Near {name}
-      </AppText>
-    </View>
-  );
-}
-
-/** Describe a ride's landmarks for screen readers, which read its row as one button. */
-function rideLandmarkSummary(ride: ItineraryRide) {
-  const ready = ride.get_ready_landmark;
-  const passing = ride.passing_landmarks?.map(({ name }) => name).join(", ");
-  return [
-    passing && ` You'll pass ${passing}.`,
-    ready && ` Get ready to get off. ${getReadyPhrase(ready)}.`,
-  ]
-    .filter(Boolean)
-    .join("");
-}
-
-/**
- * List what to look for during a ride. It always shows, because steps that grow
- * when selected would move the others while the sheet scrolls to one of them.
- */
-function RideLandmarks({ ride }: { ride: ItineraryRide }) {
+/** Say which places a ride passes, and list them only when the passenger asks. */
+function PassingLandmarks({ ride }: { ride: ItineraryRide }) {
+  const [isOpen, setIsOpen] = useState(false);
   const passing = ride.passing_landmarks ?? [];
-  const ready = ride.get_ready_landmark;
+  if (!passing.length) return null;
+  if (passing.length === 1)
+    return (
+      <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+        Passes {passing[0].name}
+      </AppText>
+    );
   return (
     <>
-      {passing.length > 0 && (
-        <View className="mt-2 gap-1">
-          <AppText className="text-xs text-text-secondary">
-            {"You'll pass"}
-          </AppText>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+        onPress={() => setIsOpen((open) => !open)}
+        hitSlop={{ left: 8, right: 12 }}
+        // The padding makes a 44 px tap area without adding space around the text.
+        className="-mb-3 -mt-2 cursor-pointer flex-row items-center gap-1 self-start py-3"
+      >
+        <AppText className="text-xs leading-5 text-text-secondary">
+          Passes {passing.length} landmarks
+        </AppText>
+        <MaterialCommunityIcons
+          name={isOpen ? "chevron-up" : "chevron-down"}
+          size={16}
+          color={theme.extends.colors.text.secondary}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        />
+      </Pressable>
+      {isOpen && (
+        <View className="mt-1 gap-1">
           {passing.map(({ name }) => (
             <View key={name} className="flex-row items-center gap-1.5">
               <LandmarkIcon size={22} />
-              <AppText
-                weight="semibold"
-                className="min-w-0 flex-1 text-xs leading-5 text-text-primary"
-              >
+              <AppText className="min-w-0 flex-1 text-xs leading-5 text-text-primary">
                 {name}
               </AppText>
             </View>
           ))}
-        </View>
-      )}
-      {ready && (
-        <View className="mt-2 flex-row items-center gap-2 rounded-lg border border-border-primary bg-white px-2 py-1.5">
-          <LandmarkIcon size={22} highlighted />
-          <View className="min-w-0 flex-1">
-            <AppText weight="bold" className="text-xs leading-5">
-              Get ready to get off
-            </AppText>
-            <AppText className="text-xs leading-5 text-text-secondary">
-              {getReadyPhrase(ready)}
-            </AppText>
-          </View>
         </View>
       )}
     </>
@@ -417,10 +400,10 @@ export function JourneyTimeline({
             <AppText weight="bold" className="text-sm">
               Walk to {spotDestination(first.boarding, "the boarding spot")}
             </AppText>
-            <NearbyLandmark access={first.boarding} />
             <AppText className="mt-1 text-xs leading-5 text-text-secondary">
               {joinFacts(
-                formatWalk(detail.access_walk, walkingPaths[0]),
+                nearLandmark(first.boarding),
+                walkLength(detail.access_walk, walkingPaths[0]),
                 spotContext(first.boarding),
               )}
             </AppText>
@@ -463,7 +446,19 @@ export function JourneyTimeline({
           afterRide = sameSpot
             ? ""
             : `${walkText} to ${spotDestination(next.boarding, "the next boarding spot")} for ${formatRouteChoices(rideCodes(next))}`;
-        const facts = joinFacts(spotContext(transferArea), afterRide);
+        const facts = joinFacts(
+          nearLandmark(transferArea),
+          spotContext(transferArea),
+          afterRide,
+        );
+        const heading = rideHeading(ride);
+        // The summary above the steps already shows the distance of a single ride.
+        const rideFacts = joinFacts(
+          detail.ride_legs.length > 1
+            ? formatJourneyDistance(ride.ride_distance_meters)
+            : "",
+          codes.length > 1 ? "Take whichever comes first" : "",
+        );
         return (
           <View
             key={ride.variant_id}
@@ -485,7 +480,7 @@ export function JourneyTimeline({
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Ride ${formatRouteChoices(codes)}.${rideLandmarkSummary(ride)} Show this ride on the map`}
+                accessibilityLabel={`Ride ${formatRouteChoices(codes)}${heading ? ` toward ${heading}` : ""}. Show this ride on the map`}
                 accessibilityState={{ selected: isSelected("ride", index) }}
                 onPress={() => onSelectRide?.(index)}
               >
@@ -504,21 +499,22 @@ export function JourneyTimeline({
                     </View>
                   ))}
                 </View>
-                {ride.route_alignment_status === "reviewed" &&
-                  ride.direction.toward.trim() &&
-                  !/source path endpoint|endpoint-/i.test(
-                    ride.direction.toward,
-                  ) && (
-                    <AppText className="mt-1 text-xs text-text-secondary">
-                      Toward {ride.direction.toward}
-                    </AppText>
-                  )}
-                <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-                  {formatJourneyDistance(ride.ride_distance_meters)}
-                  {codes.length > 1 && " · Take whichever comes first"}
-                </AppText>
-                <RideLandmarks ride={ride} />
+                {heading && (
+                  <AppText
+                    weight="semibold"
+                    className="mt-1 text-xs leading-5 text-text-primary"
+                  >
+                    Toward {heading}
+                  </AppText>
+                )}
+                {rideFacts !== "" && (
+                  <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+                    {rideFacts}
+                  </AppText>
+                )}
               </Pressable>
+              {/* Kept apart from the ride's button so that screen readers can open it. */}
+              <PassingLandmarks ride={ride} />
               {(ride.boarding.permission === "prohibited" ||
                 ride.alighting.permission === "prohibited") && (
                 <AppText className="mt-1 text-xs text-text-error">
@@ -551,7 +547,17 @@ export function JourneyTimeline({
                   {sameSpot ? "Transfer" : "Get off"}{" "}
                   {spotPhrase(transferArea, "at the suggested spot")}
                 </AppText>
-                <NearbyLandmark access={transferArea} />
+                {ride.get_ready_landmark && (
+                  <AppText className="mt-1 text-xs leading-5 text-text-primary">
+                    Soon after you pass{" "}
+                    <AppText
+                      weight="semibold"
+                      className="text-xs leading-5 text-text-primary"
+                    >
+                      {ride.get_ready_landmark.name}
+                    </AppText>
+                  </AppText>
+                )}
                 {facts !== "" && (
                   <AppText className="mt-1 text-xs leading-5 text-text-secondary">
                     {facts}

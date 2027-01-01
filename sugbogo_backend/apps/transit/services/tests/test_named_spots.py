@@ -76,6 +76,7 @@ class CornerGenerationTests(SimpleTestCase):
             build_ride_landmarks([
                 building("Metro Mall", shop="mall"),
                 building("Town School", amenity="school"),
+                building("Carbon Unit 3 Public Market", amenity="marketplace"),
                 # Each of these would confuse a passenger.
                 building("Grand Lobby", amenity="hospital"),
                 building("Closed Mall", shop="mall"),
@@ -84,6 +85,7 @@ class CornerGenerationTests(SimpleTestCase):
                 {"tags": {"name": "Point Mall", "shop": "mall"}, "lon": 123.9, "lat": 10.3},
             ]),
             [
+                [123.8, 10.2, 124.0, 10.4, "Carbon Market", 1],
                 [123.8, 10.2, 124.0, 10.4, "Metro Mall", 1],
                 [123.8, 10.2, 124.0, 10.4, "Town School", 3],
             ],

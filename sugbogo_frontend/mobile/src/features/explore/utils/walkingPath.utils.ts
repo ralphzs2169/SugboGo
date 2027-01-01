@@ -118,11 +118,16 @@ export function readSuggestedWalk({
     : null;
 }
 
+/** Give a walk's length by its mapped path, or by an estimate. */
+export function walkLength(walk: ItineraryWalk, path?: WalkingPath | null) {
+  if (!path) return `about ${formatJourneyDistance(walkingMeters(walk))}`;
+  const minutes = Math.max(1, Math.ceil(path.durationSeconds / 60));
+  return `${formatJourneyDistance(path.distanceMeters)} (${formatTripTime(minutes)})`;
+}
+
 /** Describe a walk by its mapped path, or by an estimate. */
 export function formatWalk(walk: ItineraryWalk, path?: WalkingPath | null) {
-  if (!path) return `Walk about ${formatJourneyDistance(walkingMeters(walk))}`;
-  const minutes = Math.max(1, Math.ceil(path.durationSeconds / 60));
-  return `Walk ${formatJourneyDistance(path.distanceMeters)} (${formatTripTime(minutes)})`;
+  return `Walk ${walkLength(walk, path)}`;
 }
 
 /** Replace the estimates in the trip totals with the walking paths loaded so far. */

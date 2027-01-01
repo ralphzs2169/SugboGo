@@ -5,8 +5,13 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 
 from apps.transit.services import ride_landmark_service
-from apps.transit.services.place_name_service import RideLandmarkPlace, ride_landmark_places
-from apps.transit.services.ride_landmark_service import choose_ride_landmarks
+from apps.transit.services.place_name_service import (
+    Place,
+    PlaceIndex,
+    RideLandmarkPlace,
+    ride_landmark_places,
+)
+from apps.transit.services.ride_landmark_service import choose_ride_heading, choose_ride_landmarks
 
 # One kilometer east at the latitude of these routes.
 KILOMETER = 1000 / (111_320 * 0.98384)
@@ -110,3 +115,68 @@ class RideLandmarkTests(SimpleTestCase):
             self.assertTrue(item.name.strip())
             self.assertIn(item.rank, (1, 2, 3))
             self.assertTrue(item.west < item.east and item.south < item.north, item.name)
+
+
+class RideHeadingTests(SimpleTestCase):
+    """Use a ten-kilometer route and a ride from its first to its fourth kilometer."""
+
+    route = [at(0), at(10)]
+    ride = [at(1), at(4)]
+
+    def _choose(self, *places, routes=None, ride=None, end_places=(), **options):
+        with (
+            patch.object(ride_landmark_service, "ride_landmark_places", return_value=places),
+            patch.object(
+                ride_landmark_service, "place_indexes", return_value=(PlaceIndex(), PlaceIndex(end_places)),
+            ),
+        ):
+            return choose_ride_heading(ride or self.ride, routes=routes or [self.route], **options)
+
+    def test_the_best_known_place_near_the_end_names_the_direction(self):
+        places = [place("Passed Mall", 2), place("Early Mall", 6), place("End School", 9.9, rank=3)]
+        self.assertEqual(self._choose(*places), "End School")
+        self.assertEqual(self._choose(*places, place("End Mall", 9), place("Last Mall", 9.5)), "Last Mall")
+
+    def test_each_direction_has_its_own_name(self):
+        places = [place("West Mall", 0.2), place("East Mall", 9.8)]
+        self.assertEqual(self._choose(*places), "East Mall")
+        self.assertEqual(
+            self._choose(*places, routes=[self.route[::-1]], ride=self.ride[::-1]), "West Mall",
+        )
+
+    def test_a_place_before_the_stop_never_names_the_direction(self):
+        ride = [at(1), at(9.5)]
+        self.assertIsNone(self._choose(place("Passed Mall", 9), ride=ride))
+        self.assertEqual(self._choose(place("Stop Mall", 9.49), ride=ride), "Stop Mall")
+
+    def test_a_smaller_place_at_the_end_is_the_last_choice(self):
+        chapel = Place(*at(10, 100), "End Chapel")
+        self.assertEqual(self._choose(end_places=[chapel]), "End Chapel")
+        self.assertEqual(self._choose(place("Farther Mall", 8), end_places=[chapel]), "Farther Mall")
+        self.assertIsNone(self._choose(end_places=[Place(*at(10, 400), "Far Chapel")]))
+
+    def test_local_names_describe_the_ends_of_routes(self):
+        square = Place(*at(10, 100), "Jy Square Centre")
+        school = place("End School", 9.9, rank=3)
+        self.assertEqual(self._choose(school, end_places=[square]), "JY Square")
+        self.assertEqual(self._choose(school, place("Mall", 9), end_places=[square]), "Mall")
+        self.assertEqual(self._choose(place("Museo Sugbo", 9.9), place("Town Hall", 9, rank=2)), "Town Hall")
+
+    def test_interchangeable_routes_share_one_place(self):
+        other = [at(0), at(9), at(9, 2000)]
+        routes = [self.route, other]
+        main, school = place("Main Mall", 9.9), place("Shared School", 8.8, rank=3)
+        self.assertEqual(self._choose(main, school, routes=routes), "Shared School")
+        # Routes can separate long before they end, so a shared place may be far from both ends.
+        self.assertEqual(self._choose(main, place("Middle Mall", 5), routes=routes), "Middle Mall")
+        self.assertIsNone(self._choose(main, place("Passed Mall", 3), routes=routes))
+
+    def test_a_route_that_returns_is_measured_from_the_right_pass(self):
+        # The route comes back to the start of the ride, so the mall is behind the passenger.
+        loop = [at(0), at(4), at(4, 50), at(0, 50), at(0, 1000)]
+        mall = place("Turning Mall", 3.9)
+        self.assertIsNone(self._choose(mall, routes=[loop], ride=[at(3, 50), at(1, 50)]))
+
+    def test_the_boarding_landmark_does_not_name_the_direction(self):
+        places = [place("Plaza Mall", 9.9), place("School", 9.5, rank=3)]
+        self.assertEqual(self._choose(*places, excluded_names={"PLAZA MALL"}), "School")

@@ -42,7 +42,7 @@ def use_places(test, *, corners=(), landmarks=(), ride_landmarks=()):
         PlaceIndex(Place(*row) for row in rows)
         for rows in (corners, landmarks)
     )
-    for module in ("place_name_service", "named_spot_service"):
+    for module in ("place_name_service", "named_spot_service", "ride_landmark_service"):
         test.enterContext(patch(
             f"apps.transit.services.{module}.place_indexes",
             return_value=indexes,
@@ -948,6 +948,22 @@ class ExperimentalItineraryViewTests(TestCase):
         self.assertAlmostEqual(ready["meters_before_stop"], 547, delta=12)
         self.assertEqual(second["passing_landmarks"], [])
         self.assertIsNone(second["get_ready_landmark"])
+        self.assertEqual(first["heading_landmark"], "Transfer Mall")
+        self.assertIsNone(second["heading_landmark"])
+
+    def test_routes_that_separate_after_the_stop_are_named_by_it(self):
+        other = self._variant("A2", (123.900, 10.310), (123.920, 10.310))
+        JeepneyRouteVariant.objects.filter(pk=other.pk).update(
+            JRV_GEOMETRY=LineString((123.900, 10.310), (123.920, 10.310), (123.920, 10.290), srid=4326),
+        )
+        self.destination.return_value = (Point(123.917, 10.310, srid=4326), 100)
+        use_places(
+            self, landmarks=[(123.917, 10.3101, "Stop Chapel"), (123.921, 10.310, "End Chapel")],
+        )
+        option = self._search(max_transfers=0).data["data"]["options"][0]
+        self.assertEqual(option["alternative_routes"], [["A2"]])
+        (ride,) = self._detail(option["selection"]).data["data"]["ride_legs"]
+        self.assertEqual(ride["heading_landmark"], "Stop Chapel")
 
     def test_a_disputed_route_is_not_merged_with_an_unreviewed_one(self):
         other = self._variant("A2", (123.900, 10.310), (123.920, 10.310))
