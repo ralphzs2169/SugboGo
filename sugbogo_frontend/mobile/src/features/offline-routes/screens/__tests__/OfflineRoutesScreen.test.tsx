@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
 
 import { useAuthStore } from "@/features/auth/store/auth.store";
@@ -6,14 +7,21 @@ import { deleteSavedJourney } from "../../services/savedJourneys.service";
 import { snapshot } from "../../utils/__tests__/savedJourney.fixture";
 import { tripDetail } from "../../utils/__tests__/savedTrip.fixture";
 import { toSavedTrip } from "../../utils/savedTrip.utils";
+import { router } from "expo-router";
+import { useJourneyOriginStore } from "@/features/explore/stores/journeyOrigin.store";
 import OfflineRoutesScreen from "../OfflineRoutesScreen";
+
+const mockAvailability: {
+  online: boolean;
+  record?: { state: "available" | "unavailable"; checkedAt: string };
+} = { online: false };
 jest.mock(
   "@/features/business-availability/hooks/useBusinessAvailability",
   () => ({
     __esModule: true,
     default: () => ({
-      get: () => undefined,
-      online: false,
+      get: () => mockAvailability.record,
+      online: mockAvailability.online,
       error: null,
       refetch: jest.fn(),
     }),
@@ -25,7 +33,10 @@ jest.mock("../../services/savedJourneys.service", () => ({
   deleteSavedJourney: jest.fn(),
 }));
 jest.mock("expo-router", () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) =>
+      options.headerRight?.() ?? null,
+  },
   router: {
     push: jest.fn(),
     replace: jest.fn(),
@@ -56,6 +67,8 @@ describe("saved guidance reader", () => {
   const reload = jest.fn();
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAvailability.online = false;
+    mockAvailability.record = undefined;
     useAuthStore.setState({ isAuthenticated: false, user: null });
     (useSavedJourneys as jest.Mock).mockReturnValue({
       ownerId: 7,
@@ -67,7 +80,7 @@ describe("saved guidance reader", () => {
     (deleteSavedJourney as jest.Mock).mockResolvedValue(undefined);
   });
 
-  it("shows saved merchant directions separately with existing freshness context", async () => {
+  it("shows saved merchant directions separately from the steps", async () => {
     const directions = "Use the blue gate.\nWalk behind the chapel.";
     (useSavedJourneys as jest.Mock).mockReturnValue({
       ownerId: 7,
@@ -89,7 +102,6 @@ describe("saved guidance reader", () => {
     expect(screen.getByText("Merchant-provided")).toBeTruthy();
     expect(screen.getByText("Access notes")).toBeTruthy();
     expect(screen.queryByText("How to reach us")).toBeNull();
-    expect(screen.getByText(/access notes.*online/)).toBeTruthy();
   });
 
   it.each([undefined, "", "  \n "])(
@@ -121,8 +133,7 @@ describe("saved guidance reader", () => {
     const screen = await render(<OfflineRoutesScreen journeyKey="21:8:2:4" />);
     expect(screen.getByText("Board at Board here")).toBeTruthy();
     expect(screen.getByText("Get off at Get off here")).toBeTruthy();
-    expect(screen.getByText("Saved starting point")).toBeTruthy();
-    expect(screen.getByText("Saved start")).toBeTruthy();
+    expect(screen.getByText("From Saved start")).toBeTruthy();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     screen.unmount();
   });
@@ -154,7 +165,8 @@ describe("saved guidance reader", () => {
 
     const screen = await render(<OfflineRoutesScreen journeyKey="21:trip" />);
     for (const text of [
-      "Saved start",
+      "From Saved start",
+      "About 28 min",
       "Walk to the corner of Start St. and First St.",
       "Toward JY Square",
       "04I takes other streets to the same stop",
@@ -166,6 +178,84 @@ describe("saved guidance reader", () => {
     expect(screen.queryByText("Google Maps")).toBeNull();
     expect(screen.queryByRole("button", { name: /on the map/ })).toBeNull();
     await screen.unmount();
+  });
+
+  describe("status of a saved journey", () => {
+    const openSaved = (savedAt: string) => {
+      (useSavedJourneys as jest.Mock).mockReturnValue({
+        ownerId: 7,
+        items: [{ key: "21:8:2:4", snapshot: { ...snapshot, savedAt } }],
+        isLoading: false,
+        error: null,
+        reload,
+      });
+      return render(<OfflineRoutesScreen journeyKey="21:8:2:4" />);
+    };
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - days * 86_400_000).toISOString();
+
+    it("keeps a recent journey free of warnings", async () => {
+      const screen = await openSaved(daysAgo(1));
+      expect(screen.getByText(/^Saved .+ · Works offline$/)).toBeTruthy();
+      expect(screen.queryByText(/before you go/)).toBeNull();
+    });
+
+    it("asks to check a journey saved over a week ago, once", async () => {
+      const screen = await openSaved(daysAgo(8));
+      expect(
+        screen.getByText(/^Saved .+\. Check it online before you go\.$/),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Works offline/)).toBeNull();
+    });
+
+    it("warns when the place is no longer listed and offers no live guide", async () => {
+      useAuthStore.setState({ isAuthenticated: true });
+      mockAvailability.online = true;
+      mockAvailability.record = { state: "unavailable", checkedAt: daysAgo(0) };
+      const screen = await openSaved(daysAgo(8));
+      expect(screen.getByText(/not listed right now/)).toBeTruthy();
+      expect(screen.getByText(/Works offline/)).toBeTruthy();
+      expect(screen.getAllByText(/before you go/)).toHaveLength(1);
+      expect(
+        screen.queryByRole("button", { name: "Open live guide" }),
+      ).toBeNull();
+    });
+
+    it("opens the live guide from the saved start, only when online and signed in", async () => {
+      const offline = await openSaved(daysAgo(1));
+      const name = "Open live guide";
+      expect(offline.queryByRole("button", { name })).toBeNull();
+      await offline.unmount();
+      mockAvailability.online = true;
+      const signedOut = await openSaved(daysAgo(1));
+      expect(signedOut.queryByRole("button", { name })).toBeNull();
+      await signedOut.unmount();
+
+      useAuthStore.setState({ isAuthenticated: true });
+      const screen = await openSaved(daysAgo(1));
+      await fireEvent.press(screen.getByRole("button", { name }));
+      expect(useJourneyOriginStore.getState()).toMatchObject({
+        businessId: 21,
+        confirmedOrigin: { type: "selected", ...snapshot.origin },
+      });
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: "/(explorer)/business/[businessId]/jeepney-guide",
+        params: { businessId: "21" },
+      });
+    });
+
+    it("removes the journey from the header after confirmation", async () => {
+      const screen = await openSaved(daysAgo(1));
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Remove saved journey" }),
+      );
+      expect(deleteSavedJourney).not.toHaveBeenCalled();
+      await act(async () =>
+        fireEvent.press(screen.getByText("Confirm removal")),
+      );
+      expect(deleteSavedJourney).toHaveBeenCalledWith(7, "21:8:2:4");
+      expect(router.replace).toHaveBeenCalledWith("/offline-routes");
+    });
   });
 
   it("shows the empty saved-journey list without requiring a saved journey", async () => {

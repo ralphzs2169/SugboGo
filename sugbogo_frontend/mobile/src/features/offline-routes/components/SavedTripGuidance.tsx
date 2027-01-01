@@ -24,29 +24,48 @@ function savedPaths(trip: SavedTrip) {
 }
 
 /** Lists the routes of a saved trip with its time and distances. */
-export function SavedTripSummary({ trip }: { trip: SavedTrip }) {
+export function SavedTripSummary({
+  trip,
+  prominent = false,
+}: {
+  trip: SavedTrip;
+  /** Lead with the time, as the live guide does. */
+  prominent?: boolean;
+}) {
   const totals = totalsWithPaths(trip, savedPaths(trip));
+  const ride = `${formatJourneyDistance(totals.ride_distance_meters)} ride`;
+  const time = totals.estimated_minutes
+    ? `About ${formatTripTime(totals.estimated_minutes)}`
+    : null;
+  const title = prominent ? (time ?? ride) : null;
   return (
-    <View className="gap-2">
-      <View className="flex-row flex-wrap items-center gap-1">
-        {trip.ride_legs.map((ride, index) => (
-          <View key={ride.variant_id} className="flex-row items-center gap-1">
-            {index > 0 && (
-              <AppText className="text-xs text-text-secondary">→</AppText>
-            )}
-            <RouteBadge code={ride.route_code} index={index} compact />
-          </View>
-        ))}
+    <View className={prominent ? "gap-1" : "gap-2"}>
+      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+        {title && (
+          <AppText weight="bold" className="text-base text-text-primary">
+            {title}
+          </AppText>
+        )}
+        <View className="flex-row flex-wrap items-center gap-1">
+          {trip.ride_legs.map((ride, index) => (
+            <View key={ride.variant_id} className="flex-row items-center gap-1">
+              {index > 0 && (
+                <AppText className="text-xs text-text-secondary">→</AppText>
+              )}
+              <RouteBadge code={ride.route_code} index={index} compact />
+            </View>
+          ))}
+        </View>
       </View>
       <AppText className="text-xs leading-5 text-text-secondary">
         {[
-          ...(totals.estimated_minutes
-            ? [`About ${formatTripTime(totals.estimated_minutes)}`]
-            : []),
+          time,
           formatTransferCount(trip.transfer_count),
-          `${formatJourneyDistance(totals.ride_distance_meters)} ride`,
+          ride,
           `~${formatJourneyDistance(totals.walking_distance_meters)} walk`,
-        ].join(" · ")}
+        ]
+          .filter((fact) => fact && fact !== title)
+          .join(" · ")}
       </AppText>
     </View>
   );

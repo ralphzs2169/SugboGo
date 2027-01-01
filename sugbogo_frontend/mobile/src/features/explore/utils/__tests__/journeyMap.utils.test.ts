@@ -3,7 +3,10 @@ import {
   boxesOverlap,
   journeyCorners,
   landmarkLines,
+  landmarkNameSpace,
+  landmarkPinBox,
   markerBox,
+  PASSING_PIN,
   placeLandmark,
   placeLandmarks,
   regionWithLandmarks,
@@ -189,16 +192,83 @@ describe("journey map geometry", () => {
         null,
       ]);
       expect(
-        placeLandmarks([landmark], {
+        placeLandmarks([{ ...landmark, canCoverRide: true }], {
           ...space,
           line: covered,
-          canCoverLine: true,
         }),
       ).toEqual([{ x: 0.5, y: 1 }]);
       // Free space beside the line still comes first.
       expect(
-        placeLandmarks([landmark], { ...space, line, canCoverLine: true }),
+        placeLandmarks([{ ...landmark, canCoverRide: true }], {
+          ...space,
+          line,
+        }),
       ).toEqual(placeLandmarks([landmark], { ...space, line }));
+    });
+
+    it("places a name level with the small icon of a passed landmark", () => {
+      const passed = { ...landmark, pin: PASSING_PIN };
+      expect(landmarkPinBox(passed)).toEqual({
+        left: 190,
+        right: 210,
+        top: 290,
+        bottom: 310,
+      });
+      // The icon's middle is on the place, so a name beside it needs no raising.
+      expect(landmarkNameSpace({ x: 0, y: 0.5 }, PASSING_PIN)).toEqual({
+        left: 12,
+        right: 0,
+        top: 0,
+        bottom: 0,
+      });
+      expect(landmarkNameSpace({ x: 0.5, y: 0 }, PASSING_PIN).top).toBe(12);
+      expect(landmarkNameSpace({ x: 0.5, y: 1 }, PASSING_PIN).bottom).toBe(12);
+    });
+
+    it("lets the name to get ready cover a passed place, but not the other way", () => {
+      const passed = [170, 200, 230].flatMap((x) =>
+        [255, 280, 310].map((y) => ({
+          point: { x, y },
+          width: 80,
+          height: 18,
+          pin: PASSING_PIN,
+        })),
+      );
+      const space = {
+        covers: [],
+        visible: { ...visible, left: 120, right: 280 },
+      };
+      const ready = { ...landmark, canCoverRide: true };
+      expect(placeLandmarks([landmark, ...passed], space)[0]).toBeNull();
+      expect(placeLandmarks([ready, ...passed], space)[0]).toEqual({
+        x: 0.5,
+        y: 1,
+      });
+    });
+
+    it("covers a passed place before it covers the route", () => {
+      const ready = { ...landmark, canCoverRide: true };
+      // The route leaves only the space above free, where a passed place is.
+      const line = sampleLine([
+        { x: 0, y: 290 },
+        { x: 400, y: 290 },
+      ]);
+      const passed = {
+        ...landmark,
+        point: { x: 200, y: 250 },
+        pin: PASSING_PIN,
+      };
+      const below = markerBox(landmark.point, {
+        width: 300,
+        above: 0,
+        below: 60,
+      });
+      const [anchor] = placeLandmarks([ready, passed], {
+        covers: [below],
+        line,
+        visible,
+      });
+      expect(anchor).toEqual({ x: 0.5, y: 1 });
     });
 
     it("zooms out only for landmarks outside the usual view", () => {

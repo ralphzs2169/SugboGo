@@ -1,18 +1,20 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { View } from "react-native";
 
+import { theme } from "@/constants/theme";
+
 /** Mark a landmark the same way on the journey map and in its steps. */
 export default function LandmarkIcon({
   size,
-  highlighted = false,
+  quiet = false,
 }: {
   size: number;
-  /** Set apart the landmark that tells the passenger to get ready. */
-  highlighted?: boolean;
+  /** Keep a landmark that the ride only passes behind the stops and the route. */
+  quiet?: boolean;
 }) {
   return (
     <View
-      className={`items-center justify-center rounded-full border-2 bg-text-primary ${highlighted ? "border-brand" : "border-white"}`}
+      className={`items-center justify-center rounded-full ${quiet ? "border border-border-secondary bg-surface" : "border-2 border-white bg-text-primary"}`}
       style={{ width: size, height: size }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -20,7 +22,7 @@ export default function LandmarkIcon({
       <MaterialCommunityIcons
         name="office-building"
         size={Math.round(size * 0.57)}
-        color="#FFFFFF"
+        color={quiet ? theme.extends.colors.text.secondary : "#FFFFFF"}
       />
     </View>
   );

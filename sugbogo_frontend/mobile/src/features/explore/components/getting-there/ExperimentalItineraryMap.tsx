@@ -23,9 +23,10 @@ import {
   arrangeBubbles,
   boxesOverlap,
   journeyCorners,
-  LANDMARK_PIN,
+  landmarkPinBox,
   labelBox,
   markerBox,
+  PASSING_PIN,
   placeLandmarks,
   ROUTE_ARROWS,
   routeArrows,
@@ -67,7 +68,15 @@ export const PADDING_SETTLE_MS = 200;
  * step may only change how something looks. Fixed in react-native-maps 1.28.1.
  */
 const LINE_LAYER = { edge: 1, walk: 2, ride: 3, arrow: 4 };
-const MARKER_LAYER = { dot: 5, tripEnd: 6, landmark: 7, bubble: 8 };
+/** Stops stay above every landmark, so that the trip itself is always the clearest. */
+const MARKER_LAYER = {
+  passing: 5,
+  tripEnd: 6,
+  landmark: 7,
+  dot: 8,
+  start: 9,
+  bubble: 10,
+};
 // White edges keep a route readable over the streets below it.
 const ROUTE_LINE = { width: 8, selectedWidth: 9, edge: 2 };
 const ARROW_LINE_WIDTH = 1.75;
@@ -181,13 +190,13 @@ export function journeyLandmarks(
 ) {
   const stops = labels.flatMap(({ id, step, access }) => {
     const landmark = spotLandmark(access);
-    return landmark ? [{ id, step, isGetReady: false, ...landmark }] : [];
+    return landmark ? [{ id, step, isPassing: false, ...landmark }] : [];
   });
   const passed = rides.flatMap((ride, index) =>
-    rideLandmarks(ride).map(({ name, location, isGetReady }, order) => ({
+    rideLandmarks(ride).map(({ name, location, isPassing }, order) => ({
       id: `ride:${index}:${order}`,
       step: { kind: "ride", index } as JourneyMapStep,
-      isGetReady,
+      isPassing,
       name,
       location,
     })),
@@ -347,7 +356,7 @@ export function StartDot({
       title="Starting point"
       snapshotKey="start"
       opacity={visible ? 1 : 0}
-      zIndex={MARKER_LAYER.tripEnd}
+      zIndex={MARKER_LAYER.start}
     >
       <View
         className="h-3.5 w-3.5 rounded-full border-2 border-white"
@@ -413,8 +422,7 @@ export default function ExperimentalItineraryMap({
         .filter(({ step }) => isSameStep(step, selectedStep))
         // The place to get ready is the most useful name, so it is placed first.
         .sort(
-          (first, second) =>
-            Number(second.isGetReady) - Number(first.isGetReady),
+          (first, second) => Number(first.isPassing) - Number(second.isPassing),
         ),
     [landmarks, selectedStep],
   );
@@ -647,20 +655,15 @@ export default function ExperimentalItineraryMap({
         },
       ];
       const line = lines.flatMap((path) => sampleLine(path.map(project)));
-      const names = selectedLandmarks.map(({ name, location }) => ({
+      const names = selectedLandmarks.map(({ name, location, isPassing }) => ({
         point: project(location),
         ...landmarkSize(name),
+        pin: isPassing ? PASSING_PIN : undefined,
+        // The place to get ready is always near the line, and its name matters most.
+        canCoverRide: selectedStep?.kind === "ride" && !isPassing,
       }));
       const sides = arrangeBubbles(bubbles, {
-        dots: [
-          ...stops,
-          ...names.map(({ point }) =>
-            markerBox(point, {
-              width: LANDMARK_PIN.size,
-              above: LANDMARK_PIN.size + LANDMARK_PIN.stand,
-            }),
-          ),
-        ],
+        dots: [...stops, ...names.map(landmarkPinBox)],
         pictures,
         line,
         visible,
@@ -681,8 +684,6 @@ export default function ExperimentalItineraryMap({
       const places = placeLandmarks(names, {
         covers,
         line,
-        // Names along a ride are always near its line.
-        canCoverLine: selectedStep?.kind === "ride",
         visible,
       });
       setLandmarkPlaces(
@@ -834,14 +835,15 @@ export default function ExperimentalItineraryMap({
         variant="destination"
         imageUrl={destinationPhotoUrl}
       />
-      {landmarks.map(({ id, step, name, location, isGetReady }) => (
+      {landmarks.map(({ id, step, name, location, isPassing }) => (
         <LandmarkMarker
           key={`landmark:${id}`}
           name={name}
           location={location}
           visible={isSameStep(step, selectedStep)}
-          highlighted={isGetReady}
-          zIndex={MARKER_LAYER.landmark}
+          quiet={isPassing}
+          zIndex={isPassing ? MARKER_LAYER.passing : MARKER_LAYER.landmark}
+          nameZIndex={MARKER_LAYER.landmark}
           anchor={
             landmarkPlaces[id] ??
             (id === namedLandmark ? { x: 0.5, y: 1 } : null)
