@@ -9,6 +9,7 @@ import ErrorState from "@/shared/components/ErrorState";
 import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import { theme } from "@/constants/theme";
+import { useAuthStore } from "@/features/auth/store/auth.store";
 import type { ApiResponse } from "@/shared/types/apiResponse.types";
 import { handleSystemError } from "@/shared/utils/apiErrors";
 import { calculateDistanceInKm } from "@/shared/utils/distance.utils";
@@ -19,6 +20,8 @@ import BusinessCard from "@/features/pockets/components/PocketBusinessCard";
 import ExploreSectionHeader from "../ExploreSectionHeader";
 import CompactBusinessListSkeleton from "../CompactBusinessListSkeleton";
 import ExploreSectionEmptyState from "../ExploreSectionEmptyState";
+import { useRecommendationLayoutStore } from "../../stores/recommendationLayout.store";
+import InterestSetupSkeleton from "./InterestSetupSkeleton";
 
 type Props = {
   offline?: boolean;
@@ -50,6 +53,17 @@ export default function UserInterestsSection({
   const recommendations = useRecommendations(!offline);
   const { retainBusinesses } = impressions;
   const [isRetrying, setIsRetrying] = useState(false);
+  const ownerId = useAuthStore((state) => state.user?.id ?? null);
+  const expectsSetup = useRecommendationLayoutStore(
+    (state) =>
+      ownerId !== null &&
+      state.ownerId === ownerId &&
+      state.isPersonalized === false,
+  );
+  const rememberLayout = useRecommendationLayoutStore(
+    (state) => state.remember,
+  );
+  const { isPersonalized } = recommendations;
 
   const handleRetry = async () => {
     setIsRetrying(true);
@@ -77,6 +91,12 @@ export default function UserInterestsSection({
     !recommendations.isPaused &&
     !recommendations.error;
 
+  const showLoading =
+    (recommendations.isLoading || isRetrying) &&
+    !recommendations.isPaused &&
+    visibleBusinesses.length === 0;
+  const showSetupLoading = showLoading && expectsSetup;
+
   const showSeeAll =
     onSeeAll !== undefined &&
     recommendations.isPersonalized &&
@@ -90,6 +110,12 @@ export default function UserInterestsSection({
 
     retainBusinesses(displayedIds);
   }, [recommendations.isLoading, retainBusinesses, visibleBusinesses]);
+
+  useEffect(() => {
+    if (!offline && ownerId !== null && isPersonalized !== undefined) {
+      rememberLayout(ownerId, isPersonalized);
+    }
+  }, [isPersonalized, offline, ownerId, rememberLayout]);
 
   useEffect(() => {
     return () => retainBusinesses([]);
@@ -120,7 +146,7 @@ export default function UserInterestsSection({
       onLayout={impressions.onSectionLayout}
     >
       {/* Section heading */}
-      {!showSetup && (
+      {!showSetup && !showSetupLoading && (
         <ExploreSectionHeader
           title={offline && !recommendations.isPersonalized ? "Explore local picks" : "For You"}
           subtitle={
@@ -136,9 +162,9 @@ export default function UserInterestsSection({
       )}
 
       {/* Recommendation loading */}
-      {(recommendations.isLoading || isRetrying) &&
-      !recommendations.isPaused &&
-      visibleBusinesses.length === 0 ? (
+      {showSetupLoading ? (
+        <InterestSetupSkeleton />
+      ) : showLoading ? (
         <CompactBusinessListSkeleton
           count={PREVIEW_LIMIT}
           testID="recommendations-loading"

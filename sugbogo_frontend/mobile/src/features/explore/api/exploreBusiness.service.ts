@@ -9,6 +9,7 @@ import type {
   ExploreBusiness,
   ExploreBusinessDetail,
   ExploreBusinessListResponse,
+  OpenNowPreview,
   DiscoveryResultsResponse,
   DiscoveryShortcut,
   ExploreSpecialty,
@@ -26,15 +27,19 @@ export async function getNewBusinesses(): Promise<
   return request(apiClient.get("/explorer/explore/new-businesses/"));
 }
 
-/** Retrieves the server-ranked six-place preview around the supplied location. */
+/**
+ * Retrieves the server-ranked six-place preview around the supplied location.
+ *
+ * Servers without fallback support ignore the flag and return the plain list.
+ */
 export async function getOpenNowBusinesses(
   latitude: number,
   longitude: number,
   signal?: AbortSignal,
-): Promise<ApiResponse<ExploreBusiness[]>> {
+): Promise<ApiResponse<OpenNowPreview | ExploreBusiness[]>> {
   return request(
     apiClient.get("/explorer/explore/open-now/", {
-      params: { latitude, longitude },
+      params: { latitude, longitude, include_fallback: true },
       signal,
     }),
   );

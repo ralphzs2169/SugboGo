@@ -1,9 +1,10 @@
+from datetime import time
 from unittest.mock import patch
 
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from apps.business.models import BusinessPocket
+from apps.business.models import BusinessOperatingHours, BusinessPocket
 from apps.users.models import User
 from core.tests.assertions import APIResponseAssertionsMixin
 
@@ -116,3 +117,43 @@ class OpenNowBusinessesViewTests(
             self.create_open_business()
         with self.assertNumQueries(3):
             self.client.get(self.url, self.params)
+
+    def test_fallback_request_names_the_mode_and_marks_open_places(self):
+        business = self.create_open_business()
+
+        response = self.client.get(
+            self.url,
+            {**self.params, "include_fallback": "true"},
+        )
+
+        self.assertSuccessResponse(response, message="Success.")
+        self.assertEqual(response.data["data"]["mode"], "open_nearby")
+        item = response.data["data"]["items"][0]
+        self.assertEqual(item["id"], business.BUSN_ID)
+        self.assertIsNone(item["next_opening"])
+
+    def test_closed_places_are_returned_only_to_clients_that_opt_in(self):
+        business = self.create_business()
+        BusinessOperatingHours.objects.create(
+            BUSN_ID=business,
+            BOHR_DAY=BusinessOperatingHours.Day.MONDAY,
+            BOHR_IS_OPEN=True,
+            BOHR_OPEN_TIME=time(8),
+            BOHR_CLOSE_TIME=time(17),
+        )
+
+        installed_app = self.client.get(self.url, self.params)
+        self.assertEqual(installed_app.data["data"], [])
+
+        response = self.client.get(
+            self.url,
+            {**self.params, "include_fallback": "true"},
+        )
+        self.assertEqual(response.data["data"]["mode"], "opening_soon")
+        item = response.data["data"]["items"][0]
+        self.assertEqual(item["id"], business.BUSN_ID)
+        self.assertEqual(
+            item["next_opening"],
+            {"day": "today", "time": "08:00:00"},
+        )
+        self.assertNotIn("nearby_distance", item)

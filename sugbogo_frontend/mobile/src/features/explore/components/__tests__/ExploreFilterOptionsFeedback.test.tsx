@@ -66,3 +66,23 @@ it("keeps cached taxonomy available and guards repeated recovery presses", async
     screen.getByRole("button", { name: "Retry loading filters" }),
   ).toBeEnabled();
 });
+
+it("hides only the loading line when placeholder chips already show it", async () => {
+  const screen = await render(
+    <ExploreFilterOptionsFeedback
+      showLoading={false}
+      state={{ ...state, isLoading: true }}
+    />,
+  );
+  expect(screen.toJSON()).toBeNull();
+
+  await screen.rerender(
+    <ExploreFilterOptionsFeedback
+      showLoading={false}
+      state={{ ...state, error: new Error("Offline") }}
+    />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Retry loading filters" }),
+  ).toBeTruthy();
+});

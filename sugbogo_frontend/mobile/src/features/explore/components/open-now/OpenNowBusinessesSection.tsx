@@ -9,15 +9,20 @@ import useApiErrorNotification from "@/shared/hooks/useApiErrorNotification";
 
 import type useOpenNowBusinesses from "../../hooks/useOpenNowBusinesses";
 import type { BusinessImpressionObservation } from "../../hooks/useBusinessImpressions";
+import type { OpenNowPreviewMode } from "../../types/exploreBusiness.types";
+import { formatNextOpening } from "../../utils/businessHours.utils";
 import ExploreBusinessCarousel from "../business-carousel/ExploreBusinessCarouselSection";
 import ExploreBusinessCarouselSkeleton from "../business-carousel/ExploreBusinessCarouselSkeleton";
+import ExploreSectionEmptyState from "../ExploreSectionEmptyState";
 import ExploreSectionHeader from "../ExploreSectionHeader";
 
 type Props = {
   feed: ReturnType<typeof useOpenNowBusinesses>;
   userLocation: LocationObject | null;
   isLocating: boolean;
+  locationIssue: "denied" | "unavailable" | null;
   isUsingLastLocation: boolean;
+  onResolveLocation: () => void;
   impressions: BusinessImpressionObservation;
   onBusinessPress: (
     businessId: number,
@@ -26,22 +31,55 @@ type Props = {
   ) => void;
 };
 
-const TITLE = "Open Now Near You";
-const SUBTITLE = "Discover places open within 3 km, based on listed hours.";
+// Titles must match the returned places so a closed one is never called open.
+const HEADINGS: Record<
+  OpenNowPreviewMode,
+  { title: string; subtitle: string }
+> = {
+  open_nearby: {
+    title: "Open Now Near You",
+    subtitle: "Discover places open within 3 km, based on listed hours.",
+  },
+  open_farther: {
+    title: "Open Now Around Cebu",
+    subtitle: "Nothing is listed as open within 3 km, so here are places farther away.",
+  },
+  opening_soon: {
+    title: "Opening Soon Near You",
+    subtitle: "Nothing nearby is listed as open right now. These places open next.",
+  },
+};
+
+const LOCATION_MESSAGES = {
+  denied: {
+    title: "See what’s open near you",
+    description: "Turn on location to find places open around you.",
+    actionTitle: "Turn on location",
+  },
+  unavailable: {
+    title: "Couldn’t find your location",
+    description: "Check that your phone’s location is on, then try again.",
+    actionTitle: "Try again",
+  },
+} as const;
 
 /**
  * Presents up to six nearby open places using Explore's existing carousel.
  *
- * Hides empty results and preserves loading and recovery feedback.
+ * Names the server's fallback when nothing nearby is open, and keeps its place
+ * on the page while location is off. Hides only when every fallback is empty.
  */
 export default function OpenNowBusinessesSection({
   feed,
   userLocation,
   isLocating,
+  locationIssue,
   isUsingLastLocation,
+  onResolveLocation,
   impressions,
   onBusinessPress,
 }: Props) {
+  const heading = HEADINGS[feed.mode] ?? HEADINGS.open_nearby;
   const hasContent = feed.businesses.length > 0;
   const hasError = Boolean(feed.error || feed.isPaused);
   const showLoading =
@@ -55,7 +93,22 @@ export default function OpenNowBusinessesSection({
   });
 
   if (!showLoading && userLocation === null) {
-    return null;
+    if (locationIssue === null) return null;
+
+    const message = LOCATION_MESSAGES[locationIssue];
+    return (
+      <View className="py-6" testID="open-now-section">
+        {/* Location recovery */}
+        <ExploreSectionHeader {...HEADINGS.open_nearby} />
+        <ExploreSectionEmptyState
+          icon="map-marker-off-outline"
+          title={message.title}
+          description={message.description}
+          actionTitle={message.actionTitle}
+          onAction={onResolveLocation}
+        />
+      </View>
+    );
   }
 
   if (!showLoading && !hasContent && !hasError) {
@@ -82,7 +135,7 @@ export default function OpenNowBusinessesSection({
     return (
       <View className="py-6" testID="open-now-section">
         {/* Section identity and location context */}
-        <ExploreSectionHeader title={TITLE} subtitle={SUBTITLE} />
+        <ExploreSectionHeader {...HEADINGS.open_nearby} />
 
         {/* Initial loading and request recovery */}
         {showLoading ? (
@@ -104,12 +157,13 @@ export default function OpenNowBusinessesSection({
   return (
     /* Ranked discovery preview and availability context */
     <ExploreBusinessCarousel
-      title={TITLE}
-      subtitle={SUBTITLE}
+      title={heading.title}
+      subtitle={heading.subtitle}
       businesses={feed.businesses}
       impressions={impressions}
       userLocation={userLocation}
       cardVariant="default"
+      availabilityLabel={(business) => formatNextOpening(business.next_opening)}
       sectionTestID="open-now-section"
       scrollTestID="open-now-scroll"
       impressionTestIDPrefix="open-now-impression"

@@ -1,5 +1,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import * as Location from "expo-location";
 import type { LocationObject } from "expo-location";
+import { Alert } from "react-native";
 
 import ExploreScreen from "../ExploreScreen";
 import useOpenNowBusinesses from "../../hooks/useOpenNowBusinesses";
@@ -20,8 +22,10 @@ const nextLocation = {
 let mockCurrentLocation: LocationObject | null = mockLocation;
 let mockLocationStatus = "available";
 let mockLocationError: Error | null = null;
+let mockIsRefreshingLocation = false;
 
 jest.mock("../../api/exploreBusiness.service", () => ({}));
+jest.mock("expo-location", () => ({ getLastKnownPositionAsync: jest.fn() }));
 
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -41,7 +45,7 @@ jest.mock("@/shared/hooks/useUserLocation", () => () => ({
   location: mockCurrentLocation,
   status: mockLocationStatus,
   error: mockLocationError,
-  isRefreshingLocation: false,
+  isRefreshingLocation: mockIsRefreshingLocation,
   refreshLocation: mockRefreshLocation,
 }));
 
@@ -49,6 +53,7 @@ beforeEach(() => {
   mockCurrentLocation = mockLocation;
   mockLocationStatus = "available";
   mockLocationError = null;
+  mockIsRefreshingLocation = false;
 });
 jest.mock("../../hooks/useOpenNowBusinesses", () => ({
   __esModule: true,
@@ -88,16 +93,29 @@ jest.mock("../../components/open-now/OpenNowBusinessesSection", () => {
   const { Text } = jest.requireActual("react-native");
   return function MockSection({
     userLocation,
+    isLocating,
+    locationIssue,
     isUsingLastLocation,
+    onResolveLocation,
     onBusinessPress,
   }: {
     userLocation: LocationObject | null;
+    isLocating: boolean;
+    locationIssue: string | null;
+    onResolveLocation: () => void;
     isUsingLastLocation: boolean;
     onBusinessPress: (id: number, distance: number, accuracy: number) => void;
   }) {
     return (
       <>
         <Text>{userLocation?.coords.latitude}</Text>
+        {isLocating && <Text>Locating</Text>}
+        {locationIssue && (
+          <Text onPress={onResolveLocation}>Location {locationIssue}</Text>
+        )}
+        {!isLocating && !locationIssue && !userLocation && (
+          <Text>Section gap</Text>
+        )}
         {isUsingLastLocation && <Text>Using last location</Text>}
         <Text onPress={() => onBusinessPress(42, 0.65, 15)}>
           Open nearby place
@@ -296,5 +314,65 @@ it("opens the existing business profile with discovery source and distance", asy
       distance: "0.65",
       distanceAccuracy: "15",
     },
+  });
+});
+
+it.each(["denied", "unavailable"])(
+  "explains a %s location and retries on request",
+  async (status) => {
+    mockCurrentLocation = null;
+    mockLocationStatus = status;
+    mockRefreshLocation.mockResolvedValue({
+      status,
+      location: null,
+      error: null,
+    });
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const screen = await render(<ExploreScreen />);
+
+    await fireEvent.press(screen.getByText(`Location ${status}`));
+    await waitFor(() => expect(mockRefreshLocation).toHaveBeenCalledTimes(1));
+    expect(alert).toHaveBeenCalledTimes(status === "denied" ? 1 : 0);
+    alert.mockRestore();
+  },
+);
+
+describe("while the first precise location is slow", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockCurrentLocation = null;
+    mockLocationStatus = "loading";
+    mockIsRefreshingLocation = true;
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("searches with a recent fix, then switches to the precise one", async () => {
+    jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(mockLocation);
+    const screen = await render(<ExploreScreen />);
+    expect(screen.getByText("Locating")).toBeTruthy();
+    expect(Location.getLastKnownPositionAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByText("10.33")).toBeTruthy();
+    expect(useOpenNowBusinesses).toHaveBeenLastCalledWith(mockLocation, true);
+
+    mockCurrentLocation = nextLocation;
+    mockLocationStatus = "available";
+    mockIsRefreshingLocation = false;
+    await screen.rerender(<ExploreScreen />);
+    expect(screen.getByText("10.328")).toBeTruthy();
+    expect(screen.queryByText("Section gap")).toBeNull();
+    expect(screen.queryByText("Using last location")).toBeNull();
+  });
+
+  it("keeps waiting when there is no recent fix", async () => {
+    jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(null);
+    const screen = await render(<ExploreScreen />);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByText("Locating")).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { theme } from "@/constants/theme";
 import AppText from "@/shared/components/AppText";
@@ -14,6 +14,7 @@ type Props = {
   onSelectCluster: (clusterId: number | null) => void;
   disabled?: boolean;
   isLoading?: boolean;
+  loadingAccessibilityLabel?: string;
   contentContainerClassName?: string;
 };
 
@@ -24,6 +25,7 @@ export default function ExploreClusterFilters({
   onSelectCluster,
   disabled = false,
   isLoading = false,
+  loadingAccessibilityLabel,
   contentContainerClassName = "gap-2",
 }: Props) {
   return (
@@ -34,13 +36,20 @@ export default function ExploreClusterFilters({
       contentContainerClassName={contentContainerClassName}
     >
       {isLoading ? (
-        <>
+        <View
+          className="flex-row gap-2"
+          accessible={loadingAccessibilityLabel !== undefined}
+          accessibilityRole={
+            loadingAccessibilityLabel ? "progressbar" : undefined
+          }
+          accessibilityLabel={loadingAccessibilityLabel}
+        >
           <Skeleton className="h-9 w-14 rounded-full" />
           <Skeleton className="h-9 w-24 rounded-full" />
           <Skeleton className="h-9 w-20 rounded-full" />
           <Skeleton className="h-9 w-28 rounded-full" />
           <Skeleton className="h-9 w-20 rounded-full" />
-        </>
+        </View>
       ) : (
         [{ id: null, name: "All", icon: null }, ...clusters].map((cluster) => {
           const isActive = cluster.id === selectedClusterId;

@@ -176,6 +176,7 @@ export default function ExploreTopBar({
         onSelectCluster={onSelectCluster}
         disabled={offline}
         isLoading={isLoadingClusters}
+        loadingAccessibilityLabel="Loading filters"
       />
     </View>
   );
