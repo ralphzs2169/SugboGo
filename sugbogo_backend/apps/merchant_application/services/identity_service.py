@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 
 from apps.business.services.business_email_verification_service import (
     BusinessEmailVerificationService,
@@ -43,10 +44,17 @@ class IdentityService:
         if "MIDN_BUSINESS_EMAIL" in validated_data:
             email = validated_data["MIDN_BUSINESS_EMAIL"]
             saved = identity.MIDN_BUSINESS_EMAIL if identity else None
-            # A different address starts unverified unless its own code was just accepted.
-            if BusinessEmailVerificationService.normalize(saved) != email:
+            is_same = BusinessEmailVerificationService.normalize(saved) == email
+            # A different address starts unverified unless its owner already proved it.
+            if not (is_same and identity.is_business_email_verified):
                 validated_data["MIDN_BUSINESS_EMAIL_VERIFIED_AT"] = (
-                    BusinessEmailVerificationService.use_application_proof(locked_user, email)
+                    timezone.now()
+                    if BusinessEmailVerificationService.is_confirmed_account_email(
+                        locked_user, email,
+                    )
+                    else BusinessEmailVerificationService.use_application_proof(
+                        locked_user, email,
+                    )
                 )
 
         if identity is None:

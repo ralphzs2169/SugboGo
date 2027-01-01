@@ -8,7 +8,10 @@ import AppText from "../AppText";
 interface FormInputProps extends TextInputProps {
   label: string;
   error?: string;
+  /** Shown beside the label. */
   rightElement?: React.ReactNode;
+  /** Shown inside the input, after its text. */
+  endElement?: React.ReactNode;
   required?: boolean;
   helperText?: string;
   minLength?: number;
@@ -26,6 +29,7 @@ export default function FormInput({
   label,
   error,
   rightElement,
+  endElement,
   required = false,
   editable = true,
   helperText,
@@ -121,6 +125,7 @@ export default function FormInput({
             : theme.extends.colors.text.disabled
         }
       />
+      {endElement}
     </InputContainer>
   );
 }

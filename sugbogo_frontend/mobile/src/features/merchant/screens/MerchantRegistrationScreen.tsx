@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -23,7 +24,14 @@ import useCategories from "../hooks/registration/useCategories";
 import useClusters from "../hooks/registration/useClusters";
 import useRegistrationValidation from "../hooks/registration/useRegistrationValidation";
 
-import { BackHandler, Keyboard, Pressable, View } from "react-native";
+import {
+  AppState,
+  BackHandler,
+  Keyboard,
+  Pressable,
+  View,
+  type AppStateStatus,
+} from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { theme } from "@/constants/theme";
 import ReviewCelebration from "../components/registration/ReviewCelebration";
@@ -56,7 +64,12 @@ import { mapApplicationDocuments } from "../utils/merchant-application/mappers/m
 import { mapApplicationPhotos } from "../utils/merchant-application/mappers/mapApplicationPhotos.utils";
 import { mapApplicationToStore } from "../utils/merchant-application/mappers/mapApplicationToStore.utils";
 
+import type { BusinessEmailFieldHandle } from "../components/BusinessEmailField";
 import { isBusinessEmailVerified } from "../utils/businessEmail.utils";
+import {
+  readIdentityRecovery,
+  writeIdentityRecovery,
+} from "../utils/registrationRecovery.storage";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import { buildDocumentUploadFormData } from "../utils/merchant-application/builders/buildDocumentUploadFormData.utils";
 import { buildPhotoUploadFormData } from "../utils/merchant-application/builders/buildPhotoUploadFormData.utils";
@@ -116,6 +129,13 @@ const SECTION_FIELDS = [
 /** Returns the saved business email only when its code was accepted. */
 function getVerifiedEmail(identity: ApplicationDetailResponse["identity"]) {
   return identity?.business_email_verified ? identity.business_email : null;
+}
+
+/** Identifies one version of the Business Identity answers. */
+function getIdentityVersion(
+  values: z.input<typeof merchantRegistrationSchema>,
+) {
+  return JSON.stringify(normalizeIdentity(values));
 }
 
 /** Keeps the form and its restoration checkpoint local to one account session. */
@@ -238,6 +258,16 @@ function MerchantRegistrationFormScreen() {
   const [savedVerifiedEmail, setSavedVerifiedEmail] = useState<string | null>(
     null,
   );
+  /** Lets a save read the newest result before the next render. */
+  const savedVerifiedEmailRef = useRef<string | null>(null);
+  const rememberSavedVerifiedEmail = useCallback(
+    (email: string | null) => {
+      savedVerifiedEmailRef.current = email;
+      setSavedVerifiedEmail(email);
+    },
+    [setSavedVerifiedEmail],
+  );
+  const emailFieldRef = useRef<BusinessEmailFieldHandle | null>(null);
   const [newVerifiedEmail, setNewVerifiedEmail] = useState<string | null>(null);
 
   const [unsavedSections, setUnsavedSections] = useState<string[]>([]);
@@ -339,7 +369,7 @@ function MerchantRegistrationFormScreen() {
   /** The server marks the saved address at once; a new one waits for the next save. */
   function handleEmailVerified(email: string) {
     if (isBusinessEmailVerified(savedValues.current.businessEmail, email)) {
-      setSavedVerifiedEmail(email);
+      rememberSavedVerifiedEmail(email);
     } else {
       setNewVerifiedEmail(email);
     }
@@ -418,6 +448,7 @@ function MerchantRegistrationFormScreen() {
         return;
       }
       allowRemoval.current = true;
+      void writeIdentityRecovery(null);
       resetMerchantRegistrationStore();
       action();
     },
@@ -497,7 +528,7 @@ function MerchantRegistrationFormScreen() {
 
         form.reset(values);
         setReviewValues(values);
-        setSavedVerifiedEmail(getVerifiedEmail(application.identity));
+        rememberSavedVerifiedEmail(getVerifiedEmail(application.identity));
         savedValues.current = structuredClone(values);
         savedLocationSelection.current = structuredClone(store);
 
@@ -555,9 +586,86 @@ function MerchantRegistrationFormScreen() {
       setLastSavedDocuments,
       setRestoreError,
       setReviewValues,
-      setSavedVerifiedEmail,
+      rememberSavedVerifiedEmail,
     ],
   );
+
+  /**
+   * Brings back Business Identity answers that were never saved.
+   *
+   * Merchants leave the app to read their code, and Android may close it
+   * meanwhile. Answers based on an older saved version are dropped.
+   */
+  const recoverIdentity = useEffectEvent(async (highestStep: number) => {
+    if (session.ownerId === undefined) return;
+    const recovery = await readIdentityRecovery(session.ownerId);
+    if (!recovery || !isCurrentSession()) return;
+    const savedVersion = getIdentityVersion(savedValues.current);
+    if (
+      recovery.savedVersion !== savedVersion ||
+      getIdentityVersion(form.getValues()) !== savedVersion
+    ) {
+      void writeIdentityRecovery(null);
+      return;
+    }
+
+    const values = recovery.values as Partial<MerchantRegistrationForm>;
+    for (const field of SECTION_FIELDS[0]) {
+      const value = values[field];
+      if (value !== undefined) {
+        form.setValue(field, value, { shouldDirty: true });
+      }
+    }
+    setNewVerifiedEmail(recovery.verifiedEmail);
+    if (highestStep >= REVIEW_STEP - 1) {
+      handleEditSection(1);
+    } else {
+      setCurrentStep(1);
+    }
+    Toast.show({
+      type: "success",
+      text1: "Your answers are still here",
+      text2: "Continue with your business identity.",
+    });
+  });
+
+  /** Keeps unsaved Business Identity answers while the app is in the background. */
+  const keepIdentityForRecovery = useEffectEvent((state: AppStateStatus) => {
+    if (
+      session.ownerId === undefined ||
+      savingRef.current ||
+      !hasRestoredDraft.current ||
+      !isCurrentSession()
+    ) {
+      return;
+    }
+    if (state === "active" || currentStep !== 1) {
+      // The open form is the newest copy again.
+      void writeIdentityRecovery(null);
+      return;
+    }
+    const values = form.getValues();
+    const savedVersion = getIdentityVersion(savedValues.current);
+    void writeIdentityRecovery(
+      getIdentityVersion(values) === savedVersion
+        ? null
+        : {
+            ownerId: session.ownerId,
+            savedVersion,
+            values: Object.fromEntries(
+              SECTION_FIELDS[0].map((field) => [field, values[field]]),
+            ),
+            verifiedEmail: newVerifiedEmail,
+          },
+    );
+  });
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) =>
+      keepIdentityForRecovery(state),
+    );
+    return () => subscription.remove();
+  }, []);
 
   /**
    * Restores the user's saved merchant application once after
@@ -579,6 +687,7 @@ function MerchantRegistrationFormScreen() {
     if (!application) {
       resetMerchantRegistrationStore();
       hasRestoredDraft.current = true;
+      void recoverIdentity(0);
       return;
     }
 
@@ -588,6 +697,7 @@ function MerchantRegistrationFormScreen() {
 
     if (restored) {
       hasRestoredDraft.current = true;
+      void recoverIdentity(application.highest_completed_step);
     }
   }, [
     application,
@@ -678,8 +788,9 @@ function MerchantRegistrationFormScreen() {
           mapApplicationToForm({ ...emptySections, identity: response.data }),
         );
         setLastSavedIdentity(normalizeIdentity(values));
-        setSavedVerifiedEmail(getVerifiedEmail(response.data));
+        rememberSavedVerifiedEmail(getVerifiedEmail(response.data));
         setNewVerifiedEmail(null);
+        void writeIdentityRecovery(null);
       }
     }
 
@@ -863,6 +974,37 @@ function MerchantRegistrationFormScreen() {
     return true;
   }
 
+  /** Moves on from a saved step, to the next one or back to Review. */
+  function finishStep(returnToReview: boolean) {
+    // Baseline state setters commit on the next render. Compare against the
+    // synchronous successful snapshots before entering Review.
+    const snapshotSections = getUnsavedSections({
+      values: form.getValues(),
+      lastSavedIdentity: normalizeIdentity(savedValues.current),
+      lastSavedLocation: normalizeLocation(savedValues.current),
+      lastSavedOperatingHours: normalizeOperatingHours(savedValues.current),
+      lastSavedPhotos: savedValues.current.businessPhotos,
+      lastSavedDocuments: savedValues.current.verificationDocuments,
+    });
+    if (returnToReview || currentStep === 5) {
+      if (snapshotSections.length > 0) {
+        Toast.show({
+          type: "info",
+          text1: "Save your changes before reviewing",
+          text2: snapshotSections.join(", "),
+        });
+        return;
+      }
+      setReviewValues(structuredClone(savedValues.current));
+      if (returnToReview) {
+        goToReview();
+        return;
+      }
+      setShowReviewCelebration(true);
+    }
+    completeCurrentStep(currentStep);
+  }
+
   /** Shares one synchronous lock across validation, writes, and step transitions. */
   async function persistAndContinue(returnToReview = false) {
     if (savingRef.current || isSavingCurrentStep || !isCurrentSession()) {
@@ -887,7 +1029,7 @@ function MerchantRegistrationFormScreen() {
           Toast.show({
             type: "info",
             text1: "Verify your business email",
-            text2: "Edit Business Identity and enter the code we send you.",
+            text2: "Edit Business Identity and tap Verify beside the email.",
           });
           return;
         }
@@ -912,33 +1054,21 @@ function MerchantRegistrationFormScreen() {
       if (!success || !isCurrentSession()) {
         return;
       }
-      // Baseline state setters commit on the next render. Compare against the
-      // synchronous successful snapshots before entering Review.
-      const snapshotSections = getUnsavedSections({
-        values: form.getValues(),
-        lastSavedIdentity: normalizeIdentity(savedValues.current),
-        lastSavedLocation: normalizeLocation(savedValues.current),
-        lastSavedOperatingHours: normalizeOperatingHours(savedValues.current),
-        lastSavedPhotos: savedValues.current.businessPhotos,
-        lastSavedDocuments: savedValues.current.verificationDocuments,
-      });
-      if (returnToReview || currentStep === 5) {
-        if (snapshotSections.length > 0) {
-          Toast.show({
-            type: "info",
-            text1: "Save your changes before reviewing",
-            text2: snapshotSections.join(", "),
-          });
-          return;
-        }
-        setReviewValues(structuredClone(savedValues.current));
-        if (returnToReview) {
-          goToReview();
-          return;
-        }
-        setShowReviewCelebration(true);
+      // The answers are saved by now, so waiting for a code cannot lose them.
+      if (
+        currentStep === 1 &&
+        emailFieldRef.current &&
+        !isBusinessEmailVerified(
+          savedValues.current.businessEmail,
+          savedVerifiedEmailRef.current,
+        )
+      ) {
+        emailFieldRef.current.askBeforeContinuing(() => {
+          if (isCurrentSession()) finishStep(returnToReview);
+        });
+        return;
       }
-      completeCurrentStep(currentStep);
+      finishStep(returnToReview);
     } catch {
       if (isCurrentSession()) {
         Toast.show({
@@ -957,6 +1087,7 @@ function MerchantRegistrationFormScreen() {
   }
 
   const restoreSavedReview = useCallback(() => {
+    void writeIdentityRecovery(null);
     form.reset(structuredClone(savedValues.current));
     resetMerchantRegistrationStore();
     useMerchantRegistrationStore.setState(
@@ -1165,6 +1296,7 @@ function MerchantRegistrationFormScreen() {
               reviewValues={reviewValues}
               verifiedEmail={verifiedEmail}
               onEmailVerified={handleEmailVerified}
+              emailFieldRef={emailFieldRef}
               isResubmission={isResubmission}
               feedback={feedback}
               registerErrorScrollTarget={registerErrorScrollTarget}

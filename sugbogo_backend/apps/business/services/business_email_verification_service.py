@@ -3,6 +3,7 @@ from datetime import timedelta
 from math import ceil
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework.exceptions import (
@@ -80,11 +81,12 @@ class BusinessEmailVerificationService:
 
     @classmethod
     def _enforce_send_limits(cls, user, email, now):
-        """Allow one code a minute and a few an hour, per account and per address."""
-        for sent in (
-            BusinessEmailVerification.objects.filter(USER_ID=user),
-            BusinessEmailVerification.objects.filter(BEVR_EMAIL__iexact=email),
-        ):
+        """Allow a few codes an hour per account and address, and one a minute per address.
+
+        The minute does not apply to another address, so a typo can be fixed at once.
+        """
+        to_address = BusinessEmailVerification.objects.filter(BEVR_EMAIL__iexact=email)
+        for sent in (BusinessEmailVerification.objects.filter(USER_ID=user), to_address):
             times = list(
                 sent.filter(BEVR_SENT_AT__gt=now - timedelta(hours=1))
                 .order_by("-BEVR_SENT_AT")
@@ -93,24 +95,66 @@ class BusinessEmailVerificationService:
             wait = timedelta()
             if len(times) == cls.MAX_SENDS_PER_HOUR:
                 wait = times[-1] + timedelta(hours=1) - now
-            elif times:
+            elif times and sent is to_address:
                 wait = times[0] + cls.RESEND_WAIT - now
             if wait > timedelta():
                 raise Throttled(wait=ceil(wait.total_seconds()))
 
     @classmethod
+    def is_confirmed_account_email(cls, user, email):
+        """Tell whether the owner already proved this address for their account."""
+        return user.EMAIL_VERIFIED and cls.normalize(user.USER_EMAIL) == email
+
+    @classmethod
+    def _save_verified(cls, target, purpose, email, now):
+        """Mark or switch the saved email; return False when nothing saved uses it yet."""
+        if purpose == cls.Purpose.BUSINESS:
+            target.BUSN_EMAIL = email
+            target.BUSN_EMAIL_VERIFIED_AT = now
+            target.save(
+                update_fields=["BUSN_EMAIL", "BUSN_EMAIL_VERIFIED_AT", "BUSN_UPDATED_AT"],
+            )
+            return True
+        if target is not None and cls.normalize(target.MIDN_BUSINESS_EMAIL) == email:
+            target.MIDN_BUSINESS_EMAIL_VERIFIED_AT = now
+            target.save(update_fields=["MIDN_BUSINESS_EMAIL_VERIFIED_AT", "MIDN_UPDATED_AT"])
+            return True
+        return False
+
+    @classmethod
+    def _is_saved_verified(cls, target, purpose, email):
+        """Tell whether the application or business still shows this address as verified."""
+        if target is None:
+            return False
+        if purpose == cls.Purpose.BUSINESS:
+            return target.is_email_verified and cls.normalize(target.BUSN_EMAIL) == email
+        return (
+            target.is_business_email_verified
+            and cls.normalize(target.MIDN_BUSINESS_EMAIL) == email
+        )
+
+    @classmethod
     @transaction.atomic
     def send_code(cls, *, user, purpose, email):
-        """Replace any earlier code and email a new one; a failed send changes nothing."""
+        """Replace any earlier code and email a new one; a failed send changes nothing.
+
+        A confirmed account email needs no code. An unsaved application email gets
+        its mark when the application is saved.
+        """
         email = cls.normalize(email)
-        cls._lock_target(user, purpose)
+        target = cls._lock_target(user, purpose)
         now = timezone.now()
+        if cls.is_confirmed_account_email(user, email):
+            cls._save_verified(target, purpose, email, now)
+            return {"email": email, "verified": True, "resend_in": 0}
         cls._enforce_send_limits(user, email, now)
 
+        # Proof of another address stays, because the merchant may type it back.
         BusinessEmailVerification.objects.filter(
+            Q(BEVR_STATUS=cls.Status.PENDING)
+            | Q(BEVR_STATUS=cls.Status.VERIFIED, BEVR_EMAIL=email),
             USER_ID=user,
             BEVR_PURPOSE=purpose,
-            BEVR_STATUS__in=(cls.Status.PENDING, cls.Status.VERIFIED),
         ).update(BEVR_STATUS=cls.Status.CANCELLED)
 
         code = f"{secrets.randbelow(1_000_000):06d}"
@@ -131,7 +175,11 @@ class BusinessEmailVerificationService:
         except Exception as exc:
             raise BusinessEmailNotSent() from exc
 
-        return {"email": email, "resend_in": int(cls.RESEND_WAIT.total_seconds())}
+        return {
+            "email": email,
+            "verified": False,
+            "resend_in": int(cls.RESEND_WAIT.total_seconds()),
+        }
 
     @classmethod
     def confirm_code(cls, *, user, purpose, email, code):
@@ -155,18 +203,29 @@ class BusinessEmailVerificationService:
                 USER_ID=user,
                 BEVR_PURPOSE=purpose,
                 BEVR_EMAIL=email,
-                BEVR_STATUS=cls.Status.PENDING,
                 BEVR_EXPIRES_AT__gt=now,
             )
+            .exclude(BEVR_STATUS=cls.Status.CANCELLED)
+            .order_by("-BEVR_SENT_AT")
             .first()
         )
         if pending is None:
             return "This code no longer works. Send a new code."
 
-        if not constant_time_compare(
+        is_correct = constant_time_compare(
             pending.BEVR_CODE_HASH,
             cls._hash(user.pk, purpose, email, code),
-        ):
+        )
+        if pending.BEVR_STATUS != cls.Status.PENDING:
+            # The app repeats an accepted code when the first answer never arrived.
+            if is_correct and (
+                pending.BEVR_STATUS == cls.Status.VERIFIED
+                or cls._is_saved_verified(target, purpose, email)
+            ):
+                return None
+            return "This code no longer works. Send a new code."
+
+        if not is_correct:
             pending.BEVR_WRONG_TRIES += 1
             left = cls.MAX_WRONG_TRIES - pending.BEVR_WRONG_TRIES
             if left <= 0:
@@ -179,16 +238,7 @@ class BusinessEmailVerificationService:
         pending.BEVR_VERIFIED_AT = now
         pending.BEVR_STATUS = cls.Status.VERIFIED
 
-        if purpose == cls.Purpose.BUSINESS:
-            target.BUSN_EMAIL = email
-            target.BUSN_EMAIL_VERIFIED_AT = now
-            target.save(
-                update_fields=["BUSN_EMAIL", "BUSN_EMAIL_VERIFIED_AT", "BUSN_UPDATED_AT"],
-            )
-            pending.BEVR_STATUS = cls.Status.USED
-        elif target is not None and cls.normalize(target.MIDN_BUSINESS_EMAIL) == email:
-            target.MIDN_BUSINESS_EMAIL_VERIFIED_AT = now
-            target.save(update_fields=["MIDN_BUSINESS_EMAIL_VERIFIED_AT", "MIDN_UPDATED_AT"])
+        if cls._save_verified(target, purpose, email, now):
             pending.BEVR_STATUS = cls.Status.USED
 
         pending.save(update_fields=["BEVR_STATUS", "BEVR_VERIFIED_AT"])

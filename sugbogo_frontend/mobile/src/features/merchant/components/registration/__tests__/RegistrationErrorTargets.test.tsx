@@ -14,6 +14,12 @@ import BusinessIdentityStep from "../steps/BusinessIdentityStep";
 import BusinessLocationStep from "../steps/BusinessLocationStep";
 
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual(
+    "@react-native-async-storage/async-storage/jest/async-storage-mock",
+  ),
+);
+jest.mock("../../BusinessEmailCodeSheet", () => () => null);
 jest.mock(
   "@/shared/components/bottom-sheets/SelectionBottomSheet",
   () => () => null,

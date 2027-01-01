@@ -10,11 +10,13 @@ const BASE_PATHS: Record<BusinessEmailTarget, string> = {
   business: "/merchant/business-profile/business-email",
 };
 
-/** Emails a 6-digit code to the typed address. */
+/** Emails a 6-digit code, unless the account already confirmed this address. */
 export function sendBusinessEmailCode(
   target: BusinessEmailTarget,
   email: string,
-): Promise<ApiResponse<{ email: string; resend_in: number }>> {
+): Promise<
+  ApiResponse<{ email: string; verified: boolean; resend_in: number }>
+> {
   return request(apiClient.post(`${BASE_PATHS[target]}/send-code/`, { email }));
 }
 

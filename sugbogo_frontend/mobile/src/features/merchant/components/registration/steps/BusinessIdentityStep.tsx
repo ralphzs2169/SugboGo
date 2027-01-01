@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { presentBottomSheet } from "@/shared/utils/presentBottomSheet.utils";
@@ -8,7 +8,9 @@ import RHFFormSelect from "@/shared/components/form/RHFFormSelect";
 import RHFFormTextArea from "@/shared/components/form/RHFFormTextArea";
 import FormFieldApiError from "@/shared/components/form/FormFieldApiError";
 import SelectionBottomSheet from "@/shared/components/bottom-sheets/SelectionBottomSheet";
-import BusinessEmailField from "../../BusinessEmailField";
+import BusinessEmailField, {
+  type BusinessEmailFieldHandle,
+} from "../../BusinessEmailField";
 import RegistrationSection from "../RegistrationSection";
 import SpecialtyTagsSection from "../specialty-tags/SpecialtyTagsSection";
 import { MerchantRegistrationForm } from "@/features/merchant/validation/merchantRegistration.schema";
@@ -45,6 +47,7 @@ type Props = {
   refetchCategories?: () => void;
   verifiedEmail: string | null;
   onEmailVerified: (email: string) => void;
+  emailFieldRef?: RefObject<BusinessEmailFieldHandle | null>;
   registerErrorScrollTarget: ReturnType<
     typeof useRegistrationErrorScroll
   >["registerErrorScrollTarget"];
@@ -65,6 +68,7 @@ export default function BusinessIdentityStep({
   refetchCategories,
   verifiedEmail,
   onEmailVerified,
+  emailFieldRef,
   registerErrorScrollTarget,
 }: Props) {
   const clusterSheetRef = useRef<BottomSheetModal>(null);
@@ -322,6 +326,7 @@ export default function BusinessIdentityStep({
                 onVerified={onEmailVerified}
                 error={fieldState.error?.message}
                 editable={!disabled}
+                handleRef={emailFieldRef}
               />
             )}
           />

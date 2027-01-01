@@ -1,6 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { UseFormReturn } from "react-hook-form";
-import { BackHandler } from "react-native";
+import { AppState, BackHandler, type AppStateStatus } from "react-native";
 import { router } from "expo-router";
 import type { NavigationAction } from "expo-router/react-navigation";
 
@@ -31,6 +32,14 @@ const mockSubmit = jest.fn();
 const mockValidate = jest.fn();
 let mockNext: () => void;
 let mockEmailVerified: (email: string) => void;
+let mockContinueAnyway: (() => void) | null;
+let mockAppState: (state: AppStateStatus) => void;
+
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual(
+    "@react-native-async-storage/async-storage/jest/async-storage-mock",
+  ),
+);
 
 jest.mock("expo-router", () => ({
   router: {
@@ -171,11 +180,22 @@ jest.mock("../../components/registration/RegistrationStepContent", () => {
     currentStep,
     onEditSection,
     onEmailVerified,
+    emailFieldRef,
     reviewValues,
   }: any) {
     const form = useFormContext<FormValues>();
     mockForm = form;
     mockEmailVerified = onEmailVerified;
+    jest
+      .requireActual<typeof import("react")>("react")
+      .useImperativeHandle(
+        currentStep === 1 ? emailFieldRef : undefined,
+        () => ({
+          askBeforeContinuing: (next: () => void) => {
+            mockContinueAnyway = next;
+          },
+        }),
+      );
     if (currentStep === 6) {
       return (
         <View>
@@ -347,12 +367,26 @@ async function removeRoute(action: NavigationAction) {
   });
 }
 
+/** Fills what the mocked validation does not check but the payload needs. */
+async function fillIdentity(screen: Awaited<ReturnType<typeof render>>) {
+  await act(async () => {
+    mockForm.setValue("representativeRole", "owner");
+    mockForm.setValue("businessEmail", "shop@example.com");
+  });
+  await fireEvent.changeText(
+    screen.getByPlaceholderText("Business name"),
+    "Unsaved Cafe",
+  );
+}
+
 const mockToastShow = jest.requireMock("react-native-toast-message").default
   .show as jest.Mock;
 
 describe("registration navigation and persistence integrity", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    await AsyncStorage.clear();
+    mockContinueAnyway = null;
     [
       mockSaveIdentity,
       mockSaveLocation,
@@ -400,6 +434,12 @@ describe("registration navigation and persistence integrity", () => {
         review_sla_max_business_days: 5,
       },
     });
+    jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_event, callback) => {
+        mockAppState = callback;
+        return { remove: jest.fn() } as never;
+      });
     jest
       .spyOn(BackHandler, "addEventListener")
       .mockImplementation((_event, callback) => {
@@ -847,6 +887,111 @@ describe("registration navigation and persistence integrity", () => {
       screen.getByRole("button", { name: "Resubmit Application" }).props
         .accessibilityState.disabled,
     ).toBe(false);
+  });
+
+  it.each(["verifies", "waits"])(
+    "saves Step 1 first, then asks about an unverified email and goes on when the merchant %s",
+    async (choice) => {
+      mockApplication = null;
+      const unverified = {
+        ...application().identity!,
+        business_email_verified: false,
+      };
+      mockSaveIdentity.mockResolvedValue({ success: true, data: unverified });
+      const screen = await render(<MerchantRegistrationScreen />);
+      await fillIdentity(screen);
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Save & Continue" }),
+      );
+      await waitFor(() => expect(mockContinueAnyway).not.toBeNull());
+      expect(mockSaveIdentity).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Step 1")).toBeTruthy();
+      expect(screen.queryByText("You have unsaved changes")).toBeNull();
+      await act(async () => {
+        if (choice === "verifies") mockEmailVerified("shop@example.com");
+        mockContinueAnyway!();
+      });
+      expect(screen.getByText("Step 2")).toBeTruthy();
+      expect(mockSaveIdentity).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("brings back unsaved Step 1 answers after Android closes the app", async () => {
+    mockApplication = null;
+    const first = await render(<MerchantRegistrationScreen />);
+    await fillIdentity(first);
+    await act(async () => mockAppState("background"));
+    await first.unmount();
+
+    const screen = await render(<MerchantRegistrationScreen />);
+    expect(await screen.findByDisplayValue("Unsaved Cafe")).toBeTruthy();
+    mockSaveIdentity.mockResolvedValue({
+      success: true,
+      data: application().identity,
+    });
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Save & Continue" }),
+    );
+    await waitFor(() => expect(screen.getByText("Step 2")).toBeTruthy());
+    expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  });
+
+  it("reopens an edited Step 1 with its answers, unless the saved version changed", async () => {
+    const first = await render(<MerchantRegistrationScreen />);
+    await fireEvent.press(
+      first.getByRole("button", { name: "Edit section 1" }),
+    );
+    await fireEvent.changeText(
+      first.getByPlaceholderText("Business name"),
+      "Edited Cafe",
+    );
+    await act(async () => mockAppState("background"));
+    await first.unmount();
+
+    const second = await render(<MerchantRegistrationScreen />);
+    expect(await second.findByDisplayValue("Edited Cafe")).toBeTruthy();
+    expect(second.getByText("Save & Review")).toBeTruthy();
+    await second.unmount();
+
+    mockApplication!.identity!.business_name = "Changed elsewhere";
+    const third = await render(<MerchantRegistrationScreen />);
+    await waitFor(async () =>
+      expect(await AsyncStorage.getAllKeys()).toEqual([]),
+    );
+    expect(third.getByText("Step 6")).toBeTruthy();
+  });
+
+  it("never shows another account's unsaved answers, and forgets discarded ones", async () => {
+    mockApplication = null;
+    const first = await render(<MerchantRegistrationScreen />);
+    const typeName = (screen: typeof first) =>
+      fireEvent.changeText(
+        screen.getByPlaceholderText("Business name"),
+        "Private Cafe",
+      );
+    await typeName(first);
+    await act(async () => mockAppState("background"));
+    await act(async () => mockAppState("active"));
+    expect(await AsyncStorage.getAllKeys()).toEqual([]);
+    await act(async () => mockAppState("background"));
+    await first.unmount();
+    useAuthStore.setState({ user: { id: 2 } as User });
+    const second = await render(<MerchantRegistrationScreen />);
+    await waitFor(async () =>
+      expect(await AsyncStorage.getAllKeys()).toEqual([]),
+    );
+    expect(second.queryByDisplayValue("Private Cafe")).toBeNull();
+
+    await typeName(second);
+    await act(async () => mockAppState("background"));
+    expect(await AsyncStorage.getAllKeys()).toHaveLength(1);
+    await act(async () => {
+      mockHardwareBack();
+    });
+    await fireEvent.press(second.getByRole("button", { name: "Discard" }));
+    await waitFor(async () =>
+      expect(await AsyncStorage.getAllKeys()).toEqual([]),
+    );
   });
 
   it("does not submit until the business email is verified", async () => {
