@@ -243,6 +243,27 @@ describe("JeepneyStartingPointScreen", () => {
     });
   });
 
+  it("replaces an earlier current location with a new one", async () => {
+    useJourneyOriginStore.setState({
+      businessId: 21,
+      confirmedOrigin: {
+        type: "current",
+        latitude: 10.2,
+        longitude: 123.7,
+        label: "Current location",
+      },
+    });
+    const screen = await render(<JeepneyStartingPointScreen businessId={21} />);
+
+    await fireEvent.press(screen.getByText("Confirm starting point"));
+
+    expect(useJourneyOriginStore.getState().confirmedOrigin).toMatchObject({
+      type: "current",
+      latitude: 10.3,
+      longitude: 123.88,
+    });
+  });
+
   it("allows place selection when device location is unavailable", async () => {
     const user = userEvent.setup();
     (useUserLocation as jest.Mock).mockReturnValue({

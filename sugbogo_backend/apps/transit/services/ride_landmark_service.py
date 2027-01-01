@@ -1,4 +1,4 @@
-"""Choose the places that tell passengers how far their jeepney has come and when to get ready."""
+"""Choose the places that tell passengers where a jeepney is heading and how far it has come."""
 
 import math
 from collections import defaultdict
@@ -10,6 +10,7 @@ from django.contrib.gis.geos import Point
 
 from apps.transit.services.place_name_service import (
     RideLandmarkPlace,
+    place_indexes,
     planar_offset,
     ride_landmark_places,
 )
@@ -28,6 +29,25 @@ READY_FARTHEST_METERS = 800.0
 LANDMARK_SPACING_METERS = 500.0
 # A longer break between views of a building means that the route leaves and returns to it.
 SAME_PASS_GAP_METERS = 200.0
+# A place this close to the end of a route tells passengers where the jeepney is going.
+HEADING_METERS = 1_500.0
+# A farther place is still ahead, and helps where the end has nothing recognizable beside it.
+FARTHEST_HEADING_METERS = 2_500.0
+ROUTE_END_RADIUS_METERS = 250.0
+# The names that people use for the area around a place, when it says where a jeepney is going.
+HEADING_NAMES = {
+    "Archdiocesan Museum of Cebu": "Cebu Cathedral",
+    "Jy Square Centre": "JY Square",
+    "Plaza Housing Chapel": "Plaza Housing",
+}
+# Places that name the end of a route better than a barangay hall or school that it passes before.
+ROUTE_END_PLACES = {"Jy Square Centre", "Mabolo Parish"}
+# Places that the end of a route is not known for.
+HIDDEN_HEADINGS = {"Museo Sugbo"}
+# Interchangeable routes pass within 75 meters of the same spots.
+_SAME_SPOT_METERS = 80.0
+# A stop beside a building is rarely level with the middle of it.
+_AT_STOP_METERS = 20.0
 _SAMPLE_METERS = 15.0
 _CELL_METERS = 100.0
 
@@ -63,6 +83,7 @@ class _Line:
 
     def __init__(self, coordinates):
         self._origin = coordinates[0]
+        self.start, self.end = (tuple(coordinates[index][:2]) for index in (0, -1))
         vertices = [planar_offset(*coordinate[:2], *self._origin[:2]) for coordinate in coordinates]
         self.samples = [(0.0, *vertices[0])]
         self.length = 0.0
@@ -100,6 +121,30 @@ class _Line:
             for at, x, y in self._cells.get((column, row), ())
             if math.hypot(max(west - x, 0.0, x - east), max(south - y, 0.0, y - north)) <= VISIBLE_METERS
         )
+
+    def _samples_near(self, longitude, latitude):
+        """Return how far along the line it comes close to a spot, with each distance from the spot."""
+        spot = planar_offset(longitude, latitude, *self._origin[:2])
+        return [
+            (at, distance)
+            for at, x, y in self.samples
+            if (distance := math.dist((x, y), spot)) <= _SAME_SPOT_METERS
+        ]
+
+    def find_ride_end(self, ride):
+        """Return where a route reaches the end of a ride, or None when it does not serve the ride."""
+        boardings = self._samples_near(*ride.start)
+        alightings = self._samples_near(*ride.end)
+        # A route can pass the same spot twice, so compare the length of the ride too.
+        return min(
+            (
+                (abs(end - start - ride.length) + from_start + from_end, end)
+                for start, from_start in boardings
+                for end, from_end in alightings
+                if start < end
+            ),
+            default=(None, None),
+        )[1]
 
     def passes(self, place):
         """Report whether the ride goes beside a place."""
@@ -214,3 +259,53 @@ def choose_ride_landmarks(
         passing=tuple(map(describe, _choose_passing(passes, line.length, get_ready))),
         get_ready=describe(get_ready) if get_ready else None,
     )
+
+
+def _places_ahead(line, ride):
+    """Rank the places that a jeepney still reaches after the ride ends. A lower value is better."""
+    stop = line.find_ride_end(ride)
+    if stop is None:
+        return {}
+    ahead = {}
+    _, landmarks = place_indexes()
+    # A route can end away from every large building, so fall back to a smaller place at its end.
+    for order, place in enumerate(landmarks.near(*line.end, ROUTE_END_RADIUS_METERS)):
+        # This comes after a large landmark such as a mall, and before any smaller place.
+        ahead.setdefault(place.name, (0, 1.5, order) if place.name in ROUTE_END_PLACES else (2, 0, order))
+    for place in ride_landmark_places():
+        found = None if place.name in HIDDEN_HEADINGS else line.find(place)
+        if found is None or found.at < stop - _AT_STOP_METERS:
+            continue
+        remaining = line.length - found.at
+        if remaining <= HEADING_METERS:
+            preference = 0
+        elif remaining <= FARTHEST_HEADING_METERS:
+            preference = 1
+        else:
+            preference = 3
+        value = (preference, place.rank, remaining)
+        ahead[place.name] = min(value, ahead.get(place.name, value))
+    return ahead
+
+
+def choose_ride_heading(
+    ride_coordinates: Sequence[Sequence[float]],
+    *,
+    routes: Sequence[Sequence[Sequence[float]]],
+    excluded_names: Collection[str] = (),
+) -> str | None:
+    """Name a place where every route that serves a ride is heading, to tell its directions apart.
+
+    The jeepneys pass the place at or after the drop-off, so they head there for the whole ride. It is
+    near the end of the routes when they share one there. Exclude names that describe the boarding spot.
+    """
+    ride = _Line(ride_coordinates)
+    excluded = {name.casefold() for name in excluded_names}
+    choices = [_places_ahead(_Line(route), ride) for route in routes]
+    shared = [
+        name
+        for name in set.intersection(*map(set, choices))
+        if name.casefold() not in excluded
+    ]
+    best = min(shared, key=lambda name: (max(choice[name] for choice in choices), name), default=None)
+    return HEADING_NAMES.get(best, best)

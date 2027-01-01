@@ -23,6 +23,18 @@ const LANDMARK_GAP = 2;
 /** Keeps names off the full width of a route line. */
 const LINE_CLEARANCE = 6;
 const LANDMARK_LINE_LENGTH = 14;
+/** The arrows that show which way a jeepney goes along its route line. */
+export const ROUTE_ARROWS = {
+  perRide: 12,
+  spacing: 52,
+  /** How far each side of an arrow reaches behind and beside its tip. */
+  length: 3.6,
+  halfWidth: 2.5,
+  /** The shortest part of a line that shows its direction. */
+  minimumStep: 6,
+  /** Keeps arrows apart where a route returns along the same street, and off the stops. */
+  clearance: 18,
+};
 /** Space between a stop and its bubble, which holds the pointer. */
 export const BUBBLE_GAP = 14;
 const BUBBLE_SIDES = ["above", "right", "left", "below"] as const;
@@ -87,6 +99,31 @@ export function screenProjector(
   };
 }
 
+/** Turn screen positions back into coordinates, or return null when the map has no usable size. */
+export function screenUnprojector(
+  [start, eastCorner, northCorner]: ItineraryCoordinate[],
+  [origin, east, north]: ScreenPoint[],
+) {
+  const right = { x: east.x - origin.x, y: east.y - origin.y };
+  const up = { x: north.x - origin.x, y: north.y - origin.y };
+  const area = right.x * up.y - up.x * right.y;
+  if (!area) return null;
+  return ({ x, y }: ScreenPoint): ItineraryCoordinate => {
+    const dx = x - origin.x;
+    const dy = y - origin.y;
+    return {
+      latitude:
+        start.latitude +
+        ((right.x * dy - right.y * dx) / area) *
+          (northCorner.latitude - start.latitude),
+      longitude:
+        start.longitude +
+        ((dx * up.y - dy * up.x) / area) *
+          (eastCorner.longitude - start.longitude),
+    };
+  };
+}
+
 /** Add points along a line on screen so that long straight parts are not missed. */
 export function sampleLine(line: ScreenPoint[]) {
   return line.flatMap((point, index) => {
@@ -103,6 +140,78 @@ export function sampleLine(line: ScreenPoint[]) {
       y: point.y + ((next.y - point.y) * step) / steps,
     }));
   });
+}
+
+/**
+ * Place arrows along a route line on screen, pointing the way it is traveled.
+ * Each arrow is a line from one side over its tip to the other side.
+ */
+export function routeArrows(
+  line: ScreenPoint[],
+  { visible, avoid }: { visible: ScreenBox; avoid: ScreenPoint[] },
+): ScreenPoint[][] {
+  const { perRide, spacing, length, halfWidth, clearance, minimumStep } =
+    ROUTE_ARROWS;
+  // Mapped bends can be closer than a pixel, which would turn an arrow away from the road.
+  const points: ScreenPoint[] = [];
+  for (const point of sampleLine(line)) {
+    const last = points[points.length - 1];
+    if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= minimumStep)
+      points.push(point);
+  }
+  const placed: ScreenPoint[] = [];
+  const arrows: ScreenPoint[][] = [];
+  // Starting halfway gives even a short ride an arrow.
+  let sinceLast = spacing / 2;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const before = points[index - 1];
+    const point = points[index];
+    const after = points[index + 1];
+    sinceLast += Math.hypot(point.x - before.x, point.y - before.y);
+    if (sinceLast < spacing) continue;
+    const across = after.x - before.x;
+    const down = after.y - before.y;
+    const reach = Math.hypot(across, down);
+    const isStraight =
+      reach >
+      0.9 *
+        (Math.hypot(point.x - before.x, point.y - before.y) +
+          Math.hypot(after.x - point.x, after.y - point.y));
+    const isClear = [...avoid, ...placed].every(
+      (other) => Math.hypot(point.x - other.x, point.y - other.y) >= clearance,
+    );
+    if (
+      !reach ||
+      !isStraight ||
+      !isClear ||
+      point.x < visible.left ||
+      point.x > visible.right ||
+      point.y < visible.top ||
+      point.y > visible.bottom
+    )
+      continue;
+    const forward = { x: across / reach, y: down / reach };
+    const side = (direction: 1 | -1) => ({
+      x: point.x - (forward.x * length) / 2 - forward.y * halfWidth * direction,
+      y: point.y - (forward.y * length) / 2 + forward.x * halfWidth * direction,
+    });
+    arrows.push([
+      side(1),
+      {
+        x: point.x + (forward.x * length) / 2,
+        y: point.y + (forward.y * length) / 2,
+      },
+      side(-1),
+    ]);
+    placed.push(point);
+    sinceLast = 0;
+  }
+  if (arrows.length <= perRide) return arrows;
+  // Spread the arrows that fit over the whole visible line.
+  return Array.from(
+    { length: perRide },
+    (_, index) => arrows[Math.floor((index * arrows.length) / perRide)],
+  );
 }
 
 /** Describe the area around a map point that a marker covers. */

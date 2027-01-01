@@ -27,8 +27,11 @@ import {
   labelBox,
   markerBox,
   placeLandmarks,
+  ROUTE_ARROWS,
+  routeArrows,
   sampleLine,
   screenProjector,
+  screenUnprojector,
   validCoordinate,
   type BubbleSide,
 } from "../../utils/journeyMap.utils";
@@ -63,10 +66,11 @@ export const PADDING_SETTLE_MS = 200;
  * or moved below others, which leaves old lines over the route. So selecting a
  * step may only change how something looks. Fixed in react-native-maps 1.28.1.
  */
-const LINE_LAYER = { edge: 1, walk: 2, ride: 3 };
-const MARKER_LAYER = { dot: 4, tripEnd: 5, landmark: 6, bubble: 7 };
+const LINE_LAYER = { edge: 1, walk: 2, ride: 3, arrow: 4 };
+const MARKER_LAYER = { dot: 5, tripEnd: 6, landmark: 7, bubble: 8 };
 // White edges keep a route readable over the streets below it.
-const ROUTE_LINE = { width: 7, selectedWidth: 8, edge: 2 };
+const ROUTE_LINE = { width: 8, selectedWidth: 9, edge: 2 };
+const ARROW_LINE_WIDTH = 1.75;
 /** Added to a color to fade the rides that are not selected. */
 const FADED_ALPHA = "59";
 /**
@@ -418,6 +422,8 @@ export default function ExperimentalItineraryMap({
   >({});
   /** The landmark whose name the passenger asked for, even where it covers something. */
   const [namedLandmark, setNamedLandmark] = useState<string | null>(null);
+  /** The arrows that fit on each ride's line at the current zoom. */
+  const [arrows, setArrows] = useState<ItineraryCoordinate[][][]>([]);
   const [isStartCrowded, setIsStartCrowded] = useState(false);
   const usesStartDot = startsAtCurrentLocation || isStartCrowded;
   const padding = useMemo(
@@ -536,13 +542,11 @@ export default function ExperimentalItineraryMap({
       ...lines.flat(),
     ]);
     try {
-      const project = screenProjector(
-        corners,
-        await Promise.all(
-          corners.map((corner) => map.current!.pointForCoordinate(corner)),
-        ),
+      const projected = await Promise.all(
+        corners.map((corner) => map.current!.pointForCoordinate(corner)),
       );
       if (version !== projectionVersion.current) return;
+      const project = screenProjector(corners, projected);
       const dots = [
         ...labels.map((label) => accessPoint(label.access)),
         ...itinerary.ride_legs
@@ -565,6 +569,20 @@ export default function ExperimentalItineraryMap({
         top: headerBottom + SCREEN_MARGIN,
         bottom: size.height - sheetHeight - SCREEN_MARGIN,
       };
+      const unproject = screenUnprojector(corners, projected);
+      const stopPoints = labels.map((label) =>
+        project(accessPoint(label.access)),
+      );
+      setArrows(
+        itinerary.ride_legs.map((ride) =>
+          unproject && validItineraryPath(ride.geometry)
+            ? routeArrows(ride.geometry.map(project), {
+                visible,
+                avoid: stopPoints,
+              }).map((arrow) => arrow.map(unproject))
+            : [],
+        ),
+      );
       const bubbles = shown.map((label) => ({
         point: project(accessPoint(label.access)),
         ...bubbleSize(label),
@@ -725,6 +743,27 @@ export default function ExperimentalItineraryMap({
             zIndex={LINE_LAYER.ride}
           />,
         ];
+      })}
+      {itinerary.ride_legs.flatMap((ride, index) => {
+        if (!validItineraryPath(ride.geometry)) return [];
+        const isFaded =
+          selectedStep?.kind === "ride" && selectedStep.index !== index;
+        // Unused arrows wait at the start of the ride, because every line must stay mounted.
+        return Array.from({ length: ROUTE_ARROWS.perRide }, (_, slot) => {
+          const arrow = arrows[index]?.[slot];
+          return (
+            <Polyline
+              key={`arrow:${index}:${slot}`}
+              testID={`ride-arrow-${index}`}
+              coordinates={arrow ?? [ride.geometry[0], ride.geometry[0]]}
+              strokeColor={arrow && !isFaded ? "#FFFFFF" : "transparent"}
+              strokeWidth={ARROW_LINE_WIDTH}
+              lineCap="round"
+              lineJoin="round"
+              zIndex={LINE_LAYER.arrow}
+            />
+          );
+        });
       })}
       <PictureMarker
         testID="explorer-location-marker"

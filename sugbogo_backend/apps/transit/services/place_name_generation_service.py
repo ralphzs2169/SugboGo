@@ -41,6 +41,13 @@ RIDE_LANDMARK_TYPES = (
     (3, "amenity", "school", r"school|academy"),
     (3, "leisure", "park", r"plaza|park"),
 )
+# The names that people use for places with a longer name on the map.
+LOCAL_PLACE_NAMES = {
+    "Carbon Interim Public Market": "Carbon Market",
+    "Carbon Unit 1 Public Market": "Carbon Market",
+    "Carbon Unit 3 Public Market": "Carbon Market",
+    "University of the Philippines Cebu": "UP Cebu",
+}
 # Names that are wrong, or too vague to look for.
 HIDDEN_RIDE_LANDMARKS = {"cabancalan test market", "grocery store"}
 # Longer names do not fit beside a pin or on one line of a step.
@@ -145,7 +152,8 @@ def _box(element):
 
 
 def _place_name(element):
-    return " ".join(element["tags"]["name"].split())
+    name = " ".join(element["tags"]["name"].split())
+    return LOCAL_PLACE_NAMES.get(name, name)
 
 
 def build_landmarks(elements):

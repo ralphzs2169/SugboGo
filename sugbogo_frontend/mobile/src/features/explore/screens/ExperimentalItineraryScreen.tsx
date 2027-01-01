@@ -1,14 +1,15 @@
 import { JourneyCardsSkeleton } from "../components/getting-there/JourneySkeletons";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
 import GettingThereEmptyState from "../components/getting-there/GettingThereEmptyState";
 import LocationUnavailableState from "../components/getting-there/LocationUnavailableState";
 import ErrorState from "@/shared/components/ErrorState";
+import SafePressable from "@/shared/components/SafePressable";
 import useUserLocation from "@/shared/hooks/useUserLocation";
 import useBusinessDetailSource from "../hooks/useBusinessDetailSource";
 import useExperimentalItinerary from "../hooks/useExperimentalItinerary";
@@ -28,13 +29,14 @@ import {
   formatTripTime,
 } from "../utils/directJourney.utils";
 import {
+  emptySearchContent,
+  journeyErrorDescription,
+} from "../utils/itineraryMessage.utils";
+import {
   readSuggestedWalk,
   totalWalkingMeters,
 } from "../utils/walkingPath.utils";
-import type {
-  ItineraryOption,
-  ItinerarySearchResult,
-} from "../types/experimentalItinerary.types";
+import type { ItineraryOption } from "../types/experimentalItinerary.types";
 
 /** List every route a passenger can take for each ride. */
 function rideChoices(option: ItineraryOption) {
@@ -42,20 +44,6 @@ function rideChoices(option: ItineraryOption) {
     code,
     ...(option.alternative_routes?.[leg] ?? []),
   ]);
-}
-
-function emptySearchContent(result: ItinerarySearchResult) {
-  const incomplete =
-    result.coverage.alternatives_unchecked ||
-    result.coverage.incomplete_reason ||
-    (result.max_transfers > 0 &&
-      (result.coverage.variants_outside_graph?.length ?? 0) > 0);
-  return {
-    title: "No journey suggestion yet",
-    description: incomplete
-      ? "We couldn't suggest a journey from the routes checked so far. Other routes may still be available or not yet added to SugboGo. Try another starting point or check again."
-      : "We couldn't suggest a journey using the routes currently available in SugboGo. Some jeepney routes may not be added yet. Try another starting point or check again.",
-  };
 }
 
 /** Search once per confirmed origin and keep backend-ranked options compact. */
@@ -67,40 +55,60 @@ export default function ExperimentalItineraryScreen({
   const choice = useJourneyOriginStore((s) =>
     s.businessId === businessId ? s.confirmedOrigin : null,
   );
-  const location = useUserLocation({ enabled: choice?.type !== "selected" });
-  const origin =
-    choice?.type === "selected"
-      ? choice
-      : location.latitude !== null && location.longitude !== null
-        ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            label: "Current location",
-          }
-        : null;
+  const usesCurrentLocation = choice?.type !== "selected";
+  const location = useUserLocation({ enabled: usesCurrentLocation });
+  const refresh = useItinerarySelectionStore((s) => s.refresh);
+  // Confirming a starting point or searching again makes a new key, even for the current location.
+  const key = `${businessId}:${choice?.type ?? "current"}:${choice?.latitude}:${choice?.longitude}:${refresh}`;
+  /** The search that the phone's location was last read for. */
+  const [locatedKey, setLocatedKey] = useState<string | null>(null);
+  const origin = !usesCurrentLocation
+    ? choice
+    : locatedKey === key &&
+        location.latitude !== null &&
+        location.longitude !== null
+      ? {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          label: "Current location",
+        }
+      : null;
   const businessSource = useBusinessDetailSource(businessId);
   const business = businessSource.business ?? businessSource.snapshot?.business;
   const name = business?.business_name ?? "Destination";
   const { search } = useExperimentalItinerary(businessId);
-  const refresh = useItinerarySelectionStore((s) => s.refresh);
   const started = useRef<string | null>(null);
-  const key =
-    choice?.type === "selected"
-      ? `${businessId}:selected:${choice.latitude}:${choice.longitude}:${refresh}`
-      : `${businessId}:current:${refresh}`;
+  useEffect(() => {
+    if (!usesCurrentLocation) return;
+    // The Explorer may have moved since the last search, so read the location for each new one.
+    void (async () => {
+      // A failed read leaves no location, which the screen explains.
+      await location.refreshLocation().catch(() => undefined);
+      setLocatedKey(key);
+    })();
+    // Only a new search reads the location again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, usesCurrentLocation]);
   function runSearch() {
     if (!origin || search.isPending) return;
     started.current = key;
     search.mutate({
       origin,
       maxTransfers: 2,
-      originType: choice?.type === "selected" ? "selected" : "current",
+      originType: usesCurrentLocation ? "current" : "selected",
     });
+  }
+  function searchAgain() {
+    if (usesCurrentLocation) useItinerarySelectionStore.getState().restart();
+    else runSearch();
   }
   useEffect(() => {
     if (origin && started.current !== key) runSearch();
   }, [key, origin?.latitude, origin?.longitude, search.isPending]);
-  const isLocating = !origin && location.status === "loading";
+  const isLocating =
+    usesCurrentLocation &&
+    !origin &&
+    (locatedKey !== key || location.status === "loading");
   // Locating the user and starting the search come before the request, so they count as loading too.
   const isLoading =
     isLocating ||
@@ -160,7 +168,7 @@ export default function ExperimentalItineraryScreen({
                   ? "Finding your location…"
                   : "Choose a starting point")}
             </AppText>
-            <Pressable
+            <SafePressable
               accessibilityRole="button"
               accessibilityLabel="Change starting point"
               onPress={openStartingPointPicker}
@@ -169,7 +177,7 @@ export default function ExperimentalItineraryScreen({
               <AppText weight="bold" className="text-sm text-brand">
                 Change
               </AppText>
-            </Pressable>
+            </SafePressable>
           </View>
           <View className="flex-row items-center gap-3 pt-3">
             <View className="h-3 w-3 rounded-full bg-brand" />
@@ -211,18 +219,18 @@ export default function ExperimentalItineraryScreen({
             onChooseStartingPoint={openStartingPointPicker}
           />
         )}
-        {search.error && !isLoading && (
+        {search.error && origin && !isLoading && (
           <ErrorState
             size="section"
             title="Could not search journeys"
-            description="The journey request failed. Check your connection and try again."
+            description={journeyErrorDescription(search.error)}
             primaryActionTitle="Retry"
-            onPrimaryAction={runSearch}
+            onPrimaryAction={searchAgain}
           />
         )}
         {result?.walking?.recommended && walkingCard}
         {result?.options.map((option) => (
-          <Pressable
+          <SafePressable
             key={option.selection}
             accessibilityRole="button"
             accessibilityLabel={`Open ${rideChoices(option).map(formatRouteChoices).join(" then ")} itinerary`}
@@ -285,7 +293,7 @@ export default function ExperimentalItineraryScreen({
                 Suggested access needs review
               </AppText>
             )}
-          </Pressable>
+          </SafePressable>
         ))}
         {result?.walking && !result.walking.recommended && walkingCard}
         {result &&
@@ -294,7 +302,7 @@ export default function ExperimentalItineraryScreen({
             <GettingThereEmptyState
               reason={null}
               content={emptySearchContent(result)}
-              onRetry={runSearch}
+              onRetry={searchAgain}
               isLoading={search.isPending}
             />
           )}

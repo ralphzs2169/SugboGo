@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import AppText from "@/shared/components/AppText";
+import SafePressable from "@/shared/components/SafePressable";
 import { theme } from "@/constants/theme";
 import { openGoogleMapsWalkingDirections } from "../../services/googleMapsHandoff.service";
 import type {
@@ -40,7 +41,7 @@ export default function WalkingSuggestionCard({
   }
 
   return (
-    <Pressable
+    <SafePressable
       testID="walking-suggestion"
       accessibilityRole="button"
       accessibilityLabel={`Walk there, about ${formatTripTime(walking.estimated_minutes)}. ${onOpenMap ? "Show the walk on the map" : "Open walking directions in Google Maps"}`}
@@ -80,6 +81,6 @@ export default function WalkingSuggestionCard({
           Could not open Google Maps. Try again.
         </AppText>
       )}
-    </Pressable>
+    </SafePressable>
   );
 }

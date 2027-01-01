@@ -332,12 +332,14 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "geometry": DirectJourneyMapService._serialize_geometry(leg.ride_geometry),
                 "passing_landmarks": [_ride_landmark(landmark) for landmark in landmarks.passing],
                 "get_ready_landmark": _ride_landmark(landmarks.get_ready),
+                "heading_landmark": heading,
             }
-            for leg, access, alternatives, landmarks in zip(
+            for leg, access, alternatives, landmarks, heading in zip(
                 result.journey.ride_legs,
                 result.ride_access,
                 value["alternatives"],
                 value["ride_landmarks"],
+                value["ride_headings"],
                 strict=True,
             )
         ]

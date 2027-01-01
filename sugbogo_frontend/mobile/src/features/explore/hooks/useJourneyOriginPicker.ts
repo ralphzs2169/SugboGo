@@ -29,8 +29,11 @@ export default function useJourneyOriginPicker(
     (state) => state.confirmedOrigin,
   );
   const confirmOrigin = useJourneyOriginStore((state) => state.confirmOrigin);
+  // An earlier current location may be out of date, so wait for a new one instead.
   const initialOrigin =
-    storedBusinessId === businessId ? confirmedOrigin : null;
+    storedBusinessId === businessId && confirmedOrigin?.type === "selected"
+      ? confirmedOrigin
+      : null;
   const [draftOrigin, setDraftOrigin] = useState<JourneyOrigin | null>(
     initialOrigin,
   );
@@ -90,10 +93,7 @@ export default function useJourneyOriginPicker(
       setIsResolvingLabel(true);
 
       try {
-        const response = await reverseGeocodeJourneyOrigin(
-          latitude,
-          longitude,
-        );
+        const response = await reverseGeocodeJourneyOrigin(latitude, longitude);
 
         if (requestId !== selectionRequestId.current) {
           return;
