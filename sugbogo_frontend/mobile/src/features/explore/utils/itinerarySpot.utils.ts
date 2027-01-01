@@ -50,10 +50,10 @@ export function rideLandmarks(ride: ItineraryRide) {
   return [
     ...(ride.passing_landmarks ?? []).map((landmark) => ({
       ...landmark,
-      isGetReady: false,
+      isPassing: true,
     })),
     ...(ride.get_ready_landmark
-      ? [{ ...ride.get_ready_landmark, isGetReady: true }]
+      ? [{ ...ride.get_ready_landmark, isPassing: false }]
       : []),
   ];
 }

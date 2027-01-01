@@ -299,7 +299,7 @@ function PassingLandmarks({ ride }: { ride: ItineraryRide }) {
         <View className="mt-1 gap-1">
           {passing.map(({ name }) => (
             <View key={name} className="flex-row items-center gap-1.5">
-              <LandmarkIcon size={22} />
+              <LandmarkIcon size={20} quiet />
               <AppText className="min-w-0 flex-1 text-xs leading-5 text-text-primary">
                 {name}
               </AppText>

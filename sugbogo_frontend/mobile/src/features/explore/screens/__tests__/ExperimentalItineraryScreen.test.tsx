@@ -1573,6 +1573,21 @@ describe("route details on the map", () => {
       }),
     );
     expect(shownPins(screen)).toHaveLength(3);
+    // Only the place to get ready stands out, and every stop is above all three.
+    const [city, mall, terminal] = shownPins(screen).map(
+      ({ props }) => props.zIndex,
+    );
+    expect(city).toBe(mall);
+    expect(terminal).toBeGreaterThan(city);
+    const stopLayers = screen
+      .getByTestId("experimental-itinerary-map")
+      .children.flatMap((child) =>
+        typeof child !== "string" &&
+        /^#[0-9A-F]{6}:(true|false)$/i.test(child.props.snapshotKey ?? "")
+          ? [child.props.zIndex]
+          : [],
+      );
+    expect(Math.min(...stopLayers, Infinity)).toBeGreaterThan(terminal);
     // A crowded name can hide, but the place to get ready is named first.
     await waitFor(() =>
       expect(

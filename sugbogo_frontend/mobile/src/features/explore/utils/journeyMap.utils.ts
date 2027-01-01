@@ -16,9 +16,15 @@ const LANDMARK_ANCHORS = [
   { x: 0.9, y: 1 },
   { x: 0.1, y: 0 },
   { x: 0.9, y: 0 },
+  { x: 0.02, y: 1 },
+  { x: 0.98, y: 1 },
 ];
-/** The landmark's round icon and the stand that points at its exact place. */
-export const LANDMARK_PIN = { size: 28, stand: 6 };
+/** A landmark's round icon, and how far it reaches from the exact place. */
+type LandmarkShape = { size: number; above: number; below: number };
+/** A landmark to look for. Its icon stands above the place. */
+export const LANDMARK_PIN: LandmarkShape = { size: 28, above: 34, below: 0 };
+/** A landmark that a ride only passes. Its small icon sits on the place. */
+export const PASSING_PIN: LandmarkShape = { size: 20, above: 10, below: 10 };
 const LANDMARK_GAP = 2;
 /** Keeps names off the full width of a route line. */
 const LINE_CLEARANCE = 6;
@@ -354,24 +360,32 @@ export function landmarkLines(name: string): string[] {
 }
 
 /** Leave space around a landmark's name for the pin that it sits next to. */
-export function landmarkNameSpace({ x, y }: { x: number; y: number }) {
-  const { size, stand } = LANDMARK_PIN;
+export function landmarkNameSpace(
+  { x, y }: { x: number; y: number },
+  { size, above, below }: LandmarkShape = LANDMARK_PIN,
+) {
   const beside = size / 2 + LANDMARK_GAP;
   return {
     left: x === 0 ? beside : 0,
     right: x === 1 ? beside : 0,
-    top: y === 0 ? LANDMARK_GAP : 0,
+    top: y === 0 ? below + LANDMARK_GAP : 0,
     // A name beside the pin is raised to the middle of the round icon.
-    bottom: y === 1 ? size + stand + LANDMARK_GAP : y ? size + stand * 2 : 0,
+    bottom: y === 1 ? above + LANDMARK_GAP : y ? above * 2 - size : 0,
   };
 }
 
+type LandmarkLabel = Label & {
+  pin?: LandmarkShape;
+  /** Without better space, the name may go over the route and the places passed. */
+  canCoverRide?: boolean;
+};
+
 /** Describe where a landmark's name goes when this point of it faces the pin. */
 function landmarkNameBox(
-  { point, width, height }: Label,
+  { point, width, height, pin }: LandmarkLabel,
   anchor: { x: number; y: number },
 ): ScreenBox {
-  const space = landmarkNameSpace(anchor);
+  const space = landmarkNameSpace(anchor, pin);
   const left =
     point.x - (width + space.left + space.right) * anchor.x + space.left;
   const top =
@@ -384,7 +398,7 @@ function landmarkNameBox(
  * when every place would cover something. The name only helps, so it gives way.
  */
 export function placeLandmark(
-  label: Label,
+  label: LandmarkLabel,
   {
     covers,
     line,
@@ -412,41 +426,42 @@ export function placeLandmark(
   );
 }
 
-/**
- * Place the names of several landmarks, the most useful first, without overlaps.
- * With `canCoverLine`, a name without better space may go over the route line.
- */
+/** Describe the area that a landmark's icon covers. */
+export function landmarkPinBox({
+  point,
+  pin = LANDMARK_PIN,
+}: Pick<LandmarkLabel, "point" | "pin">): ScreenBox {
+  return markerBox(point, { ...pin, width: pin.size });
+}
+
+/** Place the names of several landmarks, the most useful first, without overlaps. */
 export function placeLandmarks(
-  labels: Label[],
+  labels: LandmarkLabel[],
   {
     covers,
     line = [],
-    canCoverLine = false,
     visible,
   }: {
     covers: ScreenBox[];
     line?: ScreenPoint[];
-    canCoverLine?: boolean;
     visible: ScreenBox;
   },
 ) {
-  const { size, stand } = LANDMARK_PIN;
-  const pins = labels.map(({ point }) =>
-    markerBox(point, { width: size, above: size + stand }),
-  );
   const names: ScreenBox[] = [];
   return labels.map((label, index) => {
-    const space = {
-      covers: [
-        ...covers,
-        ...pins.filter((_, other) => other !== index),
-        ...names,
-      ],
-      visible,
-    };
-    const anchor =
-      placeLandmark(label, { ...space, line }) ??
-      (canCoverLine ? placeLandmark(label, { ...space, line: [] }) : null);
+    const others = labels.filter((_, other) => other !== index);
+    const place = (pins: LandmarkLabel[], path: ScreenPoint[]) =>
+      placeLandmark(label, {
+        covers: [...covers, ...pins.map(landmarkPinBox), ...names],
+        line: path,
+        visible,
+      });
+    let anchor = place(others, line);
+    if (!anchor && label.canCoverRide) {
+      // Part of a small icon is a smaller loss than part of the route.
+      const notPassed = others.filter(({ pin }) => pin !== PASSING_PIN);
+      anchor = place(notPassed, line) ?? place(notPassed, []);
+    }
     if (anchor) names.push(landmarkNameBox(label, anchor));
     return anchor;
   });
