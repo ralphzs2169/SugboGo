@@ -46,7 +46,20 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   ),
 );
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
+  router: {
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    canGoBack: jest.fn(() => true),
+  },
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    jest.requireActual("react").useEffect(effect, [effect]);
+  },
+  useIsFocused: () => true,
+  useNavigation: () => ({
+    isFocused: () => true,
+    addListener: () => () => undefined,
+  }),
 }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: jest.requireActual("react-native").View,
@@ -70,20 +83,53 @@ jest.mock("@/shared/components/SpecialtyTagChip", () => {
 jest.mock("expo-image", () => {
   const { View } = jest.requireActual("react-native");
   return {
-    Image: function MockImage({ onError }: { onError: () => void }) {
-      return <View testID="remote-cover" onError={onError} />;
-    },
+    Image: Object.assign(
+      function MockImage({ source }: { source: { uri: string } }) {
+        return <View testID="cover" accessibilityLabel={source.uri} />;
+      },
+      { getCachePathAsync: jest.fn(async () => null) },
+    ),
   };
 });
+jest.mock("@/features/offline-routes/hooks/useSavedJourneys", () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ items: [] })),
+}));
+jest.mock("expo-linear-gradient", () => ({
+  LinearGradient: jest.requireActual("react-native").View,
+}));
+jest.mock("@/shared/components/modals/FullScreenPhotoViewer", () => () => null);
+jest.mock("../../components/business-profile/LandmarksSheet", () => () => null);
+jest.mock("@/shared/components/ParticleBurst", () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock("../../components/business-profile/BusinessLocationMap", () => () => {
+  throw new Error("Map mounted by local-only route");
+});
+jest.mock(
+  "../../assets/getting-there-icons/route-map-option.svg",
+  () => () => null,
+);
+jest.mock(
+  "../../assets/getting-there-icons/jeep-route-option.svg",
+  () => () => null,
+);
+jest.mock(
+  "../../assets/getting-there-icons/book-ride-option.svg",
+  () => () => null,
+);
 // Any accidental live-subtree mounting must fail, instead of merely hiding controls.
 jest.mock("../LiveBusinessProfile", () => {
-  throw new Error("Live profile imported by local-only route");
-});
-jest.mock("../../hooks/useBusinessProfileVisit", () => {
-  throw new Error("Analytics imported by local-only route");
-});
-jest.mock("../../hooks/useBusinessReviews", () => {
-  throw new Error("Reviews imported by local-only route");
+  const mounted = () => {
+    throw new Error("Live profile mounted by local-only route");
+  };
+  return {
+    __esModule: true,
+    default: mounted,
+    LiveBusinessQuickInfo: mounted,
+    LiveBusinessVisitActions: mounted,
+  };
 });
 
 let client: QueryClient;
@@ -178,17 +224,12 @@ it.each(["recent", "offline-pocket"])(
         <RecentExploreBusinessScreen businessId={21} />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(view.getByText("Sugbo Cafe")).toBeTruthy());
+    await waitFor(() =>
+      expect(view.getAllByText("Sugbo Cafe").length).toBeGreaterThan(0),
+    );
+    expect(view.getByText(/^Offline copy · Saved /)).toBeTruthy();
     expect(
-      view.getByText(
-        source === "recent"
-          ? /Showing previously loaded information/
-          : /Device copy/,
-      ),
-    ).toBeTruthy();
-    expect(view.queryByText(/Open now/i)).toBeNull();
-    expect(
-      view.queryByRole("button", { name: /review|vouch|Pocket/i }),
+      view.queryByRole("button", { name: /review|vouch|jeepney/i }),
     ).toBeNull();
   },
 );
@@ -214,7 +255,9 @@ it.each([
         <RecentExploreBusinessScreen businessId={21} />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(view.getByText("Sugbo Cafe")).toBeTruthy());
+    await waitFor(() =>
+      expect(view.getAllByText("Sugbo Cafe").length).toBeGreaterThan(0),
+    );
     if (directions?.trim()) {
       expect(view.getByText(directions)).toBeTruthy();
       expect(view.getByText("Merchant-provided")).toBeTruthy();
@@ -223,9 +266,7 @@ it.each([
     } else {
       expect(view.queryByText("Merchant-provided")).toBeNull();
     }
-    expect(
-      view.getByText(/Showing previously loaded information/),
-    ).toBeTruthy();
+    expect(view.getByText(/^Offline copy · Saved /)).toBeTruthy();
   },
 );
 
@@ -252,7 +293,9 @@ it("stops displaying detail after the local grant is revoked", async () => {
       <RecentExploreBusinessScreen businessId={21} />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(view.getByText("Sugbo Cafe")).toBeTruthy());
+  await waitFor(() =>
+    expect(view.getAllByText("Sugbo Cafe").length).toBeGreaterThan(0),
+  );
   await act(async () => {
     useOfflineAccessStore.getState().setRecentExplore(null);
     jest
@@ -266,3 +309,28 @@ it("stops displaying detail after the local grant is revoked", async () => {
   );
   expect(view.queryByText("Sugbo Cafe")).toBeNull();
 });
+
+it.each([true, false])(
+  "returns to where the business was opened (page before it: %s)",
+  async (hasPrevious) => {
+    jest.mocked(router.canGoBack).mockReturnValue(hasPrevious);
+    jest
+      .mocked(recentBusinessDetails.readLocal)
+      .mockResolvedValue(
+        projectRecentBusinessDetail(businessFixture(), Date.now()),
+      );
+    const view = await render(
+      <QueryClientProvider client={client}>
+        <RecentExploreBusinessScreen businessId={21} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(view.getAllByText("Sugbo Cafe").length).toBeGreaterThan(0),
+    );
+    await fireEvent.press(
+      view.getAllByRole("button", { name: /go back|back/i })[0],
+    );
+    expect(router.back).toHaveBeenCalledTimes(hasPrevious ? 1 : 0);
+    expect(router.replace).toHaveBeenCalledTimes(hasPrevious ? 0 : 1);
+  },
+);

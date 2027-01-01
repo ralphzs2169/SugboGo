@@ -241,7 +241,7 @@ export default function BusinessProfileStickyHeader({
                   ? `${categoryName} · ${clusterName}`
                   : `${clusterName} · ${categoryName}`}
               </AppText>
-              {ratingLabel && (
+              {!!ratingLabel && (
                 <View className="ml-1 shrink-0 flex-row items-center gap-1">
                   <AppText className="text-xs text-text-secondary">·</AppText>
                   <BusinessSentimentRating

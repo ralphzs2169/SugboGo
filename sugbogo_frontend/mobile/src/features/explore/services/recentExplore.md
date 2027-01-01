@@ -66,7 +66,7 @@ Failed remote image decoding now uses the normal card placeholder. No managed
 images are downloaded.
 
 Business taps stay in the local route group. `RecentExploreBusinessScreen` uses
-Task 4's `ReadOnlyBusinessProfile`/`OfflineBusinessContent`. A readable matching
+the shared `BusinessProfilePresentation`, as saved Pocket businesses do. A readable matching
 Pocket repository result takes precedence over recent detail; corrupt, missing
 or pending Pocket data may fall through to readable recent detail. The existing
 durable grant is required to read Pocket storage. Recent-only access never
@@ -152,7 +152,7 @@ Modified files:
 
 - `src/app/_layout.tsx` and `src/app/index.tsx`
 - `src/features/auth/hooks/useRestoreSession.ts`
-- `src/features/explore/components/business-profile/ReadOnlyBusinessProfile.tsx`
+- `src/features/explore/components/business-profile/BusinessProfilePresentation.tsx`
 - `src/features/explore/components/new-businesses/BusinessCard.tsx`
 - `src/features/explore/services/recentBusinessDetails.service.ts`
 - `src/features/offline-pockets/screens/OfflineStorageScreen.tsx`

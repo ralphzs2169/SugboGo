@@ -313,7 +313,7 @@ New files (paths relative to mobile `src/`):
 
 - `app/offline-pockets.tsx`, `app/offline-business/[businessId].tsx`.
 - `features/offline-pockets/components/OfflineBusinessHeader.tsx`,
-  `OfflineBusinessCard.tsx`, `OfflineBusinessContent.tsx`.
+  `OfflineBusinessCard.tsx`.
 - `features/offline-pockets/screens/OfflinePocketLibraryScreen.tsx`,
   `OfflineBusinessDetailScreen.tsx`, `__tests__/OfflineBusinessBrowsing.test.tsx`.
 - `features/offline-pockets/hooks/useOfflineBusinessSnapshots.ts`,
@@ -413,7 +413,7 @@ Modified files under the same feature:
 - `constants/offlinePockets.constants.ts`, `services/offlinePocketsMigrations.ts`.
 - `services/offlinePockets.service.ts`, `services/offlinePocketWorker.service.ts`.
 - `hooks/useOfflineBusinessSnapshots.ts`.
-- `components/OfflineBusinessCard.tsx`, `components/OfflineBusinessContent.tsx`.
+- `components/OfflineBusinessCard.tsx`.
 - `screens/OfflinePocketLibraryScreen.tsx`, `screens/OfflineBusinessDetailScreen.tsx`.
 - `services/__tests__/offlinePockets.test.ts`,
   `hooks/__tests__/useOfflineBusinessSnapshots.test.tsx`,

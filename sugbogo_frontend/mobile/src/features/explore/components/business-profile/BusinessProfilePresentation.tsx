@@ -1,4 +1,3 @@
-import BusinessAvailabilityNotice from "@/features/business-availability/components/BusinessAvailabilityNotice";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import { View } from "react-native";
@@ -7,6 +6,7 @@ import { router } from "expo-router";
 import useNavigationAction from "@/shared/hooks/useNavigationAction";
 
 import { theme } from "@/constants/theme";
+import SavedJourneysForBusiness from "@/features/offline-routes/components/SavedJourneysForBusiness";
 import AppText from "@/shared/components/AppText";
 import FullscreenPhotoViewer from "@/shared/components/modals/FullScreenPhotoViewer";
 import useLocalBusinessProfileMedia from "../../hooks/useLocalBusinessProfileMedia";
@@ -19,21 +19,21 @@ import LiveBusinessProfile, {
   type BusinessProfileProps,
 } from "../../screens/LiveBusinessProfile";
 import BusinessProfileScrollView from "./BusinessProfileScrollView";
-import BusinessProfileQuickInfo from "./BusinessProfileQuickInfo";
 import BusinessProfileSection from "./BusinessProfileSection";
 import BusinessProfileFooter from "./BusinessProfileFooter";
 import BusinessAboutContent from "./BusinessAboutContent";
 import BusinessVisitInfoContent from "./BusinessVisitInfoContent";
 import BusinessPhotosSection from "./BusinessPhotosSection";
 import BusinessSpecialtiesSection from "./BusinessSpecialtiesSection";
-import BusinessSpecialtiesPresentation from "./BusinessSpecialtiesPresentation";
 import ExploreBusinessHero from "./ExploreBusinessHero";
+import OfflineBusinessSummary from "./OfflineBusinessSummary";
 import BusinessProfileErrorState from "./state/BusinessProfileErrorState";
 import BusinessProfileSkeletonContent from "./state/BusinessProfileSkeletonContent";
 
 type Props = BusinessProfileProps & {
   preview?: BusinessProfilePreview | null;
-  sourceLabel?: string;
+  /** Replaces the usual way back, for a page that may have no page before it. */
+  onGoBack?: () => void;
   extraBottomPadding?: number;
   detail: Omit<
     ReturnType<typeof useBusinessDetailSource>,
@@ -48,16 +48,21 @@ type Props = BusinessProfileProps & {
 export default function BusinessProfilePresentation({
   detail,
   preview,
-  sourceLabel,
+  onGoBack,
   extraBottomPadding,
   ...props
 }: Props) {
   const live = detail.source === "live" ? detail.business : null;
   const business = live ?? detail.snapshot?.business ?? null;
+  const isUnavailable =
+    !live &&
+    !!business &&
+    detail.availability?.get(business.id)?.state === "unavailable";
   const shareProfile = useBusinessProfileShare(business);
   const navigate = useNavigationAction();
   const goBack = () =>
     navigate(() => {
+      if (onGoBack) return onGoBack();
       if (!router.canGoBack()) return false;
       router.back();
     });
@@ -148,77 +153,21 @@ export default function BusinessProfilePresentation({
                   {live ? (
                     <LiveBusinessQuickInfo {...props} business={live} />
                   ) : (
-                    <BusinessProfileQuickInfo
-                      reviewCount={null}
-                      statusLabel="Current status unavailable"
-                      statusDetail=""
-                      isOpenNow={null}
-                      distance={null}
-                      unavailable
-                    />
+                    detail.snapshot && (
+                      <OfflineBusinessSummary
+                        snapshot={detail.snapshot}
+                        isUnavailable={isUnavailable}
+                      />
+                    )
                   )}
                 </ExploreBusinessHero>
               </View>
-              {!live && business && (
-                <View className="px-4 pt-3">
-                  <BusinessAvailabilityNotice
-                    record={detail.availability?.get(business.id)}
-                    online={detail.availability?.online}
-                    error={detail.availability?.error}
-                    onRetry={() => void detail.availability?.refetch()}
-                  />
-                </View>
-              )}
-              {/* One contextual source label for the entire profile */}
-              {!live && detail.snapshot && (
-                <View className="flex-row items-start gap-2 bg-surface px-4 pt-3">
-                  <MaterialCommunityIcons
-                    name={
-                      detail.source === "offline-pocket"
-                        ? "download-outline"
-                        : "history"
-                    }
-                    size={15}
-                    color={theme.extends.colors.text.secondary}
-                    style={{ marginTop: 2 }}
-                    accessible={false}
-                  />
-                  <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2">
-                    <AppText
-                      weight="medium"
-                      className="text-xs leading-5 text-text-secondary"
-                    >
-                      {sourceLabel ??
-                        (detail.source === "offline-pocket"
-                          ? "Saved for offline"
-                          : "Previously loaded")}
-                    </AppText>
-                    <AppText className="text-xs leading-5 text-text-tertiary">
-                      Updated{" "}
-                      {new Date(detail.snapshot.fetchedAt).toLocaleString(
-                        undefined,
-                        {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        },
-                      )}
-                    </AppText>
-                  </View>
-                </View>
-              )}
-              {live ? (
+              {live && (
                 <BusinessSpecialtiesSection
                   businessId={live.id}
                   specialtyTags={live.specialty_tags}
                   isOwnBusiness={live.is_own_business}
                   displayAsExplorer={props.previewAsExplorer}
-                />
-              ) : (
-                <BusinessSpecialtiesPresentation
-                  tags={business?.specialty_tags ?? []}
-                  disabled
                 />
               )}
               {/* About stays mounted, preserving its expansion state */}
@@ -293,6 +242,7 @@ export default function BusinessProfilePresentation({
                   landmarks={live?.landmarks}
                   isOwnBusiness={ownerPresentation}
                   readOnly={!live}
+                  isUnavailable={isUnavailable}
                   transportActions={
                     live ? (
                       <LiveBusinessVisitActions {...props} business={live} />
@@ -300,6 +250,9 @@ export default function BusinessProfilePresentation({
                   }
                 />
               </BusinessProfileSection>
+              {!live && business && (
+                <SavedJourneysForBusiness businessId={business.id} />
+              )}
               {/* Network-owning review and recommendation behavior is never mounted locally */}
               {live ? (
                 <LiveBusinessProfile {...props} business={live} />

@@ -14,14 +14,12 @@ import BusinessLocationMap from "./BusinessLocationMap";
 
 type Props = {
   location: ExploreBusinessLocation;
-  readOnly: boolean;
   businessId?: number;
 };
 
 /** Opens the transportation hub when the map preview is available. */
 export default function BusinessVisitMapPreview({
   location,
-  readOnly,
   businessId,
 }: Props) {
   const { latitude, longitude } = location;
@@ -30,7 +28,7 @@ export default function BusinessVisitMapPreview({
     Number.isFinite(longitude) &&
     Math.abs(latitude) <= 90 &&
     Math.abs(longitude) <= 180;
-  const showMap = !readOnly && validCoordinates && Platform.OS !== "web";
+  const showMap = validCoordinates && Platform.OS !== "web";
   const canOpen =
     showMap && Number.isSafeInteger(businessId) && (businessId ?? 0) > 0;
   const active = useRef(false);
@@ -47,11 +45,7 @@ export default function BusinessVisitMapPreview({
     <SafePressable
       testID="business-visit-map-preview"
       accessibilityRole="button"
-      accessibilityLabel={
-        readOnly
-          ? "Getting there unavailable offline"
-          : "Getting there: choose a route or ride"
-      }
+      accessibilityLabel="Getting there: choose a route or ride"
       accessibilityState={{ disabled: !canOpen }}
       disabled={!canOpen}
       onPress={() => {
@@ -92,7 +86,7 @@ export default function BusinessVisitMapPreview({
               accessible={false}
             />
             <AppText className="text-center text-sm text-text-secondary">
-              {readOnly ? "Map needs a connection" : "Map unavailable"}
+              Map unavailable
             </AppText>
           </View>
         )}

@@ -61,11 +61,11 @@ No new backend denial contract is invented, and durable retention is unchanged.
 
 ## Rendering and effects
 
-The route chooses either `LiveBusinessProfile` or `ReadOnlyBusinessProfile`.
+`BusinessProfilePresentation` shows live and saved content in the same shell.
 Only the live subtree mounts reviews/private review preview, review insights,
 similar businesses, specialty vouch/Pocket controls, analytics, review composer,
-review synchronization and route-intent/Getting There controls. The read-only
-subtree reuses `OfflineBusinessContent` and profile sections; it mounts none of
+review synchronization and route-intent/Getting There controls. Saved content
+mounts `OfflineBusinessSummary` and the shared sections instead; it mounts none of
 those live hooks. An existing in-flight live request may finish after a source
 change; rendering fallback never starts another live-only request.
 
@@ -75,18 +75,15 @@ detail query is paused/failed, preventing a fallback transition from starting a
 hidden review polling loop. Ordinary successful online navigation retains its
 existing bounded continuation behavior.
 
-Recent content has one status line: “Showing previously loaded information”,
-with the original update time and the existing information-may-have-changed text.
-Pocket content keeps “Device copy” wording. Weekly hours are static schedule rows;
-neither source computes “Open now”. Read-only contacts are selectable text. The
-normal card/section typography, specialty wrapping, hero proportions and cover
-placeholder remain in use. Back navigation respects safe areas and remains
-reachable when scrolling. Pull-to-refresh retries only the detail query.
+Recent and Pocket content share one status line, "Offline copy · Saved", with the
+original update time. The opening status is worked out on the phone from the saved
+hours, and is withheld with a warning once the listing is confirmed unavailable.
+Saved contacts stay usable, and trips saved for the business are linked. The map,
+transport choices, reviews and vouching are left out because they need a connection.
 
-Recent covers opt into normal `expo-image` remote disk caching; a decode/missing
-image falls back to the existing placeholder. Pocket covers remain local-only
-with their existing managed URI behavior. Temporary photos are never guaranteed
-available offline.
+Cover and gallery photos come only from files already on the phone; opening a saved
+profile never downloads an image. Temporary photos are never guaranteed available
+offline.
 
 ## Ownership and lifecycle
 

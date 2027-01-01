@@ -39,7 +39,10 @@ type Props = {
   onJeepneyGuide?: () => void;
   onRide?: () => void;
   isOwnBusiness: boolean;
+  /** Shows saved information, without the parts that need a connection. */
   readOnly?: boolean;
+  /** The business is no longer listed, so its hours say nothing about today. */
+  isUnavailable?: boolean;
   transportActions?: ReactNode;
 };
 
@@ -64,10 +67,11 @@ export default function BusinessVisitInfoContent({
   onRide,
   isOwnBusiness,
   readOnly = false,
+  isUnavailable = false,
   transportActions,
 }: Props) {
-  const hours = useBusinessHours(operatingHours, !readOnly);
-  const summary = readOnly ? null : hours;
+  const hours = useBusinessHours(operatingHours, !isUnavailable);
+  const summary = isUnavailable ? null : hours;
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [rotation] = useState(() => new Animated.Value(0));
@@ -182,7 +186,7 @@ export default function BusinessVisitInfoContent({
               </>
             ) : (
               <AppText weight="medium" className="text-sm text-text-secondary">
-                Previously loaded hours
+                Saved hours
               </AppText>
             )}
           </View>
@@ -295,11 +299,10 @@ export default function BusinessVisitInfoContent({
 
       {/* Where it is, from the map down to what to look for */}
       <View className="overflow-hidden rounded-card border border-border-primary bg-surface">
-        {location && (
+        {location && !readOnly && (
           <BusinessVisitMapPreview
             businessId={businessId}
             location={location}
-            readOnly={readOnly}
           />
         )}
         <View className="px-4 py-3">
@@ -336,7 +339,7 @@ export default function BusinessVisitInfoContent({
         <LandmarksNearby landmarks={landmarks} />
       </View>
 
-      {!isOwnBusiness && (
+      {!isOwnBusiness && !readOnly && (
         <View className="mt-4">
           <AppText
             weight="semibold"
@@ -352,7 +355,7 @@ export default function BusinessVisitInfoContent({
                 label="Road Route"
                 accessibilityLabel="View road route"
                 onPress={onViewRoute}
-                disabled={readOnly || !onViewRoute}
+                disabled={!onViewRoute}
               />
 
               <TransportAction
@@ -360,7 +363,7 @@ export default function BusinessVisitInfoContent({
                 label="Jeepney"
                 accessibilityLabel="Open jeepney guide"
                 onPress={onJeepneyGuide}
-                disabled={readOnly || !onJeepneyGuide}
+                disabled={!onJeepneyGuide}
               />
 
               <TransportAction
@@ -368,7 +371,7 @@ export default function BusinessVisitInfoContent({
                 label="Book a ride"
                 accessibilityLabel="Choose a ride provider"
                 onPress={onRide}
-                disabled={readOnly || !onRide}
+                disabled={!onRide}
               />
             </View>
           )}

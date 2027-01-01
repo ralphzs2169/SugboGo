@@ -154,7 +154,6 @@ export default function OfflineBusinessDetailScreen({
           distance={null}
           distanceAccuracy={null}
           previewAsExplorer
-          sourceLabel="Saved device copy"
           extraBottomPadding={online && authenticated ? actionHeight + 32 : 0}
           detail={{
             source: "offline-pocket",

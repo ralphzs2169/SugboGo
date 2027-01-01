@@ -8,7 +8,7 @@ import useOfflineBusinessSnapshots from "@/features/offline-pockets/hooks/useOff
 import { OFFLINE_BUSINESS_SNAPSHOT_VERSION } from "@/features/offline-pockets/constants/offlinePockets.constants";
 import ErrorState from "@/shared/components/ErrorState";
 import Skeleton from "@/shared/components/Skeleton";
-import ReadOnlyBusinessProfile from "../components/business-profile/ReadOnlyBusinessProfile";
+import BusinessProfilePresentation from "../components/business-profile/BusinessProfilePresentation";
 import RecentExploreHeader from "../components/RecentExploreHeader";
 import useRecentExplore from "../hooks/useRecentExplore";
 import { isRecentExploreCurrent } from "../services/recentExplore.service";
@@ -17,7 +17,7 @@ import {
   RECENT_BUSINESS_LIMITS,
 } from "../services/recentBusinessDetails.service";
 
-/** Local detail only: deliberately never imports the live profile or its source hook. */
+/** Local detail only: the source is never live, so no live profile part is mounted. */
 export default function RecentExploreBusinessScreen({
   businessId,
 }: {
@@ -91,21 +91,32 @@ export default function RecentExploreBusinessScreen({
       : null);
   if (snapshot)
     return (
-      <ReadOnlyBusinessProfile
-        snapshot={snapshot}
-        availability={{
-          record: availability.get(businessId),
-          online: availability.online,
-          error: availability.error,
-          onRetry: () => void availability.refetch(),
-        }}
-        source={durable ? "offline-pocket" : "recent"}
-        localCoverUri={durable ? pocket.data?.covers?.[businessId] : undefined}
-        refreshing={false}
-        onGoBack={() => router.replace("/recent-explore")}
-        onRefresh={() => {
-          void detail.refetch();
-          if (pocket.ownerId) void pocket.refetch();
+      <BusinessProfilePresentation
+        businessId={businessId}
+        distance={null}
+        distanceAccuracy={null}
+        previewAsExplorer
+        onGoBack={() =>
+          router.canGoBack() ? router.back() : router.replace("/recent-explore")
+        }
+        detail={{
+          source: durable ? "offline-pocket" : "recent",
+          availability,
+          business: null,
+          snapshot,
+          localCoverUri: durable
+            ? pocket.data?.covers?.[businessId]
+            : undefined,
+          error: null,
+          denied: false,
+          isInitialLoading: false,
+          isLoading: false,
+          isFetching: false,
+          refetch: () =>
+            Promise.all([
+              detail.refetch(),
+              pocket.ownerId ? pocket.refetch() : null,
+            ]),
         }}
       />
     );

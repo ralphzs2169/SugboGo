@@ -12,6 +12,7 @@ import { useJourneyOriginStore } from "@/features/explore/stores/journeyOrigin.s
 import { formatJourneyDistance } from "@/features/explore/utils/directJourney.utils";
 import AppText from "@/shared/components/AppText";
 import Button from "@/shared/components/Button";
+import WarningNote from "@/shared/components/WarningNote";
 import { calculateDistanceInKm } from "@/shared/utils/distance.utils";
 
 import {
@@ -41,6 +42,29 @@ function SavedDirectJourneyHeading({
       </AppText>
     </View>
   );
+}
+
+/** Leads with the time and routes of a saved trip, whichever version saved it. */
+export function SavedJourneyHeading({
+  snapshot,
+}: {
+  snapshot: SavedJourneySnapshot;
+}) {
+  return snapshot.formatVersion === 2 ? (
+    <SavedTripSummary trip={snapshot.trip} prominent />
+  ) : (
+    <SavedDirectJourneyHeading snapshot={snapshot} />
+  );
+}
+
+/** Names where a saved trip starts, or its coordinates when the place had no name. */
+export function savedJourneyStart({ origin }: SavedJourneySnapshot) {
+  const isUnnamed = ["Current location", "Selected map location"].includes(
+    origin.label.trim(),
+  );
+  return isUnnamed
+    ? `${origin.latitude.toFixed(5)}, ${origin.longitude.toFixed(5)}`
+    : origin.label;
 }
 
 /** Lists the steps of a journey saved by an earlier version of the app. */
@@ -136,19 +160,7 @@ function SavedStatus({
           </AppText>
         </View>
       )}
-      {warning && (
-        <View className="flex-row items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5">
-          <MaterialCommunityIcons
-            name="alert-outline"
-            size={18}
-            color={theme.extends.colors.brand}
-            accessible={false}
-          />
-          <AppText className="min-w-0 flex-1 text-xs leading-5 text-text-primary">
-            {warning}
-          </AppText>
-        </View>
-      )}
+      {warning && <WarningNote>{warning}</WarningNote>}
     </View>
   );
 }
@@ -166,13 +178,7 @@ export default function SavedJourneyDetail({
 }) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { business, origin } = snapshot;
-  const startsAtUnnamedPlace = [
-    "Current location",
-    "Selected map location",
-  ].includes(origin.label.trim());
-  const start = startsAtUnnamedPlace
-    ? `${origin.latitude.toFixed(5)}, ${origin.longitude.toFixed(5)}`
-    : origin.label;
+  const start = savedJourneyStart(snapshot);
 
   /** Search again from the saved start, so that the live guide shows the same trip. */
   function openLiveGuide() {
@@ -212,11 +218,7 @@ export default function SavedJourneyDetail({
           >
             From {start}
           </AppText>
-          {snapshot.formatVersion === 2 ? (
-            <SavedTripSummary trip={snapshot.trip} prominent />
-          ) : (
-            <SavedDirectJourneyHeading snapshot={snapshot} />
-          )}
+          <SavedJourneyHeading snapshot={snapshot} />
           <SavedStatus
             savedAt={snapshot.savedAt}
             isUnavailable={isUnavailable}
