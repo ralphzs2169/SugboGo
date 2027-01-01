@@ -101,6 +101,17 @@ function rideCodes(ride: ItineraryRide) {
   return [ride.route_code, ...(ride.alternative_route_codes ?? [])];
 }
 
+/** Prepare the passenger for a route that leaves the line on the map. */
+function otherStreetsNote(ride: ItineraryRide) {
+  const codes = ride.other_street_route_codes ?? [];
+  if (!codes.length) return null;
+  const names =
+    codes.length === 1
+      ? codes[0]
+      : `${codes.slice(0, -1).join(", ")} and ${codes[codes.length - 1]}`;
+  return `${names} ${codes.length === 1 ? "takes" : "take"} other streets to the same stop`;
+}
+
 /** Keep required source credits with their location instead of repeating a landmark list. */
 function LandmarkCredit({ accesses }: { accesses: ItineraryAccess[] }) {
   const landmarks = accesses.flatMap((access) =>
@@ -167,6 +178,31 @@ function OpenStreetMapCredit({
     >
       {label[0].toUpperCase() + label.slice(1)} © OpenStreetMap contributors
     </AppText>
+  );
+}
+
+/** A step is a button only where something responds to it, such as the map. */
+function StepButton({
+  onPress,
+  label,
+  selected,
+  children,
+}: {
+  onPress?: () => void;
+  label?: string;
+  selected: boolean;
+  children: ReactNode;
+}) {
+  if (!onPress) return <View>{children}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+    >
+      {children}
+    </Pressable>
   );
 }
 
@@ -392,10 +428,12 @@ export function JourneyTimeline({
     <View>
       <TimelineRow color="#9CA3AF" selected={isSelected("access")}>
         <View onLayout={onFirstStepLayout}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: isSelected("access") }}
-            onPress={() => onSelectAccess?.({ kind: "access", index: 0 })}
+          <StepButton
+            selected={isSelected("access")}
+            onPress={
+              onSelectAccess &&
+              (() => onSelectAccess({ kind: "access", index: 0 }))
+            }
           >
             <AppText weight="bold" className="text-sm">
               Walk to {spotDestination(first.boarding, "the boarding spot")}
@@ -407,7 +445,7 @@ export function JourneyTimeline({
                 spotContext(first.boarding),
               )}
             </AppText>
-          </Pressable>
+          </StepButton>
           <DirectionsLink
             walk={detail.access_walk}
             path={walkingPaths[0]}
@@ -452,6 +490,7 @@ export function JourneyTimeline({
           afterRide,
         );
         const heading = rideHeading(ride);
+        const otherStreets = otherStreetsNote(ride);
         // The summary above the steps already shows the distance of a single ride.
         const rideFacts = joinFacts(
           detail.ride_legs.length > 1
@@ -478,11 +517,10 @@ export function JourneyTimeline({
               selected={isSelected("ride", index)}
               testID={`solid-ride-${index}`}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Ride ${formatRouteChoices(codes)}${heading ? ` toward ${heading}` : ""}. Show this ride on the map`}
-                accessibilityState={{ selected: isSelected("ride", index) }}
-                onPress={() => onSelectRide?.(index)}
+              <StepButton
+                label={`Ride ${formatRouteChoices(codes)}${heading ? ` toward ${heading}` : ""}.${otherStreets ? ` ${otherStreets}.` : ""} Show this ride on the map`}
+                selected={isSelected("ride", index)}
+                onPress={onSelectRide && (() => onSelectRide(index))}
               >
                 <View className="flex-row flex-wrap items-center gap-2">
                   <AppText weight="bold" className="text-sm">
@@ -512,7 +550,12 @@ export function JourneyTimeline({
                     {rideFacts}
                   </AppText>
                 )}
-              </Pressable>
+                {otherStreets && (
+                  <AppText className="mt-1 text-xs leading-5 text-text-secondary">
+                    {otherStreets}
+                  </AppText>
+                )}
+              </StepButton>
               {/* Kept apart from the ride's button so that screen readers can open it. */}
               <PassingLandmarks ride={ride} />
               {(ride.boarding.permission === "prohibited" ||
@@ -536,12 +579,9 @@ export function JourneyTimeline({
                 reportPosition();
               }}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  selected: isSelected(step.kind, step.index),
-                }}
-                onPress={() => onSelectAccess?.(step)}
+              <StepButton
+                selected={isSelected(step.kind, step.index)}
+                onPress={onSelectAccess && (() => onSelectAccess(step))}
               >
                 <AppText weight="bold" className="text-sm">
                   {sameSpot ? "Transfer" : "Get off"}{" "}
@@ -563,7 +603,7 @@ export function JourneyTimeline({
                     {facts}
                   </AppText>
                 )}
-              </Pressable>
+              </StepButton>
               <DirectionsLink
                 walk={walk}
                 path={walkingPaths[index + 1]}

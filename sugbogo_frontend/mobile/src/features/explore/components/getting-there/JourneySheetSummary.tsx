@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 import AppText from "@/shared/components/AppText";
@@ -18,12 +19,15 @@ export default function JourneySheetSummary({
   expanded,
   onToggle,
   onLayout,
+  action,
 }: {
   detail: ItineraryDetail;
   totals: ReturnType<typeof totalsWithPaths>;
   expanded: boolean;
   onToggle: () => void;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Kept beside the summary, because a button inside another is hard to reach. */
+  action?: ReactNode;
 }) {
   const { transfer_count, ride_legs } = detail;
   const ride = `${formatJourneyDistance(totals.ride_distance_meters)} ride`;
@@ -54,38 +58,54 @@ export default function JourneySheetSummary({
   );
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${timeNote ? `${timeNote}. ` : ""}${routes}. ${facts}. ${expanded ? "Hide" : "Show"} journey steps`}
-      accessibilityState={{ expanded }}
-      onPress={onToggle}
+    <View
       onLayout={onLayout}
-      className="cursor-pointer border-b border-border-primary px-5 pb-3"
+      className="flex-row items-center border-b border-border-primary px-5 pb-3"
     >
-      <View className="flex-row items-center justify-between gap-3">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${timeNote ? `${timeNote}. ` : ""}${routes}. ${facts}. ${expanded ? "Hide" : "Show"} journey steps`}
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        className="min-w-0 flex-1 cursor-pointer"
+      >
+        <View className="flex-row items-center justify-between gap-3">
+          <AppText
+            weight="bold"
+            className={expanded ? "text-base" : "min-w-0 flex-1 text-base"}
+          >
+            {title}
+          </AppText>
+          {/* One row leaves more of the open sheet for the steps. */}
+          {expanded && <View className="min-w-0 flex-1">{badges}</View>}
+        </View>
+        {timeNote && !expanded && (
+          <AppText className="text-xs text-text-secondary">{timeNote}</AppText>
+        )}
+        {!expanded && <View className="mt-2">{badges}</View>}
         <AppText
-          weight="bold"
-          className={expanded ? "text-base" : "min-w-0 flex-1 text-base"}
+          className={`${expanded ? "mt-1" : "mt-2"} text-xs text-text-secondary`}
         >
-          {title}
+          {facts}
         </AppText>
-        {/* One row leaves more of the open sheet for the steps. */}
-        {expanded && <View className="min-w-0 flex-1">{badges}</View>}
+      </Pressable>
+      {action}
+      {/* The summary already says this to screen readers. */}
+      <Pressable
+        onPress={onToggle}
+        // Stays off the action beside it.
+        hitSlop={{ top: 12, bottom: 12, right: 12 }}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="cursor-pointer"
+      >
         <MaterialCommunityIcons
           name={expanded ? "chevron-down" : "chevron-up"}
           size={24}
           color={theme.extends.colors.text.secondary}
         />
-      </View>
-      {timeNote && !expanded && (
-        <AppText className="text-xs text-text-secondary">{timeNote}</AppText>
-      )}
-      {!expanded && <View className="mt-2">{badges}</View>}
-      <AppText
-        className={`${expanded ? "mt-1" : "mt-2"} text-xs text-text-secondary`}
-      >
-        {facts}
-      </AppText>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }

@@ -5,6 +5,10 @@ import { useCallback, useEffect, useReducer, useState } from "react";
 export const USER_LOCATION_QUERY_KEY = ["user-location"] as const;
 const LOCATION_ACQUISITION_QUERY_KEY = ["user-location-acquisition"] as const;
 export const RECENT_LOCATION_MAX_AGE_MS = 2 * 60_000;
+/** Indoors, the phone can search for a signal without ever reporting a failure. */
+export const LOCATION_TIMEOUT_MS = 20_000;
+/** A less accurate location can be on another street. */
+export const PRECISE_LOCATION_METERS = 100;
 
 type LocationMode = "current" | "recent" | "cached";
 
@@ -33,6 +37,33 @@ function isRecent(location: Location.LocationObject) {
   return age >= 0 && age < RECENT_LOCATION_MAX_AGE_MS;
 }
 
+/**
+ * Read a new location, or use a recent and precise one when the signal is too weak.
+ *
+ * Expo offers no timeout, so a late result is ignored instead of cancelled.
+ */
+async function readCurrentPosition() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), LOCATION_TIMEOUT_MS);
+  });
+  try {
+    const location =
+      (await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        timeout,
+      ])) ??
+      (await Location.getLastKnownPositionAsync({
+        maxAge: RECENT_LOCATION_MAX_AGE_MS,
+        requiredAccuracy: PRECISE_LOCATION_METERS,
+      }));
+    if (!location) throw new Error("Finding the location took too long.");
+    return location;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function requestCurrentLocation(): Promise<UserLocationResult> {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
@@ -45,9 +76,7 @@ async function requestCurrentLocation(): Promise<UserLocationResult> {
       };
     }
 
-    const location = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
+    const location = await readCurrentPosition();
 
     return {
       status: "available",

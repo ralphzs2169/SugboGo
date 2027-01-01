@@ -26,12 +26,98 @@ import Skeleton from "@/shared/components/Skeleton";
 import ConfirmModal from "@/shared/components/modals/ConfirmModal";
 import { calculateDistanceInKm } from "@/shared/utils/distance.utils";
 
+import {
+  SavedTripSteps,
+  SavedTripSummary,
+} from "../components/SavedTripGuidance";
 import useSavedJourneys from "../hooks/useSavedJourneys";
 import { deleteSavedJourney } from "../services/savedJourneys.service";
 import {
   needsJourneyReview,
+  type SavedDirectJourneySnapshot,
   type SavedJourneyListItem,
 } from "../utils/savedJourney.utils";
+
+/** Names the route of a journey saved by an earlier version of the app. */
+function SavedDirectJourneyHeading({
+  snapshot,
+}: {
+  snapshot: SavedDirectJourneySnapshot;
+}) {
+  return (
+    <>
+      <View className="flex-row items-center gap-2 self-start rounded-lg bg-brand px-2.5 py-2">
+        <MaterialCommunityIcons
+          name="bus"
+          size={15}
+          color="#FFFFFF"
+          accessible={false}
+        />
+        <AppText weight="superbold" className="text-base text-white">
+          {snapshot.journey.jeepney_route_code}
+        </AppText>
+      </View>
+      <AppText
+        weight="semibold"
+        className="text-sm leading-5 text-text-primary"
+      >
+        {snapshot.journey.route_variant.origin.name} →{" "}
+        {snapshot.journey.route_variant.destination.name}
+      </AppText>
+    </>
+  );
+}
+
+/** Lists the steps of a journey saved by an earlier version of the app. */
+function SavedDirectJourneySteps({
+  snapshot,
+}: {
+  snapshot: SavedDirectJourneySnapshot;
+}) {
+  return (
+    <>
+      <JourneyStep
+        number={1}
+        variant="origin"
+        title={`Board at ${snapshot.journey.boarding_transit_point.name}`}
+        detail={`${formatJourneyDistance(
+          calculateDistanceInKm(
+            snapshot.origin.latitude,
+            snapshot.origin.longitude,
+            snapshot.journey.boarding_transit_point.latitude,
+            snapshot.journey.boarding_transit_point.longitude,
+          ) * 1000,
+        )} from saved starting point`}
+      />
+      <JourneyStep
+        number={2}
+        icon="bus"
+        title={`Take ${snapshot.journey.jeepney_route_code}`}
+        detail={`Toward ${snapshot.journey.route_variant.destination.name} · ${formatJourneyDistance(snapshot.journey.ride.approximate_distance_meters)} ride`}
+      />
+      <JourneyStep
+        number={3}
+        variant="destination"
+        title={`Get off at ${snapshot.journey.alighting_transit_point.name}`}
+        detail={`${formatJourneyDistance(
+          calculateDistanceInKm(
+            snapshot.journey.alighting_transit_point.latitude,
+            snapshot.journey.alighting_transit_point.longitude,
+            snapshot.journey.business_location.latitude,
+            snapshot.journey.business_location.longitude,
+          ) * 1000,
+        )} from ${snapshot.business.name}`}
+        supportingLabel="Nearby landmark"
+        supportingText={snapshot.journey.landmark_context?.name}
+        isLast
+      />
+      <AppText className="mt-4 border-t border-border-primary/60 pt-3 text-xs leading-5 text-text-tertiary">
+        Access distances are straight-line estimates from your saved starting
+        point.
+      </AppText>
+    </>
+  );
+}
 
 /** Provides local-only saved guidance without depending on maps, GPS, or authenticated APIs. */
 export default function OfflineRoutesScreen({
@@ -145,24 +231,11 @@ export default function OfflineRoutesScreen({
               <AppText weight="bold" className="text-lg text-text-primary">
                 {snapshot.business.name}
               </AppText>
-              <View className="flex-row items-center gap-2 self-start rounded-lg bg-brand px-2.5 py-2">
-                <MaterialCommunityIcons
-                  name="bus"
-                  size={15}
-                  color="#FFFFFF"
-                  accessible={false}
-                />
-                <AppText weight="superbold" className="text-base text-white">
-                  {snapshot.journey.jeepney_route_code}
-                </AppText>
-              </View>
-              <AppText
-                weight="semibold"
-                className="text-sm leading-5 text-text-primary"
-              >
-                {snapshot.journey.route_variant.origin.name} →{" "}
-                {snapshot.journey.route_variant.destination.name}
-              </AppText>
+              {snapshot.formatVersion === 2 ? (
+                <SavedTripSummary trip={snapshot.trip} />
+              ) : (
+                <SavedDirectJourneyHeading snapshot={snapshot} />
+              )}
             </View>
             <View className="flex-row items-start gap-3 rounded-xl bg-surface-muted p-4">
               <MaterialCommunityIcons
@@ -201,49 +274,20 @@ export default function OfflineRoutesScreen({
               >
                 How to get there
               </AppText>
-              <JourneyStep
-                number={1}
-                variant="origin"
-                title={`Board at ${snapshot.journey.boarding_transit_point.name}`}
-                detail={`${formatJourneyDistance(
-                  calculateDistanceInKm(
-                    snapshot.origin.latitude,
-                    snapshot.origin.longitude,
-                    snapshot.journey.boarding_transit_point.latitude,
-                    snapshot.journey.boarding_transit_point.longitude,
-                  ) * 1000,
-                )} from saved starting point`}
-              />
-              <JourneyStep
-                number={2}
-                icon="bus"
-                title={`Take ${snapshot.journey.jeepney_route_code}`}
-                detail={`Toward ${snapshot.journey.route_variant.destination.name} · ${formatJourneyDistance(snapshot.journey.ride.approximate_distance_meters)} ride`}
-              />
-              <JourneyStep
-                number={3}
-                variant="destination"
-                title={`Get off at ${snapshot.journey.alighting_transit_point.name}`}
-                detail={`${formatJourneyDistance(
-                  calculateDistanceInKm(
-                    snapshot.journey.alighting_transit_point.latitude,
-                    snapshot.journey.alighting_transit_point.longitude,
-                    snapshot.journey.business_location.latitude,
-                    snapshot.journey.business_location.longitude,
-                  ) * 1000,
-                )} from ${snapshot.business.name}`}
-                supportingLabel="Nearby landmark"
-                supportingText={snapshot.journey.landmark_context?.name}
-                isLast
-              />
-              <AppText className="mt-4 border-t border-border-primary/60 pt-3 text-xs leading-5 text-text-tertiary">
-                Access distances are straight-line estimates from your saved
-                starting point.
-              </AppText>
+              {snapshot.formatVersion === 2 ? (
+                <SavedTripSteps
+                  trip={snapshot.trip}
+                  destinationName={snapshot.business.name}
+                />
+              ) : (
+                <SavedDirectJourneySteps snapshot={snapshot} />
+              )}
             </View>
-            <ArrivalLandmarkGuidance
-              landmark={snapshot.journey.arrival_landmark}
-            />
+            {snapshot.formatVersion === 1 && (
+              <ArrivalLandmarkGuidance
+                landmark={snapshot.journey.arrival_landmark}
+              />
+            )}
             <MerchantAccessDirections
               directions={snapshot.business.access_directions}
               presentation="inline"
@@ -321,8 +365,8 @@ export default function OfflineRoutesScreen({
                 No saved journeys
               </AppText>
               <AppText className="mt-2 text-center text-sm leading-6 text-text-secondary">
-                Open jeepney guidance while online and choose Save offline to
-                keep it for your next trip.
+                Open jeepney guidance while online and choose Save to keep it
+                for your next trip.
               </AppText>
             </View>
           }
@@ -350,11 +394,13 @@ export default function OfflineRoutesScreen({
                   availability.get(item.snapshot.business.id)?.state ===
                     "unavailable" && (
                     <AppText className="text-sm text-text-secondary">
-                      Destination currently unavailable � Saved guidance
+                      Destination currently unavailable · Saved guidance
                       preserved
                     </AppText>
                   )}
-                {item.snapshot ? (
+                {item.snapshot?.formatVersion === 2 ? (
+                  <SavedTripSummary trip={item.snapshot.trip} />
+                ) : item.snapshot ? (
                   <View className="flex-row items-center gap-3">
                     <View className="flex-row items-center gap-1.5 rounded-lg bg-brand px-2.5 py-2">
                       <MaterialCommunityIcons

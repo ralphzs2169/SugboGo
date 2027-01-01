@@ -1,6 +1,6 @@
-import type { SavedJourneySnapshot } from "../savedJourney.utils";
+import type { SavedDirectJourneySnapshot } from "../savedJourney.utils";
 
-export const snapshot: SavedJourneySnapshot = {
+export const snapshot: SavedDirectJourneySnapshot = {
   formatVersion: 1,
   savedAt: "2026-10-14T01:00:00.000Z",
   business: { id: 21, name: "Fixture destination" },

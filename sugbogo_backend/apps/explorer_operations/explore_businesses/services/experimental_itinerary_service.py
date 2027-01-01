@@ -60,7 +60,11 @@ from apps.transit.services.place_name_service import (
 )
 from apps.transit.services.prepared_route_service import prepared_route, usable_route_geometries
 from apps.transit.services.published_transit_read import PublishedTransitRead
-from apps.transit.services.ride_landmark_service import choose_ride_heading, choose_ride_landmarks
+from apps.transit.services.ride_landmark_service import (
+    choose_ride_heading,
+    choose_ride_landmarks,
+    takes_other_streets,
+)
 from apps.transit.services.route_connection_service import (
     RouteConnection,
     TransferValidationStatus,
@@ -92,8 +96,10 @@ SHORT_WALK_MINUTES = 5.0
 WORTHWHILE_RIDE_METERS = SHORT_WALK_MINUTES * WALKING_METERS_PER_MINUTE
 # Shorter walks end within sight of the spot. The app uses the same limit.
 GUIDED_WALK_METERS = 50.0
-# Longer walks are not worth measuring, because a trip would not suggest them.
-MAXIMUM_WALK_METERS = 2000.0
+# Nearly every walk is within this distance, and a short limit keeps searches fast.
+USUAL_WALK_METERS = 2000.0
+# A river, a highway or a closed area can turn a short gap into a long walk. Measure those separately.
+LONGEST_WALK_METERS = 10_000.0
 WALKING_PROVIDER_FAILURES = (
     GoogleWalkingStatus.TIMEOUT,
     GoogleWalkingStatus.QUOTA_OR_BILLING,
@@ -262,17 +268,25 @@ class _Walks:
         self._network = walking_network()
         self._reaches = {}
 
-    def reach(self, point):
+    def reach(self, point, limit=USUAL_WALK_METERS):
         """Return every walk from a point, or None when no mapped street is close."""
-        if point.coords not in self._reaches:
-            self._reaches[point.coords] = self._network.reach(*point.coords, MAXIMUM_WALK_METERS)
-        return self._reaches[point.coords]
+        key = point.coords, limit
+        if key not in self._reaches:
+            self._reaches[key] = self._network.reach(*point.coords, limit)
+        return self._reaches[key]
 
     def _closest_reach(self, start, end):
         """Reuse one measurement around each end of the trip, because streets are walkable both ways."""
-        if end == self.destination:
-            return self.reach(end), start
-        return self.reach(start), end
+        center, other = (end, start) if end == self.destination else (start, end)
+        reach = self.reach(center)
+        # Walking the whole trip is suggested only when it is short, so it needs no longer measurement.
+        if (
+            reach
+            and not (start == self.origin and end == self.destination)
+            and reach.meters_to(*other.coords) == math.inf
+        ):
+            reach = self.reach(center, LONGEST_WALK_METERS)
+        return reach, other
 
     def meters(self, start, end, straight_meters):
         """Return the walking distance used for trip times."""
@@ -286,7 +300,7 @@ class _Walks:
         meters = reach.meters_to(*other.coords) if reach else None
         if meters is None:
             return estimate
-        return max(MAXIMUM_WALK_METERS, estimate) if meters == math.inf else meters
+        return max(reach.maximum_meters, estimate) if meters == math.inf else meters
 
     def walk(self, start, end, straight_meters):
         """Return the distance with the path to draw. The app asks Google when there is no path."""
@@ -790,6 +804,18 @@ def _ride_headings(journey, *, alternatives, variants, spot_names):
     return headings
 
 
+def _other_street_codes(journey, *, alternatives, variants):
+    """List each ride's interchangeable routes that leave the streets drawn on the map."""
+    return [
+        [
+            variants[variant_id].code
+            for variant_id in others
+            if takes_other_streets(leg.ride_geometry.coords, variants[variant_id].geometry.coords)
+        ]
+        for leg, others in zip(journey.ride_legs, alternatives, strict=True)
+    ]
+
+
 def _walk_token(walk, *, business_id, user_id):
     """Sign one walk's endpoints so that its path can be requested later, or return None."""
     if (
@@ -1192,6 +1218,9 @@ class ExperimentalItineraryService:
                 for walk in result.walks
             ],
             "alternatives": alternatives,
+            "other_street_codes": _other_street_codes(
+                journey, alternatives=alternatives, variants=variants,
+            ),
             "ride_landmarks": _ride_landmarks(
                 journey, alternatives=alternatives, variants=variants, spot_names=spot_names,
             ),

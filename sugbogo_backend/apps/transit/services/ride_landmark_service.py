@@ -38,6 +38,7 @@ ROUTE_END_RADIUS_METERS = 250.0
 HEADING_NAMES = {
     "Archdiocesan Museum of Cebu": "Cebu Cathedral",
     "Jy Square Centre": "JY Square",
+    "JY Supermarket": "JY Square",
     "Plaza Housing Chapel": "Plaza Housing",
 }
 # Places that name the end of a route better than a barangay hall or school that it passes before.
@@ -46,6 +47,10 @@ ROUTE_END_PLACES = {"Jy Square Centre", "Mabolo Parish"}
 HIDDEN_HEADINGS = {"Museo Sugbo"}
 # Interchangeable routes pass within 75 meters of the same spots.
 _SAME_SPOT_METERS = 80.0
+# Mapped lines on the same street can be this far apart, so only a larger gap means another street.
+_SAME_STREET_METERS = 60.0
+# A shorter detour, such as around one block, does not worry a passenger.
+_OTHER_STREETS_METERS = 200.0
 # A stop beside a building is rarely level with the middle of it.
 _AT_STOP_METERS = 20.0
 _SAMPLE_METERS = 15.0
@@ -81,8 +86,9 @@ class _Pass:
 class _Line:
     """A ride as evenly spaced points, which makes distances to many buildings simple."""
 
-    def __init__(self, coordinates):
-        self._origin = coordinates[0]
+    def __init__(self, coordinates, origin=None):
+        # Lines need the same origin before their samples can be compared.
+        self._origin = origin or coordinates[0]
         self.start, self.end = (tuple(coordinates[index][:2]) for index in (0, -1))
         vertices = [planar_offset(*coordinate[:2], *self._origin[:2]) for coordinate in coordinates]
         self.samples = [(0.0, *vertices[0])]
@@ -131,14 +137,24 @@ class _Line:
             if (distance := math.dist((x, y), spot)) <= _SAME_SPOT_METERS
         ]
 
-    def find_ride_end(self, ride):
-        """Return where a route reaches the end of a ride, or None when it does not serve the ride."""
+    def is_near(self, x, y, meters):
+        """Report whether the line passes within a short distance of a sample of another line."""
+        column, row = self._cell(x, y)
+        return any(
+            math.dist((x, y), sample[1:]) <= meters
+            for across in (-1, 0, 1)
+            for up in (-1, 0, 1)
+            for sample in self._cells.get((column + across, row + up), ())
+        )
+
+    def find_ride(self, ride):
+        """Return where a route starts and ends a ride, or None when it does not serve the ride."""
         boardings = self._samples_near(*ride.start)
         alightings = self._samples_near(*ride.end)
         # A route can pass the same spot twice, so compare the length of the ride too.
         return min(
             (
-                (abs(end - start - ride.length) + from_start + from_end, end)
+                (abs(end - start - ride.length) + from_start + from_end, (start, end))
                 for start, from_start in boardings
                 for end, from_end in alightings
                 if start < end
@@ -263,9 +279,10 @@ def choose_ride_landmarks(
 
 def _places_ahead(line, ride):
     """Rank the places that a jeepney still reaches after the ride ends. A lower value is better."""
-    stop = line.find_ride_end(ride)
-    if stop is None:
+    found_ride = line.find_ride(ride)
+    if found_ride is None:
         return {}
+    _, stop = found_ride
     ahead = {}
     _, landmarks = place_indexes()
     # A route can end away from every large building, so fall back to a smaller place at its end.
@@ -286,6 +303,24 @@ def _places_ahead(line, ride):
         value = (preference, place.rank, remaining)
         ahead[place.name] = min(value, ahead.get(place.name, value))
     return ahead
+
+
+def takes_other_streets(
+    ride_coordinates: Sequence[Sequence[float]],
+    route: Sequence[Sequence[float]],
+) -> bool:
+    """Report whether an interchangeable route leaves the ride's streets before the same drop-off."""
+    ride = _Line(ride_coordinates)
+    line = _Line(route, origin=ride_coordinates[0])
+    found_ride = line.find_ride(ride)
+    if found_ride is None:
+        return False
+    start, end = found_ride
+    apart = sum(
+        start <= at <= end and not ride.is_near(x, y, _SAME_STREET_METERS)
+        for at, x, y in line.samples
+    )
+    return apart * _SAMPLE_METERS >= _OTHER_STREETS_METERS
 
 
 def choose_ride_heading(

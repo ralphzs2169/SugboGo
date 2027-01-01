@@ -1030,12 +1030,11 @@ it("offers interchangeable routes on one card and in the journey steps", async (
     detail,
   });
   const screen = await renderDetail();
-  expect(
-    await screen.findByRole("button", {
-      name: /^Ride J1, 04C or 04I toward Town Market\./,
-    }),
-  ).toBeTruthy();
-  expect(screen.getByText("Toward Town Market")).toBeTruthy();
+  expect(await screen.findByText("Toward Town Market")).toBeTruthy();
+  for (const code of ["J1", "04C", "04I"])
+    expect(screen.getByText(code)).toBeTruthy();
+  // This screen has no map, so a ride must not look like a button to screen readers.
+  expect(screen.queryByRole("button", { name: /^Ride J1/ })).toBeNull();
   expect(screen.getByText("1.0 km · Take whichever comes first")).toBeTruthy();
 });
 
@@ -1375,6 +1374,70 @@ describe("route details on the map", () => {
       );
   const openSteps = (screen: Screen) =>
     fireEvent.press(screen.getByRole("button", { name: /Show journey steps/ }));
+
+  it("moves once more when the camera stops before the destination is clear", async () => {
+    const screen = await openMap();
+    await openSteps(screen);
+    const map = screen.getByTestId("experimental-itinerary-map");
+    const stop = (isGesture = false) =>
+      fireEvent(map, "onRegionChangeComplete", {}, { isGesture });
+    const select = async () => {
+      mockFit.mockClear();
+      await fireEvent.press(
+        screen.getAllByText("Get off at the suggested spot").at(-1)!,
+      );
+      await waitFor(() => expect(mockFit).toHaveBeenCalledTimes(1));
+    };
+    // The zoom places the walk far above the card until the map moves again.
+    mockZoom = 20;
+    try {
+      await select();
+      await stop();
+      await waitFor(() => expect(mockFit).toHaveBeenCalledTimes(2));
+      expect(mockFit.mock.calls[1][0]).toEqual(mockFit.mock.calls[0][0]);
+      expect(mockFit.mock.calls[1][1].animated).toBe(false);
+      // It never repeats, even when the second move does not help.
+      await stop();
+      expect(mockFit).toHaveBeenCalledTimes(2);
+
+      await fireEvent.press(screen.getByRole("button", { name: /^Ride J1\./ }));
+      await waitFor(() => expect(mockFit).toHaveBeenCalledTimes(3));
+      await stop(true);
+      await stop();
+      expect(mockFit).toHaveBeenCalledTimes(3);
+    } finally {
+      mockZoom = 1;
+    }
+  });
+
+  it("names the routes that take other streets", async () => {
+    const screen = await openMap((detail) => {
+      detail.ride_legs[0].alternative_route_codes = ["J7", "J8"];
+      detail.ride_legs[0].other_street_route_codes = ["J7", "J8"];
+    });
+    await openSteps(screen);
+    expect(
+      screen.getByText("J7 and J8 take other streets to the same stop"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: /^Ride J1, J7 or J8\. J7 and J8 take other streets/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("offers to save the trip beside its summary", async () => {
+    const screen = await openMap();
+    expect(
+      screen.getByRole("button", { name: "Save journey offline" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Save")).toBeTruthy();
+    await openSteps(screen);
+    expect(screen.queryByText("Save")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Save journey offline" }),
+    ).toBeTruthy();
+  });
 
   it("highlights a ride by fading the others and labeling both ends", async () => {
     const screen = await openMap();

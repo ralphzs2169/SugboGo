@@ -11,7 +11,11 @@ from apps.transit.services.place_name_service import (
     RideLandmarkPlace,
     ride_landmark_places,
 )
-from apps.transit.services.ride_landmark_service import choose_ride_heading, choose_ride_landmarks
+from apps.transit.services.ride_landmark_service import (
+    choose_ride_heading,
+    choose_ride_landmarks,
+    takes_other_streets,
+)
 
 # One kilometer east at the latitude of these routes.
 KILOMETER = 1000 / (111_320 * 0.98384)
@@ -160,6 +164,7 @@ class RideHeadingTests(SimpleTestCase):
         school = place("End School", 9.9, rank=3)
         self.assertEqual(self._choose(school, end_places=[square]), "JY Square")
         self.assertEqual(self._choose(school, place("Mall", 9), end_places=[square]), "Mall")
+        self.assertEqual(self._choose(place("JY Supermarket", 9.9)), "JY Square")
         self.assertEqual(self._choose(place("Museo Sugbo", 9.9), place("Town Hall", 9, rank=2)), "Town Hall")
 
     def test_interchangeable_routes_share_one_place(self):
@@ -180,3 +185,28 @@ class RideHeadingTests(SimpleTestCase):
     def test_the_boarding_landmark_does_not_name_the_direction(self):
         places = [place("Plaza Mall", 9.9), place("School", 9.5, rank=3)]
         self.assertEqual(self._choose(*places, excluded_names={"PLAZA MALL"}), "School")
+
+
+class OtherStreetsTests(SimpleTestCase):
+    """Use a two-kilometer ride in the middle of a longer route."""
+
+    ride = [at(1), at(3)]
+
+    def test_a_route_on_another_street_is_reported(self):
+        detour = [at(0), at(1.5), at(1.5, 120), at(2.5, 120), at(2.5), at(5)]
+        self.assertTrue(takes_other_streets(self.ride, detour))
+
+    def test_the_same_street_or_a_short_detour_is_not_reported(self):
+        for name, route in {
+            "same street": [at(0, 20), at(5, 20)],
+            "one block": [at(0), at(2), at(2, 80), at(2.1, 80), at(2.1), at(5)],
+        }.items():
+            with self.subTest(name):
+                self.assertFalse(takes_other_streets(self.ride, route))
+
+    def test_streets_outside_the_ride_do_not_matter(self):
+        route = [at(0, 2000), at(0.9, 2000), at(0.9), at(3.1), at(3.1, 2000)]
+        self.assertFalse(takes_other_streets(self.ride, route))
+
+    def test_a_route_that_does_not_serve_the_ride_is_not_reported(self):
+        self.assertFalse(takes_other_streets(self.ride, [at(5), at(0)]))

@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { useAuthStore } from "@/features/auth/store/auth.store";
 import { saveJourney } from "../../services/savedJourneys.service";
 import { snapshot } from "../../utils/__tests__/savedJourney.fixture";
+import { tripDetail } from "../../utils/__tests__/savedTrip.fixture";
 import SaveOfflineJourneyButton from "../SaveOfflineJourneyButton";
 
 jest.mock("../../services/savedJourneys.service", () => ({
@@ -82,6 +83,34 @@ describe("explicit offline save", () => {
     );
     await act(async () => finish("21:8:2:4"));
     await firstPress;
+    await screen.unmount();
+  });
+
+  it("saves a trip with transfers, and shows only the icon in a tight row", async () => {
+    (saveJourney as jest.Mock).mockResolvedValue("21:trip:8");
+    const screen = await render(
+      <SaveOfflineJourneyButton
+        businessId={21}
+        businessName={snapshot.business.name}
+        trip={tripDetail}
+        origin={snapshot.origin}
+        compact
+      />,
+    );
+    expect(screen.queryByText("Save")).toBeNull();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Save journey offline" }),
+    );
+    const saved = jest.mocked(saveJourney).mock.calls[0][0];
+    expect(saved).toMatchObject({
+      formatVersion: 2,
+      origin: snapshot.origin,
+      trip: { transfer_count: 1, ride_legs: [{ route_code: "04D" }, {}] },
+    });
+    expect(saved).not.toHaveProperty("journey");
+    expect(
+      screen.getByRole("button", { name: "Journey saved offline" }),
+    ).toBeTruthy();
     await screen.unmount();
   });
 

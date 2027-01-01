@@ -320,6 +320,7 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "geometry_revision": variants[leg.variant_id].revision,
                 "route_code": leg.jeepney_route_code,
                 "alternative_route_codes": [variants[variant_id].code for variant_id in alternatives],
+                "other_street_route_codes": other_street_codes,
                 "route_alignment_status": variants[leg.variant_id].alignment_status,
                 "route_provenance": variants[leg.variant_id].provenance,
                 "direction": {
@@ -334,10 +335,11 @@ class ItineraryDetailSerializer(ItineraryContextSerializer):
                 "get_ready_landmark": _ride_landmark(landmarks.get_ready),
                 "heading_landmark": heading,
             }
-            for leg, access, alternatives, landmarks, heading in zip(
+            for leg, access, alternatives, other_street_codes, landmarks, heading in zip(
                 result.journey.ride_legs,
                 result.ride_access,
                 value["alternatives"],
+                value["other_street_codes"],
                 value["ride_landmarks"],
                 value["ride_headings"],
                 strict=True,

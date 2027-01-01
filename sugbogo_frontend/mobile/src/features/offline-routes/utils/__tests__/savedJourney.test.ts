@@ -18,9 +18,9 @@ describe("saved journey validation", () => {
       ...snapshot,
       journey: { ...snapshot.journey, arrival_landmark: landmark },
     };
-    expect(
-      parseSavedJourney(JSON.stringify(saved))?.journey.arrival_landmark,
-    ).toEqual(landmark);
+    expect(parseSavedJourney(JSON.stringify(saved))).toMatchObject({
+      journey: { arrival_landmark: landmark },
+    });
     expect(parseSavedJourney(JSON.stringify(snapshot))).not.toBeNull();
     expect(savedJourneyKey(saved)).toBe(savedJourneyKey(snapshot));
     expect(

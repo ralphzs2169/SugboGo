@@ -112,6 +112,8 @@ export default function ItineraryJourneyScreen({
           destinationName={business?.business_name ?? selected.destinationName}
           destinationPhotoUrl={business?.display_cover_photo_url}
           startsAtCurrentLocation={origin?.type !== "selected"}
+          originLabel={origin?.type === "selected" ? origin.label : undefined}
+          accessDirections={business?.access_directions}
         />
       ) : (
         <>

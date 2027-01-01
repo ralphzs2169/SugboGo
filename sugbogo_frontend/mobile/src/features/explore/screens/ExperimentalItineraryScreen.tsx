@@ -10,7 +10,9 @@ import GettingThereEmptyState from "../components/getting-there/GettingThereEmpt
 import LocationUnavailableState from "../components/getting-there/LocationUnavailableState";
 import ErrorState from "@/shared/components/ErrorState";
 import SafePressable from "@/shared/components/SafePressable";
-import useUserLocation from "@/shared/hooks/useUserLocation";
+import useUserLocation, {
+  PRECISE_LOCATION_METERS,
+} from "@/shared/hooks/useUserLocation";
 import useBusinessDetailSource from "../hooks/useBusinessDetailSource";
 import useExperimentalItinerary from "../hooks/useExperimentalItinerary";
 import { useJourneyOriginStore } from "../stores/journeyOrigin.store";
@@ -72,6 +74,13 @@ export default function ExperimentalItineraryScreen({
           longitude: location.longitude,
           label: "Current location",
         }
+      : null;
+  /** How far off the phone's location may be, when that could change the best journey. */
+  const uncertainMeters =
+    usesCurrentLocation &&
+    origin &&
+    (location.accuracy ?? 0) > PRECISE_LOCATION_METERS
+      ? Math.round((location.accuracy ?? 0) / 50) * 50
       : null;
   const businessSource = useBusinessDetailSource(businessId);
   const business = businessSource.business ?? businessSource.snapshot?.business;
@@ -162,12 +171,23 @@ export default function ExperimentalItineraryScreen({
               className="h-4 w-4 rounded-full border-2"
               style={{ borderColor: "#2693FF" }}
             />
-            <AppText className="flex-1 text-sm" numberOfLines={2}>
-              {origin?.label ??
-                (isLocating
-                  ? "Finding your location…"
-                  : "Choose a starting point")}
-            </AppText>
+            <View className="flex-1">
+              <AppText className="text-sm" numberOfLines={2}>
+                {origin?.label ??
+                  (isLocating
+                    ? "Finding your location…"
+                    : "Choose a starting point")}
+              </AppText>
+              {uncertainMeters !== null && (
+                <AppText
+                  accessibilityLiveRegion="polite"
+                  className="mt-1 text-xs text-text-secondary"
+                >
+                  May be off by about {formatJourneyDistance(uncertainMeters)}.
+                  If this isn&apos;t where you are, tap Change.
+                </AppText>
+              )}
+            </View>
             <SafePressable
               accessibilityRole="button"
               accessibilityLabel="Change starting point"
