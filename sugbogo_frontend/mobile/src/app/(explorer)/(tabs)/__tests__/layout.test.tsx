@@ -142,10 +142,6 @@ jest.mock("expo-router", () => {
   }
 
   MockTabs.Screen = MockTabScreen;
-  MockTabs.Protected = ({ guard, children }: {
-    guard: boolean;
-    children: React.ReactNode;
-  }) => guard ? children : null;
   return {
     Tabs: MockTabs,
     router: { navigate: jest.fn() },
@@ -351,6 +347,15 @@ describe("Explorer navigation tour", () => {
     await fireEvent.press(screen.getByText("Got it!"));
     expect(queryMask(screen)).toBeNull();
     expect(mockDisk.get("guided-tour:explorer-navigation:v1:101")).toBe("true");
+  });
+
+  it("keeps every tab visible without a verified session, and no tour", async () => {
+    await act(signOut);
+    const screen = await render(<TabLayout />);
+    await layoutTabs(screen);
+    for (const label of ["Explore", "Map", "Community", "Profile"])
+      expect(screen.getByRole("button", { name: label })).toBeTruthy();
+    expect(queryMask(screen)).toBeNull();
   });
 
   it("remembers Skip across remount and same-account relogin and isolates other accounts", async () => {

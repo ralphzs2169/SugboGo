@@ -15,6 +15,8 @@ import { restoreSession } from "../services/restoreSession.service";
 import { useAuthStore } from "../store/auth.store";
 
 const RECONNECT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000] as const;
+// These tabs switch between their offline and signed-in pages by themselves.
+const EXPLORER_TAB_PATHS = ["/explore", "/map", "/community", "/profile"];
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 let reconnecting = false;
@@ -43,18 +45,18 @@ export default function OfflineSessionReconnect({
       retryTimer = undefined;
     }
 
-    function queueReconnect(
-      delay: number,
-      allowUnknown = false,
-    ) {
+    function queueReconnect(delay: number, allowUnknown = false) {
       const generation = getAuthSessionGeneration();
       cancelRetry();
-      retryTimer = setTimeout(() => {
-        retryTimer = undefined;
-        if (isOfflineTransportSession(generation)) {
-          void reconnect(allowUnknown);
-        }
-      }, Math.min(delay, MAX_TIMER_DELAY_MS));
+      retryTimer = setTimeout(
+        () => {
+          retryTimer = undefined;
+          if (isOfflineTransportSession(generation)) {
+            void reconnect(allowUnknown);
+          }
+        },
+        Math.min(delay, MAX_TIMER_DELAY_MS),
+      );
     }
 
     function canVerifySession(allowUnknown = false) {
@@ -113,7 +115,7 @@ export default function OfflineSessionReconnect({
         const current = useAuthStore.getState();
         if (result === "authenticated" && current.isAuthenticated) {
           if (
-            currentPath.current !== "/explore" ||
+            !EXPLORER_TAB_PATHS.includes(currentPath.current) ||
             !current.user?.has_completed_interest_selection ||
             (cachedOwnerId !== null && current.user.id !== cachedOwnerId)
           ) {
@@ -121,8 +123,8 @@ export default function OfflineSessionReconnect({
           }
         } else if (!current.isAuthenticated && !current.isSigningIn) {
           if (result === "denied") {
-            // The Explore layout handles access withdrawal on its own route.
-            if (currentPath.current !== "/explore") {
+            // The Explorer layout handles access withdrawal on its own tabs.
+            if (!EXPLORER_TAB_PATHS.includes(currentPath.current)) {
               router.replace("/(auth)/login");
             }
           } else if (result === "recovery") {
@@ -151,22 +153,18 @@ export default function OfflineSessionReconnect({
       retryIndex = 0;
       if (online) void reconnect();
     });
-    const stopConnectivity = useDeviceConnectivity.subscribe((
-      state,
-      previous,
-    ) => {
-      if (
-        state.status === previous.status ||
-        state.status === "unknown"
-      ) {
-        return;
-      }
-      cancelRetry();
-      retryIndex = 0;
-      if (state.status === "online") {
-        void reconnect();
-      }
-    });
+    const stopConnectivity = useDeviceConnectivity.subscribe(
+      (state, previous) => {
+        if (state.status === previous.status || state.status === "unknown") {
+          return;
+        }
+        cancelRetry();
+        retryIndex = 0;
+        if (state.status === "online") {
+          void reconnect();
+        }
+      },
+    );
     const stopFocus = focusManager.subscribe((focused) => {
       // Native listener re-registration can emit the same effective focus.
       if (focused === wasFocused) return;

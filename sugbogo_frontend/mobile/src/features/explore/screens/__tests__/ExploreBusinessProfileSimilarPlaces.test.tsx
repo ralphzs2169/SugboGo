@@ -1,3 +1,5 @@
+import useSavedJourneys from "@/features/offline-routes/hooks/useSavedJourneys";
+import { snapshot as savedJourney } from "@/features/offline-routes/utils/__tests__/savedJourney.fixture";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import {
   onlineManager,
@@ -139,6 +141,10 @@ jest.mock("@/features/pockets/components/PocketPickerSheet", () => {
 });
 jest.mock("@/shared/utils/presentBottomSheet.utils", () => ({
   presentBottomSheet: jest.fn(),
+}));
+jest.mock("@/features/offline-routes/hooks/useSavedJourneys", () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ items: [] })),
 }));
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -354,9 +360,7 @@ it("renders the existing skeleton on initial online loading, then the interactiv
   } as never);
   const view = await render(profile());
   expect(view.getByText("Vouch for what this place gets right")).toBeTruthy();
-  expect(view.queryByLabelText("Current status unavailable")).toBeNull();
-  expect(view.queryByText(/^Previously loaded/)).toBeNull();
-  expect(view.queryByText(/^Saved for offline/)).toBeNull();
+  expect(view.queryByText(/^Offline copy/)).toBeNull();
   expect(view.queryByLabelText("View road route")).toBeNull();
   expect(view.queryAllByLabelText("Pocket unavailable offline")).toHaveLength(
     0,
@@ -491,11 +495,8 @@ it.each(["recent", "offline-pocket"] as const)(
       expect(
         view.queryByText("Vouch for what this place gets right"),
       ).toBeNull();
-      expect(view.getByLabelText("Current status unavailable")).toBeTruthy();
-      expect(
-        view.getByLabelText("View road route").props.accessibilityState
-          .disabled,
-      ).toBe(true);
+      expect(view.getByText(/^Offline copy · Saved /)).toBeTruthy();
+      expect(view.queryByLabelText("View road route")).toBeNull();
       expect(BusinessReviewsSection).not.toHaveBeenCalled();
     }
     jest
@@ -516,7 +517,7 @@ it("shows loading while offline sources resolve, then a viewport-filling error w
   await act(async () => onlineManager.setOnline(false));
   const view = await render(profile());
   expect(view.getByText("Vouch for what this place gets right")).toBeTruthy();
-  expect(view.queryByLabelText("Current status unavailable")).toBeNull();
+  expect(view.queryByText(/^Offline copy/)).toBeNull();
   expect(view.queryByLabelText("View road route")).toBeNull();
   expect(view.queryByText("Unable to load business")).toBeNull();
   jest
@@ -524,7 +525,7 @@ it("shows loading while offline sources resolve, then a viewport-filling error w
     .mockReturnValue(source("unavailable") as never);
   await view.rerender(profile());
   expect(view.queryByText("Vouch for what this place gets right")).toBeNull();
-  expect(view.queryByLabelText("Current status unavailable")).toBeNull();
+  expect(view.queryByText(/^Offline copy/)).toBeNull();
   expect(view.getByTestId("business-profile-error").props.className).toContain(
     "flex-1",
   );
@@ -550,7 +551,7 @@ it("keeps loading, local recovery, and unavailable sources free of live behavior
   } as never);
   const view = await render(profile());
   expect(view.getByText("Vouch for what this place gets right")).toBeTruthy();
-  expect(view.queryByLabelText("Current status unavailable")).toBeNull();
+  expect(view.queryByText(/^Offline copy/)).toBeNull();
 
   for (const mode of ["offline-pocket", "recent"] as const) {
     for (const recovery of [
@@ -563,11 +564,8 @@ it("keeps loading, local recovery, and unavailable sources free of live behavior
         ...recovery,
       } as never);
       await view.rerender(profile());
-      expect(view.getByLabelText("Current status unavailable")).toBeTruthy();
-      expect(
-        view.getByLabelText("View road route").props.accessibilityState
-          .disabled,
-      ).toBe(true);
+      expect(view.getByText(/^Offline copy · Saved /)).toBeTruthy();
+      expect(view.queryByLabelText("View road route")).toBeNull();
       expect(view.queryByTestId("profile-reviews")).toBeNull();
     }
   }
@@ -576,7 +574,7 @@ it("keeps loading, local recovery, and unavailable sources free of live behavior
     .mockReturnValue(source("unavailable") as never);
   await view.rerender(profile());
   expect(view.getByText("Unable to load business")).toBeTruthy();
-  expect(view.queryByLabelText("Current status unavailable")).toBeNull();
+  expect(view.queryByText(/^Offline copy/)).toBeNull();
   expect(useBusinessVouch).not.toHaveBeenCalled();
   expect(BusinessReviewsSection).not.toHaveBeenCalled();
   expect(mockRecordRouteIntent).not.toHaveBeenCalled();
@@ -636,23 +634,22 @@ it.each(["recent", "offline-pocket"] as const)(
     expect(view.getByText("Show less")).toBeTruthy();
     expect(view.getByLabelText("Hide full business hours")).toBeTruthy();
     expect(view.getByText("Plan Your Visit")).toBeTruthy();
-    expect(view.getByLabelText("Current status unavailable")).toBeTruthy();
+    expect(view.getByText(/^Offline copy · Saved /)).toBeTruthy();
     expect(view.queryByLabelText("Reviews unavailable")).toBeNull();
     expect(view.queryByLabelText("Distance unavailable")).toBeNull();
     expect(view.queryByText("12")).toBeNull();
-    const route = view.getByLabelText("View road route");
-    expect(route.props.accessibilityState.disabled).toBe(true);
-    await fireEvent.press(route);
-    await fireEvent.press(view.getByLabelText("Open jeepney guide"));
-    await fireEvent.press(view.getByLabelText("Choose a ride provider"));
+    for (const label of [
+      "View road route",
+      "Open jeepney guide",
+      "Choose a ride provider",
+    ])
+      expect(view.queryByLabelText(label)).toBeNull();
     expect(view.queryByRole("button", { name: "Write a review" })).toBeNull();
     expect(view.getByText("Reviews need a connection")).toBeTruthy();
-    const vouch = view.getAllByRole("button", {
-      name: /Vouch unavailable offline/,
-    })[0];
-    expect(vouch.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(vouch.props.accessibilityState.selected).toBeUndefined();
-    await fireEvent.press(vouch);
+    expect(view.queryByRole("button", { name: /Vouch/ })).toBeNull();
+    expect(
+      view.getByText(snapshotFixture().business.specialty_tags[0].name),
+    ).toBeTruthy();
     expect(
       view.getAllByRole("button", { name: "Pocket unavailable offline" }),
     ).toHaveLength(1);
@@ -674,11 +671,6 @@ it.each(["recent", "offline-pocket"] as const)(
     expect(presentBottomSheet).not.toHaveBeenCalled();
     for (const image of view.queryAllByTestId("profile-image")) {
       expect(image.props.source.uri).toMatch(/^file:\/\//);
-    }
-    if (mode === "offline-pocket") {
-      expect(view.getByText(/^Saved for offline/)).toBeTruthy();
-    } else {
-      expect(view.getByText("Previously loaded")).toBeTruthy();
     }
   },
 );
@@ -747,4 +739,57 @@ it("revokes an open Pocket workflow when live authority is lost", async () => {
   expect(
     view.getAllByRole("button", { name: "Pocket unavailable offline" }),
   ).toHaveLength(1);
+});
+
+it("warns about a listing that is no longer available instead of showing its hours", async () => {
+  const unlisted = {
+    get: () => ({ state: "unavailable", checkedAt: new Date().toISOString() }),
+  };
+  jest
+    .mocked(useBusinessDetailSource)
+    .mockReturnValue({ ...source("recent"), availability: unlisted } as never);
+  const view = await render(profile());
+  expect(view.getByText(/not listed right now/)).toBeTruthy();
+  expect(view.getByLabelText("Current status unavailable")).toBeTruthy();
+  expect(view.getByText("Saved hours")).toBeTruthy();
+  expect(view.queryByText(/^(Open|Closed)$/)).toBeNull();
+});
+
+it("links an offline profile to the trips saved for this business only", async () => {
+  jest.mocked(useSavedJourneys).mockReturnValue({
+    items: [
+      {
+        key: "mine",
+        snapshot: {
+          ...savedJourney,
+          business: { ...savedJourney.business, id: 21 },
+        },
+      },
+      {
+        key: "other",
+        snapshot: {
+          ...savedJourney,
+          business: { ...savedJourney.business, id: 22 },
+          origin: { ...savedJourney.origin, label: "Elsewhere" },
+        },
+      },
+      { key: "damaged", snapshot: null },
+    ],
+  } as never);
+  const view = await render(profile());
+  expect(view.queryByText("Your Saved Journey")).toBeNull();
+  jest
+    .mocked(useBusinessDetailSource)
+    .mockReturnValue(source("recent") as never);
+  await view.rerender(profile());
+  expect(view.getByText("Your Saved Journey")).toBeTruthy();
+  expect(view.queryByText("From Elsewhere")).toBeNull();
+  await fireEvent.press(
+    view.getByRole("button", { name: "Open saved journey from Saved start" }),
+  );
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/offline-routes",
+    params: { journeyKey: "mine" },
+  });
+  jest.mocked(useSavedJourneys).mockReturnValue({ items: [] } as never);
 });

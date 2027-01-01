@@ -266,7 +266,9 @@ it("does not retry immediately for duplicate focus notifications", async () => {
 
 it("limits retries and cancels the pending retry when the app goes to the background", async () => {
   jest.useFakeTimers();
-  jest.mocked(getCurrentUser).mockRejectedValue(createApiError("NETWORK_ERROR"));
+  jest
+    .mocked(getCurrentUser)
+    .mockRejectedValue(createApiError("NETWORK_ERROR"));
   const view = await render(
     <OfflineSessionReconnect onRecoveryRequired={requireRecovery} />,
   );
@@ -289,10 +291,13 @@ it("limits retries and cancels the pending retry when the app goes to the backgr
 
 it("honors Retry-After even when connectivity changes again", async () => {
   jest.useFakeTimers();
-  jest.mocked(getCurrentUser)
-    .mockRejectedValueOnce(Object.assign(new AxiosError("Rate limited"), {
-      response: { status: 429, headers: { "retry-after": "60" } },
-    }))
+  jest
+    .mocked(getCurrentUser)
+    .mockRejectedValueOnce(
+      Object.assign(new AxiosError("Rate limited"), {
+        response: { status: 429, headers: { "retry-after": "60" } },
+      }),
+    )
     .mockResolvedValueOnce({ id: 7 } as never);
   const view = await render(
     <OfflineSessionReconnect onRecoveryRequired={requireRecovery} />,
@@ -332,29 +337,37 @@ it.each([7, null])(
   },
 );
 
-it("stays on Explore throughout validation when no cached feed exists", async () => {
-  mockPathname = "/explore";
-  useOfflineAccessStore.setState({ recentExplore: null });
-  const validation = deferred<Awaited<ReturnType<typeof getCurrentUser>>>();
-  jest.mocked(getCurrentUser).mockReturnValueOnce(validation.promise);
-  const view = await render(
-    <OfflineSessionReconnect onRecoveryRequired={requireRecovery} />,
-  );
+it.each(["/explore", "/map", "/community", "/profile"])(
+  "stays on the %s tab throughout validation when no cached feed exists",
+  async (path) => {
+    mockPathname = path;
+    useOfflineAccessStore.setState({ recentExplore: null });
+    const validation = deferred<Awaited<ReturnType<typeof getCurrentUser>>>();
+    jest.mocked(getCurrentUser).mockReturnValueOnce(validation.promise);
+    const view = await render(
+      <OfflineSessionReconnect onRecoveryRequired={requireRecovery} />,
+    );
 
-  await act(async () => onlineManager.setOnline(true));
-  expect(getCurrentUser).toHaveBeenCalledTimes(1);
-  expect(useOfflineAccessStore.getState().sessionSuspended).toBe(true);
-  expect(useAuthStore.getState().isAuthenticated).toBe(false);
-  expect(router.replace).not.toHaveBeenCalled();
+    await act(async () => onlineManager.setOnline(true));
+    expect(getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(useOfflineAccessStore.getState().sessionSuspended).toBe(true);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(router.replace).not.toHaveBeenCalled();
 
-  await act(async () => {
-    validation.resolve({ id: 7, has_completed_interest_selection: true } as never);
-  });
-  await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true));
-  expect(useOfflineAccessStore.getState().sessionSuspended).toBe(false);
-  expect(router.replace).not.toHaveBeenCalled();
-  await view.unmount();
-});
+    await act(async () => {
+      validation.resolve({
+        id: 7,
+        has_completed_interest_selection: true,
+      } as never);
+    });
+    await waitFor(() =>
+      expect(useAuthStore.getState().isAuthenticated).toBe(true),
+    );
+    expect(useOfflineAccessStore.getState().sessionSuspended).toBe(false);
+    expect(router.replace).not.toHaveBeenCalled();
+    await view.unmount();
+  },
+);
 
 it.each([7, 8])(
   "keeps the Explore route and cache only for the validated owner %s",

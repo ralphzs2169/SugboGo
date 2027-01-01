@@ -283,7 +283,7 @@ describe("BusinessVisitInfoContent", () => {
     expect(screen.getByText(directions).props.numberOfLines).toBeUndefined();
   });
 
-  it("keeps merchant notes readable in saved visit details with transport disabled", async () => {
+  it("keeps merchant notes readable in saved visit details without transport", async () => {
     const screen = await render(
       <BusinessVisitInfoContent
         {...defaultProps}
@@ -293,18 +293,17 @@ describe("BusinessVisitInfoContent", () => {
     );
     expect(screen.getByText("Walk behind the chapel.")).toBeTruthy();
     expect(screen.getByText("Merchant-provided")).toBeTruthy();
-    expect(
-      screen.getByLabelText("Open jeepney guide").props.accessibilityState
-        .disabled,
-    ).toBe(true);
+    expect(screen.queryByLabelText("Open jeepney guide")).toBeNull();
+    expect(screen.queryByText("How to get there")).toBeNull();
     expect(useDirectJourneys).not.toHaveBeenCalled();
   });
 
-  it("keeps saved visit information while disabling transport and avoiding a current-status claim", async () => {
+  it("keeps saved visit information without a status claim once the business is unlisted", async () => {
     const screen = await render(
       <BusinessVisitInfoContent
         {...defaultProps}
         readOnly
+        isUnavailable
         operatingHours={[
           {
             id: 1,
@@ -318,22 +317,39 @@ describe("BusinessVisitInfoContent", () => {
       />,
     );
     expect(screen.getByText("123 Colon Street")).toBeTruthy();
-    expect(screen.getByText("Previously loaded hours")).toBeTruthy();
+    expect(screen.getByText("Saved hours")).toBeTruthy();
     expect(screen.queryByText("Open")).toBeNull();
     expect(screen.queryByText("Closed")).toBeNull();
-    for (const label of [
-      "View road route",
-      "Open jeepney guide",
-      "Choose a ride provider",
-    ]) {
-      const button = screen.getByLabelText(label);
-      expect(button.props.accessibilityState.disabled).toBe(true);
-      await fireEvent.press(button);
-    }
-    expect(defaultProps.onViewRoute).not.toHaveBeenCalled();
-    expect(defaultProps.onJeepneyGuide).not.toHaveBeenCalled();
-    expect(defaultProps.onRide).not.toHaveBeenCalled();
+    expect(screen.queryByText("How to get there")).toBeNull();
     await fireEvent.press(screen.getByLabelText("Show full business hours"));
     expect(screen.getByText("Hours not provided")).toBeTruthy();
+  });
+
+  it("keeps calling and the saved opening status available offline", async () => {
+    const screen = await render(
+      <BusinessVisitInfoContent
+        {...defaultProps}
+        readOnly
+        contactNumber="0322345678"
+        operatingHours={[
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday",
+        ].map((day, id) => ({
+          id,
+          day: day as "monday",
+          is_open: true,
+          is_24_hours: true,
+          open_time: null,
+          close_time: null,
+        }))}
+      />,
+    );
+    expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.getByLabelText("Call 0322345678")).toBeEnabled();
   });
 });
