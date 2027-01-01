@@ -24,6 +24,7 @@ import {
   formatJourneyDistance,
   formatTransferCount,
 } from "../utils/directJourney.utils";
+import { journeyErrorDescription } from "../utils/itineraryMessage.utils";
 import { totalWalkingMeters } from "../utils/walkingPath.utils";
 import type { ItineraryDetail } from "../types/experimentalItinerary.types";
 
@@ -81,7 +82,11 @@ export default function ItineraryJourneyScreen({
       )}
       {!selected || request.error ? (
         <ErrorState
-          description="Return to your journeys for a fresh selection, or retry the request."
+          description={
+            stale || !selected
+              ? "This journey is no longer current. Return to your journeys for a new search."
+              : journeyErrorDescription(request.error)
+          }
           size="section"
           title={
             stale || !selected
