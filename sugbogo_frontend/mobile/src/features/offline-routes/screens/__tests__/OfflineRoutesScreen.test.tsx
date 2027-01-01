@@ -4,6 +4,8 @@ import { useAuthStore } from "@/features/auth/store/auth.store";
 import useSavedJourneys from "../../hooks/useSavedJourneys";
 import { deleteSavedJourney } from "../../services/savedJourneys.service";
 import { snapshot } from "../../utils/__tests__/savedJourney.fixture";
+import { tripDetail } from "../../utils/__tests__/savedTrip.fixture";
+import { toSavedTrip } from "../../utils/savedTrip.utils";
 import OfflineRoutesScreen from "../OfflineRoutesScreen";
 jest.mock(
   "@/features/business-availability/hooks/useBusinessAvailability",
@@ -123,6 +125,47 @@ describe("saved guidance reader", () => {
     expect(screen.getByText("Saved start")).toBeTruthy();
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     screen.unmount();
+  });
+
+  it("shows every step of a saved trip with a transfer, without map actions", async () => {
+    (useSavedJourneys as jest.Mock).mockReturnValue({
+      ownerId: 7,
+      items: [
+        {
+          key: "21:trip",
+          snapshot: {
+            formatVersion: 2,
+            savedAt: snapshot.savedAt,
+            business: snapshot.business,
+            origin: snapshot.origin,
+            trip: toSavedTrip(tripDetail),
+          },
+        },
+      ],
+      isLoading: false,
+      error: null,
+      reload,
+    });
+    const list = await render(<OfflineRoutesScreen />);
+    expect(list.getByText("04D")).toBeTruthy();
+    expect(list.getByText("14D")).toBeTruthy();
+    expect(list.getByText(/^About 28 min · .*3.*km ride/)).toBeTruthy();
+    await list.unmount();
+
+    const screen = await render(<OfflineRoutesScreen journeyKey="21:trip" />);
+    for (const text of [
+      "Saved start",
+      "Walk to the corner of Start St. and First St.",
+      "Toward JY Square",
+      "04I takes other streets to the same stop",
+      "Passes City Market",
+      "Arrive at Fixture destination",
+      "Enter beside the bakery.",
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("Google Maps")).toBeNull();
+    expect(screen.queryByRole("button", { name: /on the map/ })).toBeNull();
+    await screen.unmount();
   });
 
   it("shows the empty saved-journey list without requiring a saved journey", async () => {

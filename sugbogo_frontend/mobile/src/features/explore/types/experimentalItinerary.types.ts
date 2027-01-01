@@ -168,6 +168,8 @@ export type ItineraryRide = {
   geometry_revision: string;
   route_code: string;
   alternative_route_codes?: string[];
+  /** Alternatives that leave the drawn streets before the same stop. Older servers do not send them. */
+  other_street_route_codes?: string[];
   route_alignment_status: RouteAlignmentStatus;
   route_provenance: string | null;
   direction: { from: string; toward: string };

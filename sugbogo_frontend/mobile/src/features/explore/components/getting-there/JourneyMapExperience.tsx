@@ -17,6 +17,7 @@ import { router } from "expo-router";
 import ExperimentalItineraryMap, {
   type JourneyMapStep,
 } from "./ExperimentalItineraryMap";
+import SaveOfflineJourneyButton from "@/features/offline-routes/components/SaveOfflineJourneyButton";
 import { JourneyTimeline } from "./JourneyTimeline";
 import JourneySheetSummary from "./JourneySheetSummary";
 import JeepneyRouteContextCard from "./jeepney-guidance/jeep-guide-map/JeepneyRouteContextCard";
@@ -78,11 +79,17 @@ export default function JourneyMapExperience({
   destinationName,
   destinationPhotoUrl,
   startsAtCurrentLocation,
+  originLabel = "Current location",
+  accessDirections,
 }: {
   detail: ItineraryDetail;
   destinationName: string;
   destinationPhotoUrl?: string | null;
   startsAtCurrentLocation?: boolean;
+  /** Names the starting point in a saved copy of the trip. */
+  originLabel?: string;
+  /** The merchant's own directions to the entrance, for a saved copy of the trip. */
+  accessDirections?: string | null;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -255,6 +262,16 @@ export default function JourneyMapExperience({
           detail={detail}
           totals={totalsWithPaths(detail, walkingPaths)}
           expanded={index > 0}
+          action={
+            <SaveOfflineJourneyButton
+              businessId={detail.business_id}
+              businessName={destinationName}
+              accessDirections={accessDirections}
+              trip={detail}
+              origin={{ ...detail.origin, label: originLabel }}
+              compact={index > 0}
+            />
+          }
           onLayout={(event) => {
             // The open summary is shorter, so it must not resize the collapsed sheet.
             if (index === 0) setSummaryHeight(event.nativeEvent.layout.height);

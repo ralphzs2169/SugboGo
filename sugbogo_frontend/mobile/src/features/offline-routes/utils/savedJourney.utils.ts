@@ -4,6 +4,7 @@ import {
   MAX_SNAPSHOT_CHARACTERS,
   SNAPSHOT_REVIEW_AFTER_DAYS,
 } from "../constants/offlineRoutes.constants";
+import { savedTripKey, savedTripSchema } from "./savedTrip.utils";
 
 const id = z.number().int().positive();
 const name = z.string().trim().min(1).max(500);
@@ -19,8 +20,7 @@ const stop = coordinate.extend({
 });
 const geometry = z.array(coordinate).min(2).max(10000);
 
-export const savedJourneySchema = z.object({
-  formatVersion: z.literal(1),
+const savedFields = {
   savedAt: z.string().datetime(),
   business: z.object({
     id,
@@ -33,6 +33,12 @@ export const savedJourneySchema = z.object({
       .optional(),
   }),
   origin: coordinate.extend({ label: name }),
+};
+
+/** One ride between named stops, saved by earlier versions of the app. */
+const savedDirectJourneySchema = z.object({
+  formatVersion: z.literal(1),
+  ...savedFields,
   journey: z
     .object({
       jeepney_route_code: name,
@@ -69,8 +75,24 @@ export const savedJourneySchema = z.object({
     ),
 });
 
-export type SavedJourneySnapshot = z.infer<typeof savedJourneySchema>;
-export type SavedJourney = SavedJourneySnapshot & { key: string };
+/** A trip from the current guide, with up to two transfers. */
+const savedTripSnapshotSchema = z.object({
+  formatVersion: z.literal(2),
+  ...savedFields,
+  trip: savedTripSchema,
+});
+
+export const savedJourneySchema = z.discriminatedUnion("formatVersion", [
+  savedDirectJourneySchema,
+  savedTripSnapshotSchema,
+]);
+
+export type SavedDirectJourneySnapshot = z.infer<
+  typeof savedDirectJourneySchema
+>;
+export type SavedTripSnapshot = z.infer<typeof savedTripSnapshotSchema>;
+export type SavedJourneySnapshot =
+  SavedDirectJourneySnapshot | SavedTripSnapshot;
 export type SavedJourneyListItem = {
   key: string;
   snapshot: SavedJourneySnapshot | null;
@@ -78,6 +100,8 @@ export type SavedJourneyListItem = {
 
 /** Identifies a selected journey so an explicit repeated save replaces its snapshot. */
 export function savedJourneyKey(snapshot: SavedJourneySnapshot): string {
+  if (snapshot.formatVersion === 2)
+    return `${snapshot.business.id}:trip:${savedTripKey(snapshot.trip)}`;
   const journey = snapshot.journey;
   return [
     snapshot.business.id,

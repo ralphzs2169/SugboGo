@@ -396,6 +396,8 @@ export default function ExperimentalItineraryMap({
   const projectionVersion = useRef(0);
   /** The map padding during the last camera fit. */
   const settledPadding = useRef<string | null>(null);
+  /** What the last camera fit must show, until the camera has stopped. */
+  const fittedPoints = useRef<ItineraryCoordinate[] | null>(null);
   const labels = useMemo(() => journeyLabels(itinerary), [itinerary]);
   /** Which side of its stop each bubble uses, or null when it has no space. */
   const [bubbleSides, setBubbleSides] = useState<
@@ -460,9 +462,19 @@ export default function ExperimentalItineraryMap({
         : selectedStep?.kind === "egress"
           ? walkLines[walkLines.length - 1]
           : undefined;
-  const overview = useCallback(() => {
-    map.current?.fitToCoordinates(
-      [
+  const moveTo = useCallback(
+    (points: ItineraryCoordinate[]) => {
+      fittedPoints.current = points;
+      map.current?.fitToCoordinates(points, {
+        edgePadding: padding,
+        animated: true,
+      });
+    },
+    [padding],
+  );
+  const overview = useCallback(
+    () =>
+      moveTo([
         itinerary.origin,
         itinerary.destination,
         ...itinerary.ride_legs.flatMap((r) => [
@@ -470,10 +482,46 @@ export default function ExperimentalItineraryMap({
           ...r.geometry,
           accessPoint(r.alighting),
         ]),
-      ],
-      { edgePadding: padding, animated: true },
-    );
-  }, [itinerary, padding]);
+      ]),
+    [itinerary, moveTo],
+  );
+  /**
+   * Android can stop a camera animation early, which leaves the destination
+   * behind the card above the map. Move once more, without an animation to stop.
+   */
+  const finishMove = useCallback(async () => {
+    const points = fittedPoints.current;
+    fittedPoints.current = null;
+    if (!points || !map.current?.pointForCoordinate) return;
+    const latitudes = points.map(({ latitude }) => latitude);
+    const longitudes = points.map(({ longitude }) => longitude);
+    try {
+      const [topLeft, bottomRight] = await Promise.all([
+        map.current.pointForCoordinate({
+          latitude: Math.max(...latitudes),
+          longitude: Math.min(...longitudes),
+        }),
+        map.current.pointForCoordinate({
+          latitude: Math.min(...latitudes),
+          longitude: Math.max(...longitudes),
+        }),
+      ]);
+      // A newer move has its own check.
+      if (fittedPoints.current) return;
+      const isInView =
+        topLeft.x >= PIN_BOX.width / 2 &&
+        topLeft.y >= headerBottom + PIN_BOX.above &&
+        bottomRight.x <= size.width - PIN_BOX.width / 2 &&
+        bottomRight.y <= size.height - sheetHeight;
+      if (!isInView)
+        map.current?.fitToCoordinates(points, {
+          edgePadding: padding,
+          animated: false,
+        });
+    } catch {
+      /* The map can close before it answers. */
+    }
+  }, [size, headerBottom, sheetHeight, padding]);
   useEffect(() => {
     if (!ready || !size.width || size.height - headerBottom - sheetHeight < 160)
       return;
@@ -502,12 +550,11 @@ export default function ExperimentalItineraryMap({
                 longitude: points[0].longitude + 0.0008,
               },
             ];
-        map.current?.fitToCoordinates(focus, {
-          edgePadding: padding,
-          animated: true,
-        });
+        moveTo(focus);
       } else overview();
     };
+    // The camera is about to move elsewhere.
+    fittedPoints.current = null;
     if (settledPadding.current !== mapPadding) {
       const timer = setTimeout(fit, PADDING_SETTLE_MS);
       return () => clearTimeout(timer);
@@ -521,7 +568,7 @@ export default function ExperimentalItineraryMap({
     selectedStep,
     selectedWalkLine,
     selectedLandmarks,
-    padding,
+    moveTo,
     overview,
     overviewVersion,
     headerBottom,
@@ -699,7 +746,12 @@ export default function ExperimentalItineraryMap({
       }}
       onMapReady={() => setReady(true)}
       onMapLoaded={() => setReady(true)}
-      onRegionChangeComplete={reduceOverlap}
+      onRegionChangeComplete={(_, details) => {
+        // Never undo the passenger's own move.
+        if (details?.isGesture) fittedPoints.current = null;
+        else void finishMove();
+        void reduceOverlap();
+      }}
     >
       {walkLines.map(
         (line, index) =>

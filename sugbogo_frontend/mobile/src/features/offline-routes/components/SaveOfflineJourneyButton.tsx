@@ -12,18 +12,24 @@ import {
 } from "@/shared/api/authSessionGeneration.service";
 import { onlineManager } from "@tanstack/react-query";
 import type { DirectJourneyMapGuidance } from "@/features/explore/types/directJourney.types";
+import type { ItineraryDetail } from "@/features/explore/types/experimentalItinerary.types";
 import AppText from "@/shared/components/AppText";
 import SafePressable from "@/shared/components/SafePressable";
 
 import { saveJourney } from "../services/savedJourneys.service";
+import { toSavedTrip } from "../utils/savedTrip.utils";
 
 type Props = {
   businessId: number;
   businessName: string | null;
   accessDirections?: string | null;
-  journey: DirectJourneyMapGuidance;
   origin: { latitude: number; longitude: number; label: string };
-};
+  /** Shows only the icon, where a row has little space. */
+  compact?: boolean;
+} & (
+  | { journey: DirectJourneyMapGuidance; trip?: undefined }
+  | { trip: ItineraryDetail; journey?: undefined }
+);
 
 /** Saves a loaded journey explicitly, with pending feedback and device-storage disclosure. */
 export default function SaveOfflineJourneyButton({
@@ -31,7 +37,9 @@ export default function SaveOfflineJourneyButton({
   businessName,
   accessDirections,
   journey,
+  trip,
   origin,
+  compact = false,
 }: Props) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const pending = useRef(false);
@@ -45,7 +53,11 @@ export default function SaveOfflineJourneyButton({
     const ownerId = useAuthStore.getState().user?.id;
     const generation = getAuthSessionGeneration();
     try {
-      const savedOrigin = { ...origin };
+      const savedOrigin = {
+        latitude: origin.latitude,
+        longitude: origin.longitude,
+        label: origin.label,
+      };
       if (
         ["Current location", "Selected map location"].includes(
           origin.label.trim(),
@@ -81,7 +93,9 @@ export default function SaveOfflineJourneyButton({
         return;
       }
       await saveJourney({
-        formatVersion: 1,
+        ...(trip
+          ? { formatVersion: 2, trip: toSavedTrip(trip) }
+          : { formatVersion: 1, journey }),
         savedAt: new Date().toISOString(),
         business: {
           id: businessId,
@@ -91,7 +105,6 @@ export default function SaveOfflineJourneyButton({
           }),
         },
         origin: savedOrigin,
-        journey,
       });
       if (!isAuthSessionGenerationCurrent(generation)) return;
       setSaved(true);
@@ -149,9 +162,11 @@ export default function SaveOfflineJourneyButton({
           accessible={false}
         />
       )}
-      <AppText weight="semibold" className="text-xs text-brand">
-        {isSaving ? "Saving" : isSaved ? "Saved" : "Save"}
-      </AppText>
+      {!compact && (
+        <AppText weight="semibold" className="text-xs text-brand">
+          {isSaving ? "Saving" : isSaved ? "Saved" : "Save"}
+        </AppText>
+      )}
     </SafePressable>
   );
 }
