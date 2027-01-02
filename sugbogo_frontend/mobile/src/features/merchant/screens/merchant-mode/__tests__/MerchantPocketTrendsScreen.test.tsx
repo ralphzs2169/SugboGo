@@ -11,8 +11,10 @@ import { BackHandler } from "react-native";
 import { analyticsMerchant } from "../../../__tests__/merchantAnalytics.fixtures";
 import {
   pocketReport,
+  plusStatus,
   plusSuccess,
 } from "../../../__tests__/merchantPlusAnalytics.fixtures";
+import { merchantPlusStatusKey } from "../../../hooks/analytics/merchantPlusAnalyticsQueryKeys";
 import * as service from "../../../api/merchantPlusAnalytics.service";
 import MerchantAnalyticsDetailScreen from "../MerchantAnalyticsDetailScreen";
 
@@ -59,6 +61,12 @@ describe("Pocket trends compact controls and line chart", () => {
     useAuthStore.setState({ user: analyticsMerchant() });
     jest.clearAllMocks();
     getPocket.mockReset().mockResolvedValue(plusSuccess(pocketReport()));
+    // The report opens only after the server confirms Merchant Plus access.
+    client.setQueryData(merchantPlusStatusKey(42), plusStatus());
+    jest
+      .mocked(service.getMerchantPlusStatus)
+      .mockReset()
+      .mockResolvedValue(plusSuccess(plusStatus()));
   });
   afterEach(async () => {
     await cleanup();
@@ -94,7 +102,7 @@ describe("Pocket trends compact controls and line chart", () => {
     expect(screen.getByLabelText(/^Saving accounts: 3/)).toBeTruthy();
     expect(screen.getAllByTestId(/^analytics-line-/)).toHaveLength(1);
     expect(screen.queryAllByTestId(/^analytics-column-/)).toHaveLength(0);
-    expect(service.getMerchantPlusStatus).not.toHaveBeenCalled();
+    expect(service.getMerchantPlusStatus).toHaveBeenCalled();
   });
 
   it("reuses the overview selection sheet, updates requests, and returns to cached periods", async () => {
@@ -142,7 +150,7 @@ describe("Pocket trends compact controls and line chart", () => {
       }),
     );
     const screen = await open();
-    expect(screen.getByText("Loading save activity…")).toBeTruthy();
+    expect(screen.getByLabelText("Loading chart")).toBeTruthy();
     expect(screen.getByLabelText(/^Recorded saves: Loading/)).toBeTruthy();
     expect(screen.getByLabelText(/^Saving accounts: Loading/)).toBeTruthy();
     expect(screen.getByText("Saves over time")).toBeTruthy();
@@ -197,7 +205,7 @@ describe("Pocket trends compact controls and line chart", () => {
     expect(screen.getByLabelText(/^Recorded saves: Loading/)).toBeTruthy();
     expect(screen.getByLabelText(/^Saving accounts: Loading/)).toBeTruthy();
     expect(screen.getByText("Saves over time")).toBeTruthy();
-    expect(screen.getByLabelText("Loading save activity")).toBeTruthy();
+    expect(screen.getByLabelText("Loading chart")).toBeTruthy();
     expect(screen.queryByText("Loading report…")).toBeNull();
     expect(
       screen.getByRole("button", { name: "About Pocket activity" }),
@@ -328,12 +336,12 @@ describe("Pocket trends compact controls and line chart", () => {
         .getByTestId("analytics-detail-scroll")
         .props.refreshControl.props.onRefresh(),
     );
-    await screen.findByText("Report couldn't refresh");
+    await screen.findByText("Unable to refresh this report");
     expect(screen.getByLabelText(/^Recorded saves: 5/)).toBeTruthy();
     expect(screen.getByTestId("analytics-point-2026-09-21")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
+    await fireEvent.press(screen.getByRole("button", { name: /Unable to refresh this report.*retry/i }));
     await waitFor(() =>
-      expect(screen.queryByText("Report couldn't refresh")).toBeNull(),
+      expect(screen.queryByText("Unable to refresh this report")).toBeNull(),
     );
     expect(service.getMerchantPlusSpecialties).not.toHaveBeenCalled();
   });

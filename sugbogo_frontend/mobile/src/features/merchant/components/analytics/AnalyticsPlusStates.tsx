@@ -7,6 +7,7 @@ import ErrorState from "@/shared/components/ErrorState";
 import InfoBanner from "@/shared/components/InfoBanner";
 import { AnalyticsChartSkeleton } from "./AnalyticsLoadingSkeletons";
 import type { MerchantPlusAccess } from "../../hooks/analytics/useMerchantPlusAccess";
+import { merchantPlusCheckFailed } from "../../utils/merchantPlusAccessState";
 import type { PlusAnalyticsMeta } from "../../types/merchantPlusAnalytics.types";
 import {
   formatAnalyticsDate,
@@ -35,7 +36,7 @@ export function PlusAccessGate({
   children: ReactNode;
 }) {
   if (access.state === "loading") return <PlusAnalyticsSkeleton />;
-  if (access.state === "error")
+  if (merchantPlusCheckFailed(access.state))
     return (
       <ErrorState
         variant="analytics"

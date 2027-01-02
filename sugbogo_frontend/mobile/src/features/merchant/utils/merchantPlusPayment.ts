@@ -1,9 +1,10 @@
 import type { MerchantPlusStatus } from "../types/merchantPlusAnalytics.types";
 
 /** Identifies backend-issued paid access independently of preview access. */
-export function hasPaidMerchantPlus(status?: MerchantPlusStatus) {
+export function hasPaidMerchantPlus(status?: Partial<MerchantPlusStatus>) {
   return (
     !!status?.has_plus_access &&
+    !!status.access_source &&
     ["maya_test", "maya_live", "paymongo_test", "paymongo_live"].includes(
       status.access_source,
     ) &&

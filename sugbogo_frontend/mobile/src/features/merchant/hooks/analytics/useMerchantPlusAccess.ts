@@ -9,6 +9,10 @@ import { throwOnApiError } from "@/shared/utils/throwOnApiError";
 import { getMerchantPlusStatus } from "../../api/merchantPlusAnalytics.service";
 import type { MerchantPlusStatus } from "../../types/merchantPlusAnalytics.types";
 import {
+  allowsMerchantPlus,
+  merchantPlusAccessState,
+} from "../../utils/merchantPlusAccessState";
+import {
   merchantPlusReportScope,
   merchantPlusStatusKey,
 } from "./merchantPlusAnalyticsQueryKeys";
@@ -26,6 +30,8 @@ export function denyMerchantPlusAccess(client: QueryClient, accountId: number) {
             has_plus_access: false,
             effective_tier: "standard",
             access_source: "none",
+            // Only an enforcing server can deny a report with PLUS_REQUIRED.
+            enforcement_enabled: true,
           }
         : status,
   );
@@ -47,8 +53,12 @@ export default function useMerchantPlusAccess() {
     retry: false,
     networkMode: "always",
   });
-  const allowed =
-    !!accountId && !query.error && query.data?.has_plus_access === true;
+  const state = merchantPlusAccessState({
+    status: query.data,
+    error: query.error,
+    loading: !accountId || query.isPending,
+  });
+  const allowed = allowsMerchantPlus(state);
 
   useEffect(() => {
     if (accountId && !allowed) {
@@ -63,13 +73,7 @@ export default function useMerchantPlusAccess() {
     accountId,
     allowed,
     status: query.data,
-    state: query.error
-      ? ("error" as const)
-      : !query.data
-        ? ("loading" as const)
-        : allowed
-          ? ("accessible" as const)
-          : ("restricted" as const),
+    state,
     error: query.error,
     isFetching: query.isFetching,
     refetch: query.refetch,

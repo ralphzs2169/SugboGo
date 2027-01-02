@@ -18,10 +18,10 @@ import useMerchantPlusCheckout from "../../hooks/payments/useMerchantPlusCheckou
 import MerchantPlusFeatures from "../../components/merchant-plus/MerchantPlusFeatures";
 import MerchantPlusPaymentState from "../../components/merchant-plus/MerchantPlusPaymentState";
 import {
-  hasPaidMerchantPlus,
   hasResumableMerchantPlusCheckout,
   merchantPlusPaymentState,
 } from "../../utils/merchantPlusPayment";
+import { merchantPlusCheckFailed } from "../../utils/merchantPlusAccessState";
 
 const colors = theme.extends.colors;
 
@@ -203,7 +203,9 @@ export default function MerchantPlusScreen() {
   const onCheckPayment = () => router.push("/(merchant)/merchant-plus/return");
   const onViewAnalytics = () => router.replace("/(merchant)/(tabs)/analytics");
   const status = access.status;
-  const paidActive = !access.error && hasPaidMerchantPlus(status);
+  const checkFailed = merchantPlusCheckFailed(access.state);
+  const paidActive = access.state === "paid";
+  const preview = access.state === "preview";
   const unresolved = !!status?.unresolved_payment_id;
   const resume = hasResumableMerchantPlusCheckout(status);
   const terminal = ["expired", "failed", "cancelled"].includes(
@@ -222,14 +224,14 @@ export default function MerchantPlusScreen() {
     product?.payment_type === "one-time";
   const canPurchase =
     !paidActive &&
-    !access.error &&
+    !checkFailed &&
     offerValid &&
     status?.checkout_enabled === true &&
-    ((!unresolved && status.purchase_eligible === true) ||
+    ((!unresolved && !preview && status.purchase_eligible === true) ||
       resume ||
       !!retryReference);
   const showOffer =
-    access.state !== "loading" && !access.error && !paidActive && !unresolved;
+    access.state !== "loading" && !checkFailed && !paidActive && !unresolved;
   const checkoutProgress =
     checkout.phase === "preparing"
       ? "Preparing secure checkout…"
@@ -276,7 +278,7 @@ export default function MerchantPlusScreen() {
             <Skeleton className="h-24 rounded-card" />
             <Skeleton className="h-48 rounded-card" />
           </View>
-        ) : access.error ? (
+        ) : checkFailed ? (
           <View className="px-5 py-5">
             <ErrorState
               size="section"
@@ -299,17 +301,7 @@ export default function MerchantPlusScreen() {
         {showOffer && (
           <View className="gap-3 px-4 pt-4">
             <OfferHero />
-            <View className="gap-2">
-              <AppText
-                accessibilityRole="header"
-                weight="bold"
-                className="text-small text-text-secondary"
-              >
-                What’s included
-              </AppText>
-              <MerchantPlusFeatures />
-            </View>
-            {status?.access_source === "preview" && (
+            {preview && (
               <View className="flex-row items-start gap-2 rounded-card border border-border-info bg-info px-3 py-2.5">
                 <View className="mt-0.5 shrink-0">
                   <MaterialCommunityIcons
@@ -321,17 +313,27 @@ export default function MerchantPlusScreen() {
                 </View>
                 <AppText className="min-w-0 flex-1 text-small leading-4 text-text-info">
                   <AppText weight="bold">Preview mode:</AppText>
-                  {" Some Plus analytics are available in this test build."}
+                  {" Plus reports are open in this test version. No payment is needed."}
                 </AppText>
               </View>
             )}
+            <View className="gap-2">
+              <AppText
+                accessibilityRole="header"
+                weight="bold"
+                className="text-small text-text-secondary"
+              >
+                What’s included
+              </AppText>
+              <MerchantPlusFeatures />
+            </View>
           </View>
         )}
       </ScrollView>
       {/* Safe-area-aware checkout action */}
-      {(canPurchase || showOffer || (terminal && !access.error)) && (
+      {(canPurchase || showOffer || (terminal && !checkFailed)) && (
         <View className="gap-2.5 border-t border-border-primary bg-surface px-4 py-3">
-          {showOffer && <OfferPrice />}
+          {showOffer && !preview && <OfferPrice />}
           {canPurchase ? (
             <>
               <OfferButton
@@ -355,6 +357,14 @@ export default function MerchantPlusScreen() {
               variant="soft"
               rounded="full"
               onPress={onCheckPayment}
+            />
+          ) : preview ? (
+            <Button
+              title="View Analytics"
+              rounded="full"
+              className="min-h-12"
+              textWeight="extrabold"
+              onPress={onViewAnalytics}
             />
           ) : (
             <>

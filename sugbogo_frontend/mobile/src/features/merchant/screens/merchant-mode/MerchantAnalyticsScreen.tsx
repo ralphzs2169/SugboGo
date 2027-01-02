@@ -199,7 +199,7 @@ export default function MerchantAnalyticsScreen() {
 
   // Existing detail-report navigation
   const openPlusDetail = (kind: PlusDetailKind) => {
-    if (kind !== "review-insights" && !plusAccess.allowed) {
+    if (kind !== "review-insights" && plusAccess.state === "restricted") {
       router.push("/(merchant)/merchant-plus");
       return;
     }
