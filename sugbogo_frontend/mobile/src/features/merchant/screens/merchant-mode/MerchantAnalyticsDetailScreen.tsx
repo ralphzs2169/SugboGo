@@ -61,14 +61,16 @@ type CoreDetailScreenProps = {
  * Routes merchant analytics reports to their corresponding
  * detail screens while preserving existing route contracts.
  *
- * Detailed reports share the backend-driven Merchant Plus access gate.
+ * Every report except the free Review insights shares the backend-driven
+ * Merchant Plus access gate.
  */
 export default function MerchantAnalyticsDetailScreen({
   kind,
   initialPeriod = "30",
 }: DetailScreenProps) {
   const access = useMerchantPlusAccess();
-  if (!access.allowed) {
+  // Review insights is free, so only the other reports need Merchant Plus.
+  if (kind !== "review-insights" && !access.allowed) {
     return (
       <SafeAreaView className="flex-1 bg-surface px-5 py-5">
         <PlusAccessGate access={access}>{null}</PlusAccessGate>
