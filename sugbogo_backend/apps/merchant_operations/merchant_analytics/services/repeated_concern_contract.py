@@ -1,6 +1,7 @@
 """Define what Gemini is asked to do and strictly check what it answers."""
 
 import json
+from hashlib import sha256
 
 from ..repeated_concern_topics import ALLOWED_TOPIC_CODES, NO_PROBLEM, REPEATED_CONCERN_TOPICS
 from .contact_detail_remover import remove_contact_details
@@ -45,6 +46,12 @@ ANSWER_SCHEMA = {
     "required": ["reviews"],
     "additionalProperties": False,
 }
+
+
+def contract_version(model):
+    """Identify the model, instructions, and allowed answers behind a saved sorting."""
+    content = json.dumps({"model": model, "instruction": INSTRUCTION, "schema": ANSWER_SCHEMA}, sort_keys=True)
+    return sha256(content.encode()).hexdigest()
 
 
 class InvalidConcernAnswer(ValueError):
