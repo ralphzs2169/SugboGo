@@ -1,5 +1,7 @@
 import json
 import math
+import time
+
 import requests
 from dataclasses import replace
 from types import SimpleNamespace
@@ -456,6 +458,15 @@ class ExperimentalItineraryViewTests(TestCase):
             self.assertEqual(self._detail(token).status_code, 410)
         response = self.client.post(self.base.replace("/21/", "/22/") + "detail/", {"selection": token})
         self.assertEqual(response.status_code, 404)
+
+    def test_selection_stays_open_for_twelve_hours(self):
+        token = self._search().data["data"]["options"][0]["selection"]
+        searched_at = time.time()
+        for hours, status_code in ((11, 200), (13, 410)):
+            with self.subTest(hours=hours), patch(
+                "django.core.signing.time.time", return_value=searched_at + hours * 60 * 60,
+            ):
+                self.assertEqual(self._detail(token).status_code, status_code)
 
     def test_search_uses_a_route_changed_outside_this_process(self):
         """Another server process can change a route without telling this one."""

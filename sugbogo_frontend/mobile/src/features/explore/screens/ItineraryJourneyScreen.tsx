@@ -77,20 +77,22 @@ export default function ItineraryJourneyScreen({
       {(!map || !detail) && (
         <JourneyHeader title={map ? "Jeepney Guide" : "Journey details"} />
       )}
-      {selected && !detail && (
+      {selected && !detail && !request.error && (
         <ItineraryCoverageNotice result={selected.search} />
       )}
       {!selected || request.error ? (
         <ErrorState
           description={
-            stale || !selected
-              ? "This journey is no longer current. Return to your journeys for a new search."
-              : journeyErrorDescription(request.error)
+            stale
+              ? "Search again to see the latest ones."
+              : !selected
+                ? "Go back to your journeys to see the latest ones."
+                : journeyErrorDescription(request.error)
           }
           size="section"
           title={
             stale || !selected
-              ? "Search again for current journeys"
+              ? "These journeys are out of date"
               : "Could not open this journey"
           }
           primaryActionTitle={

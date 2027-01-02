@@ -62,8 +62,8 @@ export default function WalkingJourneyScreen({
         <JourneyHeader title="Jeepney Guide" />
         <ErrorState
           size="section"
-          title="Search again for current journeys"
-          description="Return to your journeys for a fresh walking path."
+          title="These journeys are out of date"
+          description="Go back to your journeys to see the latest ones."
           primaryActionTitle="Back to journeys"
           onPrimaryAction={() => router.back()}
         />
