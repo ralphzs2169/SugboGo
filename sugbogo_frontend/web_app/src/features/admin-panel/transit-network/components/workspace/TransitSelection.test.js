@@ -570,6 +570,29 @@ test("direction reassignment and reversal submit one coherent staged direction",
   assert.equal(globalThis.__selectionMap.routeVariants[0].route_id, 1);
 });
 
+test("the route map shows only the ends of the selection until a direction is edited", async () => {
+  const mapPoints = () => globalThis.__selectionMap.transitPoints.map(({ id }) => id);
+  const unrelated = { ...point, id: 9, name: "Unrelated stop" };
+  pointListing = () => page([point, { ...point, id: 2 }, unrelated]);
+  variants[0].destination = { ...point, id: 3 };
+
+  await mountWorkspace("routes");
+  await until(() => container.textContent.includes("R1"));
+  assert.deepEqual(mapPoints(), []);
+
+  await click([...container.querySelectorAll("button")].find((node) => node.textContent.includes("R1")));
+  await until(() => mapPoints().length > 0);
+  assert.deepEqual(mapPoints(), [1, 3]);
+
+  await act(async () => globalThis.__selectionMap.onVariantSelect(variants[0]));
+  assert.deepEqual(mapPoints(), [1, 3]);
+
+  await click(button("Add Direction") ?? button("Edit Direction") ?? button("Edit"));
+  await until(() => globalThis.__selectionMap.mode !== "browse");
+  await until(() => mapPoints().includes(9));
+  assert.deepEqual(mapPoints(), [1, 2, 9]);
+});
+
 test("adding or editing a route opens the collapsed inspector", async () => {
   await open("routes");
   const navigation = container.querySelector('[aria-label="Transit Network sections"]');

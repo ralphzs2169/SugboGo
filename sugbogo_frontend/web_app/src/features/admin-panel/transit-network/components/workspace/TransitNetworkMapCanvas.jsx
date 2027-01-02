@@ -11,6 +11,7 @@ import {
 import { MapPin } from "lucide-react";
 import { resolveGoogleMapsConfig } from "@/shared/utils/googleMapsConfig";
 import { GoogleMapsAuthContext } from "@/shared/utils/googleMapsAuthContext";
+import { getRoutePointRole } from "../../utils/transitMapPoints";
 import { getTransitMapNotice } from "../../utils/transitMapStatus";
 import TransitMapFrame from "./TransitMapFrame";
 import useGoogleMapTheme from "@/shared/hooks/useGoogleMapTheme";
@@ -209,6 +210,17 @@ export default function TransitNetworkMapCanvas({
   const isSelectingRouteTransitPoint = Boolean(
     isVariantEditing && variantEditor?.isSelectingTransitPoint,
   );
+  const selectedVariant = routeVariants.find(
+    (variant) => String(variant.id) === String(selectedVariantId),
+  );
+  const shownDirection = isVariantEditing
+    ? variantEditor?.editorState
+    : {
+        originId: selectedVariant?.origin?.id,
+        destinationId: selectedVariant?.destination?.id,
+      };
+  const showsAllPoints =
+    context === TRANSIT_CONTEXTS.POINTS || isVariantEditing;
   const draftPath = useMemo(
     () => toPath(variantEditor?.editorState.geometry ?? []),
     [variantEditor?.editorState.geometry],
@@ -398,18 +410,7 @@ export default function TransitNetworkMapCanvas({
               selectedPointOutsideResults;
             const isLocallyEditing =
               mode === TRANSIT_MODES.EDIT_POINT && isSelected;
-            const pointId = String(point.id);
-            const routePointRole = isVariantEditing
-              ? pointId === variantEditor?.editorState.originId
-                ? "origin"
-                : pointId === variantEditor?.editorState.destinationId
-                  ? "destination"
-                  : variantEditor?.editorState.intermediatePointIds.includes(
-                        pointId,
-                      )
-                    ? "transit-point"
-                    : "available"
-              : "available";
+            const routePointRole = getRoutePointRole(point.id, shownDirection);
             const canSelect =
               context === TRANSIT_CONTEXTS.POINTS
                 ? mode === TRANSIT_MODES.BROWSE
@@ -427,7 +428,9 @@ export default function TransitNetworkMapCanvas({
               origin: "Origin",
               destination: "Destination",
               "transit-point": "Transit point",
-              available: "Available Transit Point",
+              available: isVariantEditing
+                ? "Available Transit Point"
+                : "Start or end of this route",
             }[routePointRole];
 
             if (!position || isLocallyEditing) {
@@ -461,7 +464,11 @@ export default function TransitNetworkMapCanvas({
                   }`}
                 >
                   <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="max-w-28 truncate">{point.name}</span>
+                  <span
+                    className={`truncate ${showsAllPoints ? "max-w-28" : "max-w-60"}`}
+                  >
+                    {point.name}
+                  </span>
                   {isOutsideResults && (
                     <span className="shrink-0 border-l border-white/50 pl-1">
                       Outside results
