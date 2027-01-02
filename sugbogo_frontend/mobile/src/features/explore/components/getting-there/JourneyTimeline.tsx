@@ -21,6 +21,7 @@ import {
   rideLandmarks,
   spotContext,
   spotDestination,
+  spotLandmark,
   spotPhrase,
 } from "../../utils/itinerarySpot.utils";
 import {
@@ -94,6 +95,36 @@ function joinFacts(...facts: string[]) {
 function nearLandmark(access: ItineraryAccess) {
   const name = cornerLandmark(access);
   return name ? `Near ${name}` : "";
+}
+
+/** Put the map's landmark pin beside the text that names the landmark. */
+function LandmarkLine({ children }: { children: ReactNode }) {
+  return (
+    <View className="mt-1 flex-row gap-1.5">
+      <LandmarkIcon size={20} />
+      <View className="min-w-0 flex-1">{children}</View>
+    </View>
+  );
+}
+
+/** Describe a stop, starting with the landmark beside it. */
+function StopFacts({
+  access,
+  facts,
+}: {
+  access: ItineraryAccess;
+  facts: string;
+}) {
+  if (!facts) return null;
+  const hasPin = Boolean(cornerLandmark(access) && spotLandmark(access));
+  const text = (
+    <AppText
+      className={`text-xs leading-5 text-text-secondary ${hasPin ? "" : "mt-1"}`}
+    >
+      {facts}
+    </AppText>
+  );
+  return hasPin ? <LandmarkLine>{text}</LandmarkLine> : text;
 }
 
 /** List every route a passenger can take for a ride, starting with the suggested one. */
@@ -438,13 +469,14 @@ export function JourneyTimeline({
             <AppText weight="bold" className="text-sm">
               Walk to {spotDestination(first.boarding, "the boarding spot")}
             </AppText>
-            <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-              {joinFacts(
+            <StopFacts
+              access={first.boarding}
+              facts={joinFacts(
                 nearLandmark(first.boarding),
                 walkLength(detail.access_walk, walkingPaths[0]),
                 spotContext(first.boarding),
               )}
-            </AppText>
+            />
           </StepButton>
           <DirectionsLink
             walk={detail.access_walk}
@@ -558,6 +590,25 @@ export function JourneyTimeline({
               </StepButton>
               {/* Kept apart from the ride's button so that screen readers can open it. */}
               <PassingLandmarks ride={ride} />
+              {/* Passengers look for it during the ride, when the map shows its pin. */}
+              {ride.get_ready_landmark && (
+                <StepButton
+                  selected={isSelected("ride", index)}
+                  onPress={onSelectRide && (() => onSelectRide(index))}
+                >
+                  <LandmarkLine>
+                    <AppText className="text-xs leading-5 text-text-primary">
+                      Get ready after{" "}
+                      <AppText
+                        weight="semibold"
+                        className="text-xs leading-5 text-text-primary"
+                      >
+                        {ride.get_ready_landmark.name}
+                      </AppText>
+                    </AppText>
+                  </LandmarkLine>
+                </StepButton>
+              )}
               {(ride.boarding.permission === "prohibited" ||
                 ride.alighting.permission === "prohibited") && (
                 <AppText className="mt-1 text-xs text-text-error">
@@ -587,22 +638,7 @@ export function JourneyTimeline({
                   {sameSpot ? "Transfer" : "Get off"}{" "}
                   {spotPhrase(transferArea, "at the suggested spot")}
                 </AppText>
-                {ride.get_ready_landmark && (
-                  <AppText className="mt-1 text-xs leading-5 text-text-primary">
-                    Soon after you pass{" "}
-                    <AppText
-                      weight="semibold"
-                      className="text-xs leading-5 text-text-primary"
-                    >
-                      {ride.get_ready_landmark.name}
-                    </AppText>
-                  </AppText>
-                )}
-                {facts !== "" && (
-                  <AppText className="mt-1 text-xs leading-5 text-text-secondary">
-                    {facts}
-                  </AppText>
-                )}
+                <StopFacts access={transferArea} facts={facts} />
               </StepButton>
               <DirectionsLink
                 walk={walk}
@@ -615,10 +651,23 @@ export function JourneyTimeline({
           </View>
         );
       })}
-      <TimelineRow color="#15803D" solid connector={false}>
-        <AppText weight="bold" className="text-sm">
-          Arrive at {destinationName}
-        </AppText>
+      <TimelineRow
+        color="#15803D"
+        solid
+        connector={false}
+        selected={isSelected("arrival")}
+      >
+        <StepButton
+          selected={isSelected("arrival")}
+          onPress={
+            onSelectAccess &&
+            (() => onSelectAccess({ kind: "arrival", index: 0 }))
+          }
+        >
+          <AppText weight="bold" className="text-sm">
+            Arrive at {destinationName}
+          </AppText>
+        </StepButton>
         {detail.arrival_landmark && (
           <View className="mt-2">
             <ArrivalLandmarkGuidance landmark={detail.arrival_landmark} />

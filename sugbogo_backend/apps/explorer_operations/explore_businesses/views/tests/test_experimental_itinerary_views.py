@@ -1071,6 +1071,61 @@ class ExperimentalItineraryViewTests(TestCase):
         rides = self._detail(option["selection"]).data["data"]["ride_legs"]
         self.assertLess(rides[1]["ride_distance_meters"], service.WORTHWHILE_RIDE_METERS)
 
+    def test_less_walking_ranks_above_a_slightly_faster_trip(self):
+        # NEAR stops beside both places but goes around a block. FAR is a minute faster with a longer walk.
+        JeepneyRouteVariant.objects.filter(pk=self.variants[0].pk).delete()
+        near = self._variant("NEAR", (123.900, 10.310), (123.920, 10.310))
+        near.JRV_GEOMETRY = LineString(
+            (123.900, 10.310), (123.905, 10.310), (123.905, 10.3135), (123.910, 10.3135),
+            (123.910, 10.310), (123.920, 10.310), srid=4326,
+        )
+        near.save()
+        self._variant("FAR", (123.900, 10.30873), (123.920, 10.30873))
+        self.origin = Point(123.902, 10.310, srid=4326)
+        self.destination.return_value = (Point(123.918, 10.3095, srid=4326), 100)
+        first, second = self._search(max_transfers=0).data["data"]["options"]
+        self.assertEqual([first["route_sequence"], second["route_sequence"]], [["NEAR"], ["FAR"]])
+        self.assertEqual([first["rank"], second["rank"]], [1, 2])
+        # The shown times stay the real estimates.
+        self.assertGreater(first["ranking_cost_meters"], second["ranking_cost_meters"])
+        self.assertLess(first["ranking_cost_meters"] - second["ranking_cost_meters"], 150)
+
+    def _trips_past_the_destination(self, *, latitude):
+        """Search where A passes the destination and then meets BACK, which returns to it."""
+        self.origin = Point(123.902, 10.310, srid=4326)
+        self.destination.return_value = (Point(123.915, latitude, srid=4326), 100)
+        back = self._variant("BACK", (123.920, 10.310), (123.908, 10.3125))
+        back.JRV_GEOMETRY = LineString(
+            (123.920, 10.310), (123.920, 10.3125), (123.908, 10.3125), srid=4326,
+        )
+        back.save()
+        return [
+            option["route_sequence"]
+            for option in self._search(max_transfers=1).data["data"]["options"]
+        ]
+
+    def test_leaving_a_jeepney_that_already_goes_there_is_hidden(self):
+        with patch.object(
+            service,
+            "_without_needless_transfers",
+            side_effect=lambda transfers, *_, **__: transfers,
+        ):
+            self.assertEqual(
+                self._trips_past_the_destination(latitude=10.3105), [["A"], ["A", "BACK"]],
+            )
+        self.assertEqual(
+            [option["route_sequence"] for option in self._search(max_transfers=1).data["data"]["options"]],
+            [["A"]],
+        )
+
+    def test_a_transfer_that_saves_walking_stays(self):
+        # BACK stops closer to the destination than A does.
+        self.assertIn(["A", "BACK"], self._trips_past_the_destination(latitude=10.312))
+
+    def test_a_transfer_stays_when_another_route_can_start_it(self):
+        self._variant("A2", (123.900, 10.310), (123.920, 10.310))
+        self.assertIn(["A", "BACK"], self._trips_past_the_destination(latitude=10.3105))
+
     def test_a_ride_shortened_by_moving_its_spot_is_checked_again(self):
         self.destination.return_value = (Point(123.920, 10.314, srid=4326), 100)
         # The final spot moves about 70 meters back, which leaves a ride of about 372 meters.

@@ -3,15 +3,18 @@ import type { ItineraryCoordinate } from "../types/experimentalItinerary.types";
 /** Keep a projection usable for trips that are almost a single point. */
 const MIN_CORNER_SPAN_DEGREES = 0.002;
 const LINE_SAMPLE_PIXELS = 8;
+/** `lift` is extra space between the landmark and a name above it. */
+export type LandmarkAnchor = { x: number; y: number; lift?: number };
 /**
  * Where a landmark's name can go, best first. The anchor is the point of the
  * label that faces the landmark, so a label can also slide away from an edge.
  */
-const LANDMARK_ANCHORS = [
+const LANDMARK_ANCHORS: LandmarkAnchor[] = [
   { x: 0.5, y: 1 },
   { x: 0, y: 0.5 },
   { x: 1, y: 0.5 },
   { x: 0.5, y: 0 },
+  { x: 0.5, y: 1, lift: 14 },
   { x: 0.1, y: 1 },
   { x: 0.9, y: 1 },
   { x: 0.1, y: 0 },
@@ -26,6 +29,8 @@ export const LANDMARK_PIN: LandmarkShape = { size: 28, above: 34, below: 0 };
 /** A landmark that a ride only passes. Its small icon sits on the place. */
 export const PASSING_PIN: LandmarkShape = { size: 20, above: 10, below: 10 };
 const LANDMARK_GAP = 2;
+/** Keeps a name from reading as the name of a small icon next to it. */
+const PASSING_CLEARANCE = 8;
 /** Keeps names off the full width of a route line. */
 const LINE_CLEARANCE = 6;
 const LANDMARK_LINE_LENGTH = 14;
@@ -49,6 +54,8 @@ const BUBBLE_COST = {
   /** For each pixel cut off, so that a small overhang beats a hidden bubble. */
   outsidePixel: 2,
   coveredDot: 60,
+  /** A landmark to look for. More than a stop, but less than having no bubble. */
+  coveredLandmark: 100,
   leftOut: 120,
   coveredPicture: 150,
   coveredBubble: 1_000,
@@ -278,11 +285,14 @@ export function arrangeBubbles(
   bubbles: Bubble[],
   {
     dots,
+    landmarks = [],
     pictures,
     line,
     visible,
   }: {
     dots: ScreenBox[];
+    /** The pins of landmarks that help to find a stop. */
+    landmarks?: ScreenBox[];
     /** Places that must stay readable, such as the destination's picture. */
     pictures: ScreenBox[];
     line: ScreenPoint[];
@@ -301,6 +311,7 @@ export function arrangeBubbles(
         Math.max(0, box.bottom - visible.bottom);
       const cost =
         count(dots) * BUBBLE_COST.coveredDot +
+        count(landmarks) * BUBBLE_COST.coveredLandmark +
         count(pictures) * BUBBLE_COST.coveredPicture +
         outside * BUBBLE_COST.outsidePixel +
         line.filter(
@@ -361,7 +372,7 @@ export function landmarkLines(name: string): string[] {
 
 /** Leave space around a landmark's name for the pin that it sits next to. */
 export function landmarkNameSpace(
-  { x, y }: { x: number; y: number },
+  { x, y, lift = 0 }: LandmarkAnchor,
   { size, above, below }: LandmarkShape = LANDMARK_PIN,
 ) {
   const beside = size / 2 + LANDMARK_GAP;
@@ -370,7 +381,7 @@ export function landmarkNameSpace(
     right: x === 1 ? beside : 0,
     top: y === 0 ? below + LANDMARK_GAP : 0,
     // A name beside the pin is raised to the middle of the round icon.
-    bottom: y === 1 ? above + LANDMARK_GAP : y ? above * 2 - size : 0,
+    bottom: y === 1 ? above + LANDMARK_GAP + lift : y ? above * 2 - size : 0,
   };
 }
 
@@ -378,12 +389,14 @@ type LandmarkLabel = Label & {
   pin?: LandmarkShape;
   /** Without better space, the name may go over the route and the places passed. */
   canCoverRide?: boolean;
+  /** Show only the icon, which other names still keep off. */
+  isUnnamed?: boolean;
 };
 
 /** Describe where a landmark's name goes when this point of it faces the pin. */
 function landmarkNameBox(
   { point, width, height, pin }: LandmarkLabel,
-  anchor: { x: number; y: number },
+  anchor: LandmarkAnchor,
 ): ScreenBox {
   const space = landmarkNameSpace(anchor, pin);
   const left =
@@ -408,12 +421,23 @@ export function placeLandmark(
   return (
     LANDMARK_ANCHORS.find((anchor) => {
       const box = landmarkNameBox(label, anchor);
+      // A raised name must still be the first thing above its own pin.
+      const gap = {
+        left: label.point.x - 1,
+        right: label.point.x + 1,
+        top: box.bottom,
+        bottom: box.bottom + (anchor.lift ?? 0),
+      };
       return (
         box.left >= visible.left &&
         box.right <= visible.right &&
         box.top >= visible.top &&
         box.bottom <= visible.bottom &&
-        !covers.some((other) => boxesOverlap(box, other)) &&
+        !covers.some(
+          (other) =>
+            boxesOverlap(box, other) ||
+            (anchor.lift && boxesOverlap(gap, other)),
+        ) &&
         !line.some(
           ({ x, y }) =>
             x > box.left - LINE_CLEARANCE &&
@@ -448,11 +472,22 @@ export function placeLandmarks(
   },
 ) {
   const names: ScreenBox[] = [];
+  const iconSpace = (landmark: LandmarkLabel): ScreenBox => {
+    const { left, right, top, bottom } = landmarkPinBox(landmark);
+    const space = landmark.pin === PASSING_PIN ? PASSING_CLEARANCE : 0;
+    return {
+      left: left - space,
+      right: right + space,
+      top: top - space,
+      bottom: bottom + space,
+    };
+  };
   return labels.map((label, index) => {
+    if (label.isUnnamed) return null;
     const others = labels.filter((_, other) => other !== index);
     const place = (pins: LandmarkLabel[], path: ScreenPoint[]) =>
       placeLandmark(label, {
-        covers: [...covers, ...pins.map(landmarkPinBox), ...names],
+        covers: [...covers, ...pins.map(iconSpace), ...names],
         line: path,
         visible,
       });

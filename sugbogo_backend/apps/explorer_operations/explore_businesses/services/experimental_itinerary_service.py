@@ -19,6 +19,7 @@ from apps.shared.services.google_routes_service import GoogleRoutesService, Goog
 from apps.transit.constants import (
     STRAIGHT_LINE_WALKING_METERS_PER_MINUTE,
     WALKING_DETOUR_FACTOR,
+    WALKING_EFFORT_FACTOR,
     WALKING_METERS_PER_MINUTE,
 )
 from apps.transit.models import JeepneyRouteVariant
@@ -423,6 +424,42 @@ def _without_short_rides(journeys):
         for journey in journeys
         if is_worthwhile(journey) or journey.ranking_cost_meters < fastest
     ]
+
+
+def _suggestion_rank(journey):
+    """Order trips by time, counting a walk as more tiring than a ride of the same length."""
+    return coordinate_journey_rank(
+        journey,
+        ranking_cost_meters=(
+            journey.ranking_cost_meters
+            + journey.walking_cost_meters * (WALKING_EFFORT_FACTOR - 1)
+        ),
+    )
+
+
+def _without_needless_transfers(transfers, direct, *, alternatives):
+    """Hide trips that leave a jeepney which already goes to the destination.
+
+    A passenger who cannot board that jeepney cannot start the hidden trip either. Trips that can
+    start with another route, need less walking or are faster stay.
+    """
+    def is_needless(journey):
+        first = journey.ride_legs[0]
+        return not alternatives[_journey_key(journey)][0] and any(
+            first.variant_id in {
+                leg.variant_id
+                for leg in (ride.ride_legs[0], *alternatives[_journey_key(ride)][0].values())
+            }
+            and _distance(
+                first.boarding_position.point,
+                ride.ride_legs[0].boarding_position.point,
+            ) <= SHARED_STOP_METERS
+            and ride.ranking_cost_meters < journey.ranking_cost_meters
+            and ride.walking_cost_meters <= journey.walking_cost_meters
+            for ride in direct
+        )
+
+    return [journey for journey in transfers if not is_needless(journey)]
 
 
 def _walking_suggestion(distance_meters, walk, options):
@@ -1037,10 +1074,10 @@ class ExperimentalItineraryService:
             _journey_key(choice.journey): choice.alternatives
             for choice in choices
         }
-        direct = [choice.journey for choice in choices if not choice.journey.transfers]
-        transfers = [choice.journey for choice in choices if choice.journey.transfers]
+        suggestions = sorted((choice.journey for choice in choices), key=_suggestion_rank)
+        direct = [journey for journey in suggestions if not journey.transfers]
+        transfers = [journey for journey in suggestions if journey.transfers]
         direct_pool = direct[:limits.maximum_journeys]
-        transfer_pool = transfers[:limits.maximum_journeys]
 
         def shortlist(direct_journeys, transfer_journeys):
             return PedestrianJourneyService.evaluate_candidates(
@@ -1056,7 +1093,11 @@ class ExperimentalItineraryService:
                 ),
             )
 
-        selected = [result.journey for result in shortlist(direct_pool, transfer_pool)]
+        selected = [result.journey for result in shortlist(direct_pool, [])]
+        # Compared with the suggested rides only, and early enough for another trip to take the place.
+        transfers = _without_needless_transfers(transfers, selected, alternatives=alternatives)
+        transfer_pool = transfers[:limits.maximum_journeys]
+        selected += [result.journey for result in shortlist([], transfer_pool)]
         named = _at_named_spots(
             selected,
             alternatives=alternatives,
@@ -1078,6 +1119,7 @@ class ExperimentalItineraryService:
             [journey for journey in final if journey.transfers],
         )
         options = []
+        evaluated.sort(key=lambda result: _suggestion_rank(result.journey))
         for rank, result in enumerate(evaluated, start=1):
             legs = [list(_leg_key(leg)) for leg in result.journey.ride_legs]
             leg_alternatives = alternatives[_journey_key(result.journey)]
@@ -1149,7 +1191,7 @@ class ExperimentalItineraryService:
                 "alternatives_unchecked": (
                     progress.incomplete_reason is not None
                     or geometric_truncated
-                    or len(choices) > len(evaluated)
+                    or len(direct) + len(transfers) > len(evaluated)
                 ),
                 "walking_checks_deferred": any(
                     walk.status is WalkingEvaluationStatus.BUDGET_EXHAUSTED

@@ -69,15 +69,12 @@ export default function JourneySheetSummary({
         onPress={onToggle}
         className="min-w-0 flex-1 cursor-pointer"
       >
-        <View className="flex-row items-center justify-between gap-3">
-          <AppText
-            weight="bold"
-            className={expanded ? "text-base" : "min-w-0 flex-1 text-base"}
-          >
+        {/* One row leaves more of the open sheet for the steps, if every route fits on it. */}
+        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+          <AppText weight="bold" className="text-base">
             {title}
           </AppText>
-          {/* One row leaves more of the open sheet for the steps. */}
-          {expanded && <View className="min-w-0 flex-1">{badges}</View>}
+          {expanded && badges}
         </View>
         {timeNote && !expanded && (
           <AppText className="text-xs text-text-secondary">{timeNote}</AppText>

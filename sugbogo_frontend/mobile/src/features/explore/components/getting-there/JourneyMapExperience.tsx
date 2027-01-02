@@ -131,7 +131,7 @@ export default function JourneyMapExperience({
       ? 0
       : step?.kind === "transfer"
         ? step.index + 1
-        : step?.kind === "egress"
+        : step?.kind === "egress" || step?.kind === "arrival"
           ? detail.transfers.length + 1
           : null;
   const walks = useWalkingPaths(detail, selectedWalk);

@@ -1550,8 +1550,10 @@ describe("route details on the map", () => {
     expect(shownPins(screen)).toHaveLength(0);
     await openSteps(screen);
     const steps = within(screen.getByTestId("journey-sheet"));
-    // The sign for the stop belongs to getting off, and the other places stay folded.
-    expect(steps.getByText("Soon after you pass North Terminal")).toBeTruthy();
+    // Only the place to get ready is named at once. The other places stay folded.
+    const ready = steps.getByRole("button", {
+      name: "Get ready after North Terminal",
+    });
     expect(steps.queryByText("City Market")).toBeNull();
     await fireEvent.press(
       steps.getByRole("button", { name: "Passes 2 landmarks" }),
@@ -1588,12 +1590,14 @@ describe("route details on the map", () => {
           : [],
       );
     expect(Math.min(...stopLayers, Infinity)).toBeGreaterThan(terminal);
-    // A crowded name can hide, but the place to get ready is named first.
-    await waitFor(() =>
-      expect(
-        shownLandmarks(screen).map(({ props }) => props.coordinate.longitude),
-      ).toContain(123.945),
-    );
+    const namedPlaces = () =>
+      shownLandmarks(screen).map(({ props }) => props.coordinate.longitude);
+    // Only the place to get ready is named. The others say their name on tap.
+    await waitFor(() => expect(namedPlaces()).toEqual([123.945]));
+    await fireEvent.press(shownPins(screen)[0]);
+    await waitFor(() => expect(namedPlaces()).toEqual([123.91, 123.945]));
+    await fireEvent.press(shownPins(screen)[0]);
+    await waitFor(() => expect(namedPlaces()).toEqual([123.945]));
     await waitFor(() => expect(mockFit).toHaveBeenCalled());
     expect(mockFit.mock.lastCall![0]).toContainEqual({
       latitude: 10.3102,
@@ -1602,6 +1606,32 @@ describe("route details on the map", () => {
     await fireEvent.press(screen.getByRole("button", { name: /^Ride J2\./ }));
     expect(shownPins(screen)).toHaveLength(0);
     await waitFor(() => expect(shownLandmarks(screen)).toHaveLength(0));
+    // The line shows its place on the map, like the rest of its ride.
+    await fireEvent.press(ready);
+    expect(shownPins(screen)).toHaveLength(3);
+    expect(
+      screen.getByRole("button", { name: /^Ride J1\./ }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+  });
+
+  it("moves the map to the business from the arrival step", async () => {
+    const screen = await openMap();
+    await openSteps(screen);
+    mockFit.mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: /^Arrive at / }));
+    expect(
+      within(screen.getByTestId("selected-step").parent!).getByText(
+        /^Arrive at /,
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(mockFit).toHaveBeenCalled());
+    const points = mockFit.mock.lastCall![0] as (typeof destination)[];
+    for (const axis of ["latitude", "longitude"] as const) {
+      const values = points.map((point) => point[axis]);
+      expect(Math.min(...values)).toBeCloseTo(destination[axis] - 0.0008, 6);
+      expect(Math.max(...values)).toBeCloseTo(destination[axis] + 0.0008, 6);
+    }
   });
 
   it("shows no ride landmarks when the server sends none", async () => {
@@ -1610,7 +1640,7 @@ describe("route details on the map", () => {
     });
     await openSteps(screen);
     expect(screen.queryByText(/^Passes/)).toBeNull();
-    expect(screen.queryByText(/^Soon after/)).toBeNull();
+    expect(screen.queryByText(/^Get ready/)).toBeNull();
     expect(screen.queryByText(/^Toward/)).toBeNull();
     expect(
       screen.getByRole("button", {
