@@ -83,7 +83,8 @@ from apps.explorer_operations.explore_businesses.services.experimental_connectio
 logger = logging.getLogger(__name__)
 
 SELECTION_SALT = "explorer.experimental-itinerary.v1"
-SELECTION_MAX_AGE_SECONDS = 600
+# Opening a trip checks its routes and destination again, so only forgotten searches need to expire.
+SELECTION_MAX_AGE_SECONDS = 12 * 60 * 60
 WALK_SALT = "explorer.experimental-itinerary-walk.v1"
 # A passenger can ask for the final walk long after choosing the trip.
 WALK_MAX_AGE_SECONDS = 12 * 60 * 60

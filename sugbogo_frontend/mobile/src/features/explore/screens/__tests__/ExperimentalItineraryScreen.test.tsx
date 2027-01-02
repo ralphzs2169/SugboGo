@@ -428,7 +428,11 @@ it("handles a stale signed selection without another search", async () => {
     message: "Search again",
   });
   const screen = await renderDetail();
-  await screen.findByText("Search again for current journeys");
+  await screen.findByText("These journeys are out of date");
+  expect(
+    screen.getByText("Search again to see the latest ones."),
+  ).toBeTruthy();
+  expect(screen.queryByTestId("itinerary-search-coverage")).toBeNull();
   expect(searchExperimentalItineraries).not.toHaveBeenCalled();
 });
 it("retains reviewed labels and renders missing landmarks safely", async () => {
@@ -1144,7 +1148,7 @@ describe("walking the whole trip", () => {
   it("asks for a new search when no walk is stored", async () => {
     useItinerarySelectionStore.getState().restart();
     const screen = await render(<WalkingMapRoute />);
-    expect(screen.getByText("Search again for current journeys")).toBeTruthy();
+    expect(screen.getByText("These journeys are out of date")).toBeTruthy();
   });
 
   it.each([

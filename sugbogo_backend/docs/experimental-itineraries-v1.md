@@ -77,7 +77,7 @@ Compatibility walking fields remain in the response. Intentional omission uses s
 
 `/api/explorer/explore/businesses/{business_id}/itineraries/v1/detail/`
 
-Send `selection` from the search response. The signed token is valid for ten minutes and binds the authenticated account, business and location, search origin, transfer limit, ordered route positions, variant revisions, and relevant access evidence. Keep it out of URLs, logs, and durable storage. It contains the search origin, so treat it as location data. The server revalidates before and after external evaluation, rebuilds the selected geometry, and checks current access and route-review evidence. Landmark availability can change between requests.
+Send `selection` from the search response. The signed token is valid for 12 hours and binds the authenticated account, business and location, search origin, transfer limit, ordered route positions, variant revisions, and relevant access evidence. Keep it out of URLs, logs, and durable storage. It contains the search origin, so treat it as location data. The server revalidates before and after external evaluation, rebuilds the selected geometry, and checks current access and route-review evidence. Landmark availability can change between requests.
 
 The `data` object contains `business_id`, `origin`, `destination`, `max_transfers`, `rank`, `transfer_count`, `route_alignment_status`, `passenger_access_verified`, `passenger_ready`, `has_blocking_evidence`, `ride_legs`, `transfers`, `access_walk`, `egress_walk`, nullable `arrival_landmark`, and `totals`. `arrival_landmark` is the merchant's approved arrival point with its `access_directions`.
 
