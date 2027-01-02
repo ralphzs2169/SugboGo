@@ -18,7 +18,7 @@ class GeminiStructuredService:
     """Request structured JSON with existing credentials, timeout, and SDK."""
 
     @staticmethod
-    def generate(*, model, instruction, evidence, schema):
+    def generate(*, model, instruction, evidence, schema, max_output_tokens=1024):
         """Return response text and usage metadata without logging prompts or provider errors."""
         import httpx
         from google import genai
@@ -39,7 +39,7 @@ class GeminiStructuredService:
                     model=model, contents=json.dumps(evidence, ensure_ascii=False),
                     config=types.GenerateContentConfig(
                         system_instruction=instruction, response_mime_type="application/json",
-                        response_json_schema=schema, max_output_tokens=1024,
+                        response_json_schema=schema, max_output_tokens=max_output_tokens,
                     ),
                 )
                 usage = response.usage_metadata
