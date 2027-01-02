@@ -28,6 +28,7 @@ import { getMerchantPlusStatus } from "../../../api/merchantPlusAnalytics.servic
 
 jest.mock("../../../api/merchantPlusCheckout.service", () => ({
   createMerchantPlusCheckout: jest.fn(),
+  startOverMerchantPlusCheckout: jest.fn(),
   reconcileMerchantPlusPayment: jest.fn(),
 }));
 jest.mock("../../../api/merchantPlusAnalytics.service", () => ({
@@ -378,6 +379,66 @@ it.each([
   await act(async () => hook.result.current.startCheckout());
   await waitFor(() => expect(hook.result.current.error).toBeTruthy());
   expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+});
+
+describe("starting over", () => {
+  const reference = "87654321-4321-4321-8321-876543218765";
+
+  it.each([
+    ["opened", checkout],
+    ["blocked", { ...checkout, next_action: "wait", checkout_url: null }],
+    [
+      "checking",
+      {
+        ...checkout,
+        next_action: "wait",
+        checkout_url: null,
+        payment_status: "paid",
+      },
+    ],
+  ] as const)("reports %s without leaving the screen", async (result, data) => {
+    jest
+      .mocked(service.startOverMerchantPlusCheckout)
+      .mockResolvedValue({ success: true, data, message: "done" });
+    const onResult = jest.fn();
+    const hook = await renderHook(() => useMerchantPlusCheckout(), {
+      wrapper: Wrapper,
+    });
+    await act(async () => {
+      hook.result.current.startOver(reference, onResult);
+      hook.result.current.startOver(reference, onResult);
+    });
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(result));
+    expect(onResult).toHaveBeenCalledTimes(1);
+    expect(service.startOverMerchantPlusCheckout).toHaveBeenCalledTimes(1);
+    expect(service.startOverMerchantPlusCheckout).toHaveBeenCalledWith(
+      reference,
+      expect.any(AbortSignal),
+    );
+    expect(service.createMerchantPlusCheckout).not.toHaveBeenCalled();
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledTimes(
+      result === "opened" ? 1 : 0,
+    );
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(hook.result.current.busy).toBe(false);
+  });
+
+  it("reports a failed request once and allows another attempt", async () => {
+    jest.mocked(service.startOverMerchantPlusCheckout).mockResolvedValue({
+      success: false,
+      code: "payment_reconciliation_unavailable",
+      message: "unavailable",
+    });
+    const onResult = jest.fn();
+    const hook = await renderHook(() => useMerchantPlusCheckout(), {
+      wrapper: Wrapper,
+    });
+    await act(async () => hook.result.current.startOver(reference, onResult));
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith("failed"));
+    expect(onResult).toHaveBeenCalledTimes(1);
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(hook.result.current.busy).toBe(false);
+  });
 });
 
 it("does not retry a provider error", async () => {

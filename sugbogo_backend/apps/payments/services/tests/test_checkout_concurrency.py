@@ -13,6 +13,7 @@ from apps.merchant_operations.merchant_analytics.models import PaidMerchantPlusE
 from apps.merchant_operations.merchant_analytics.services.tests.fixtures import MerchantAnalyticsFixtures
 from apps.merchant_operations.merchant_analytics.views.tests.test_plus_checkout_views import (
     CHECKOUT_TEST_SETTINGS,
+    FakeMayaPayments,
 )
 from apps.payments.models import Payment, PaymentCheckoutSession
 from apps.payments.services.payment_service import PaymentService
@@ -26,6 +27,8 @@ class CheckoutConcurrencyTests(MerchantAnalyticsFixtures, TransactionTestCase):
         super().setUp()
         self.setUpTestData()
         cache.clear()
+        self.maya = FakeMayaPayments()
+        self.enterContext(self.maya.patch())
 
     def race(
         self,
@@ -118,3 +121,27 @@ class CheckoutConcurrencyTests(MerchantAnalyticsFixtures, TransactionTestCase):
         old_checkout.refresh_from_db()
         self.assertEqual(old_checkout.PCHK_STATE, "superseded")
         self.assertEqual(old_checkout.PCHK_PROVIDER_STATUS, "PAYMENT_CANCELLED")
+
+    def test_concurrent_start_overs_create_one_replacement(self):
+        payment, _ = PaymentService.create_or_get_payment(self.merchant_a)
+        old_checkout = PaymentCheckoutSession.objects.create(
+            PYMT_ID=payment,
+            PCHK_PROVIDER="maya",
+            PCHK_MODE="test",
+            PCHK_STATE="ready",
+            PCHK_PROVIDER_STATUS="PENDING_TOKEN",
+            PCHK_PROVIDER_SESSION_ID="87654321-4321-4321-8321-876543218765",
+            PCHK_CHECKOUT_URL=f"{CHECKOUT_URL}&previous=1",
+        )
+        results, resumed = self.race(retry_body={
+            "start_over_checkout_reference": str(old_checkout.PCHK_OPERATION_REFERENCE),
+        })
+        self.assertEqual(sorted(status for status, _ in results), [201, 202])
+        self.assertEqual(resumed.status_code, 200)
+        self.assertEqual(resumed.data["data"]["checkout_session_id"], CHECKOUT_ID)
+        self.assertEqual(
+            set(self.maya.cancelled),
+            {old_checkout.PCHK_PROVIDER_SESSION_ID},
+        )
+        old_checkout.refresh_from_db()
+        self.assertEqual(old_checkout.PCHK_STATE, "superseded")

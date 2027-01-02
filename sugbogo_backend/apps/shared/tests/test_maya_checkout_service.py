@@ -11,6 +11,7 @@ from apps.shared.services.maya_checkout_service import (
     MayaConfigurationError,
     MayaCreationRejected,
     MayaCreationUnknown,
+    MayaPaymentRejected,
 )
 from apps.shared.tests.test_paymongo_service import provider_response
 
@@ -284,3 +285,48 @@ class MayaCheckoutServiceTests(SimpleTestCase):
         self.assertEqual(result.checkout_url, CHECKOUT_URL)
         for sensitive in (CHECKOUT_URL, CHECKOUT_ID, "sk-fixture-only", "private", "opaque"):
             self.assertNotIn(sensitive, str(logs.output))
+
+
+@override_settings(MAYA_SANDBOX_SECRET_KEY="sk-fixture-only")
+class MayaCancellationTests(SimpleTestCase):
+    def setUp(self):
+        patcher = patch("apps.shared.services.maya_checkout_service.requests.post")
+        self.post = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.post.return_value = maya_response({"status": "PAYMENT_CANCELLED"})
+
+    def cancel(self, **overrides):
+        return MayaCheckoutService.request_cancellation(**{
+            "mode": "test",
+            "payment_id": CHECKOUT_ID,
+            **overrides,
+        })
+
+    def test_sends_one_secret_key_request_to_the_sandbox_payment(self):
+        self.assertIsNone(self.cancel())
+        self.post.assert_called_once()
+        self.assertEqual(
+            self.post.call_args.args,
+            (f"https://pg-sandbox.paymaya.com/payments/v1/payments/{CHECKOUT_ID}/cancel",),
+        )
+        options = self.post.call_args.kwargs
+        self.assertEqual(options["auth"].username, "sk-fixture-only")
+        self.assertEqual(options["timeout"], (3.05, 10))
+        self.assertTrue(options["verify"])
+        self.assertFalse(options["allow_redirects"])
+
+    def test_refusals_and_interruptions_leave_the_outcome_to_a_later_lookup(self):
+        self.post.return_value = maya_response({"code": "PY0010"}, status_code=400)
+        self.assertIsNone(self.cancel())
+        self.post.side_effect = requests.ReadTimeout()
+        self.assertIsNone(self.cancel())
+
+    def test_rejects_live_mode_bad_keys_and_bad_identities_before_http(self):
+        with self.assertRaises(MayaConfigurationError):
+            self.cancel(mode="live")
+        with self.assertRaises(MayaPaymentRejected):
+            self.cancel(payment_id="../checkouts")
+        with override_settings(MAYA_SANDBOX_SECRET_KEY="pk-fixture-only"):
+            with self.assertRaises(MayaConfigurationError):
+                self.cancel()
+        self.post.assert_not_called()

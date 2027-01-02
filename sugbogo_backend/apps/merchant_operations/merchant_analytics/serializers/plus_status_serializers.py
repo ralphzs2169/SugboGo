@@ -47,6 +47,7 @@ class MerchantPlusAccessStatusSerializer(serializers.Serializer):
     checkout_enabled = serializers.BooleanField()
     checkout_can_resume = serializers.BooleanField()
     checkout_retry_reference = serializers.UUIDField(allow_null=True)
+    checkout_start_over_reference = serializers.UUIDField(allow_null=True)
     product = MerchantPlusProductSerializer()
     entitlement_starts_at = serializers.DateTimeField(allow_null=True)
     entitlement_expires_at = serializers.DateTimeField(allow_null=True)

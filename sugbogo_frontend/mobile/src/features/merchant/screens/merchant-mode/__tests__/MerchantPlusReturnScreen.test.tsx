@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { router } from "expo-router";
 import MerchantPlusReturnRoute from "@/app/(merchant)/merchant-plus/return";
 import MerchantPlusBackButton from "../../../components/merchant-plus/MerchantPlusBackButton";
@@ -12,6 +12,7 @@ let mockStatus = {
   checkout_outcome: "pending",
 };
 const mockCheck = jest.fn();
+const mockStartOver = jest.fn();
 const mockCanGoBack = jest.fn();
 const mockGoBack = jest.fn();
 let mockError: unknown = null;
@@ -33,6 +34,10 @@ jest.mock("../../../hooks/payments/useMerchantPlusPaymentStatus", () => ({
     exhausted: mockExhausted,
     checkAgain: mockCheck,
   }),
+}));
+jest.mock("../../../hooks/payments/useMerchantPlusCheckout", () => ({
+  __esModule: true,
+  default: () => ({ startOver: mockStartOver, busy: false }),
 }));
 beforeEach(() => {
   jest.clearAllMocks();
@@ -97,6 +102,93 @@ it("offers manual recovery and Analytics after bounded polling ends", async () =
   expect(
     screen.getByRole("button", { name: "Return to Analytics" }),
   ).toBeTruthy();
+});
+
+describe("starting over", () => {
+  const reference = "87654321-4321-4321-8321-876543218765";
+
+  async function confirmStartOver() {
+    mockExhausted = true;
+    mockStatus = {
+      ...mockStatus,
+      checkout_start_over_reference: reference,
+    } as typeof mockStatus;
+    const screen = await render(<MerchantPlusReturnRoute />);
+    await fireEvent.press(screen.getByRole("button", { name: "Start over" }));
+    expect(screen.getByText("Start a new checkout?")).toBeTruthy();
+    expect(mockStartOver).not.toHaveBeenCalled();
+    const confirm = screen.getAllByText("Start over").at(-1)!;
+    await fireEvent.press(confirm);
+    expect(mockStartOver).toHaveBeenCalledWith(reference, expect.any(Function));
+    const finish = mockStartOver.mock.calls[0][1];
+    return { screen, finish: (result: string) => act(async () => finish(result)) };
+  }
+
+  it("is offered only when the server can cancel and checking has finished", async () => {
+    mockExhausted = true;
+    const screen = await render(<MerchantPlusReturnRoute />);
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+    mockStatus = {
+      ...mockStatus,
+      checkout_start_over_reference: reference,
+    } as typeof mockStatus;
+    mockExhausted = false;
+    await screen.rerender(<MerchantPlusReturnRoute />);
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("returns to Merchant Plus after the new checkout opens", async () => {
+    const { finish } = await confirmStartOver();
+    await finish("opened");
+    expect(router.replace).toHaveBeenCalledWith("/(merchant)/merchant-plus");
+  });
+
+  it("warns against paying again when Maya has not closed the old checkout", async () => {
+    const { screen, finish } = await confirmStartOver();
+    await finish("blocked");
+    expect(screen.getByText("You can’t start over yet")).toBeTruthy();
+    expect(screen.getByText(/Please don’t pay again/)).toBeTruthy();
+    expect(screen.queryByText("Payment not confirmed")).toBeNull();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Return to Merchant Plus" }),
+    );
+    expect(router.replace).toHaveBeenCalledWith("/(merchant)/merchant-plus");
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Check status again" }),
+    );
+    expect(mockCheck).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("You can’t start over yet")).toBeNull();
+  });
+
+  it("never lets the blocked message hide a confirmed payment", async () => {
+    const { screen, finish } = await confirmStartOver();
+    await finish("blocked");
+    mockStatus = {
+      ...mockStatus,
+      unresolved_payment_status: "paid",
+      unresolved_fulfilment_status: "pending",
+    } as typeof mockStatus;
+    await screen.rerender(<MerchantPlusReturnRoute />);
+    expect(screen.getByText("Payment confirmed")).toBeTruthy();
+  });
+
+  it("checks activation when the old checkout was already paid", async () => {
+    const { finish } = await confirmStartOver();
+    await finish("checking");
+    expect(mockCheck).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("sends a failed request back to the payment status", async () => {
+    const { screen, finish } = await confirmStartOver();
+    await finish("failed");
+    expect(screen.getByText("Unable to start over")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Check payment status" }),
+    );
+    expect(mockCheck).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Unable to start over")).toBeNull();
+  });
 });
 
 it("keeps paid and activating visible even after polling ends", async () => {

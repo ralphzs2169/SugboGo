@@ -137,6 +137,7 @@ export type MerchantPlusStatus = {
   checkout_enabled?: boolean;
   checkout_can_resume?: boolean;
   checkout_retry_reference?: string | null;
+  checkout_start_over_reference?: string | null;
   product?: {
     code: string;
     version: string;

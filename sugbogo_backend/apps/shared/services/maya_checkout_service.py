@@ -299,6 +299,34 @@ class MayaCheckoutService:
             raise MayaPaymentRejected() from None
 
     @classmethod
+    def request_cancellation(
+        cls,
+        *,
+        mode,
+        payment_id,
+    ):
+        """Ask Maya to close an unpaid payment; only a later retrieval proves the outcome."""
+        key = settings.MAYA_SANDBOX_SECRET_KEY
+        if mode != "test" or not is_maya_api_key(key, "sk-"):
+            raise MayaConfigurationError("Payment configuration is unavailable.")
+        if not cls.is_checkout_id(payment_id):
+            raise MayaPaymentRejected()
+        try:
+            with requests.post(
+                f"{MAYA_SANDBOX_API_BASE_URL}/payments/v1/payments/{payment_id}/cancel",
+                auth=HTTPBasicAuth(key, ""),
+                headers={"Accept": "application/json"},
+                timeout=(cls.CONNECT_TIMEOUT_SECONDS, cls.READ_TIMEOUT_SECONDS),
+                verify=True,
+                allow_redirects=False,
+                stream=True,
+            ) as response:
+                logger.info("Maya cancellation response status %s", response.status_code)
+        except requests.RequestException:
+            # Maya may still have closed it, so the caller must read the payment again.
+            logger.warning("Maya cancellation response was interrupted")
+
+    @classmethod
     def _raise_creation_failure(
         cls,
         status_code,

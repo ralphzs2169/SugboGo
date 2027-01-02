@@ -18,9 +18,19 @@ class EmptyPlusInputSerializer(serializers.Serializer):
 
 
 class MerchantPlusCheckoutInputSerializer(EmptyPlusInputSerializer):
-    """Accept only an optional reference to the terminal attempt being retried."""
+    """Accept only an optional reference to the attempt being retried or replaced."""
 
     retry_checkout_reference = serializers.UUIDField(required=False)
+    start_over_checkout_reference = serializers.UUIDField(required=False)
+
+    def validate(self, attrs):
+        """Keep retrying an ended checkout separate from cancelling a pending one."""
+        attrs = super().validate(attrs)
+        if len(attrs) > 1:
+            raise serializers.ValidationError(
+                "Retry or start over from one checkout at a time.",
+            )
+        return attrs
 
     def to_internal_value(
         self,
