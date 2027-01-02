@@ -35,6 +35,7 @@ class MerchantPlusStatusService:
             "checkout_enabled": CheckoutService.is_enabled(),
             "checkout_can_resume": False,
             "checkout_retry_reference": None,
+            "checkout_start_over_reference": None,
             "product": PaymentService.get_product(),
             "entitlement_starts_at": None,
             "entitlement_expires_at": None,
@@ -70,12 +71,13 @@ class MerchantPlusStatusService:
                     paid is None
                     and CheckoutService.can_resume(unresolved, checkout)
                 )
-                if (
-                    status["checkout_enabled"]
-                    and paid is None
-                    and CheckoutService.can_retry(unresolved, checkout)
-                ):
-                    status["checkout_retry_reference"] = checkout.PCHK_OPERATION_REFERENCE
+                if status["checkout_enabled"] and paid is None:
+                    if CheckoutService.can_retry(unresolved, checkout):
+                        status["checkout_retry_reference"] = checkout.PCHK_OPERATION_REFERENCE
+                    elif CheckoutService.can_start_over(unresolved, checkout):
+                        status["checkout_start_over_reference"] = (
+                            checkout.PCHK_OPERATION_REFERENCE
+                        )
         if paid is not None:
             payment = paid.PYMT_ID
             status.update({

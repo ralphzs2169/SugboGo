@@ -67,6 +67,14 @@ const STATUS = {
     tone: "waiting",
     animation: checkingAnimation,
   },
+  startOverBlocked: {
+    badge: "Still with Maya",
+    title: "You can’t start over yet",
+    description:
+      "Maya couldn’t cancel your old checkout. Please don’t pay again. Check back in a few minutes.",
+    icon: "timer-sand",
+    tone: "waiting",
+  },
   limited: {
     badge: "Awaiting an update",
     title: "Status check paused",
@@ -204,6 +212,8 @@ export default function MerchantPlusPaymentState({
   exhausted = false,
   onCheck,
   onContinue,
+  onStartOver,
+  startOverBlocked = false,
   returning = false,
 }: {
   status?: MerchantPlusStatus;
@@ -211,6 +221,9 @@ export default function MerchantPlusPaymentState({
   exhausted?: boolean;
   onCheck: () => void;
   onContinue: () => void;
+  /** Offered only while the server says the pending checkout can be cancelled. */
+  onStartOver?: () => void;
+  startOverBlocked?: boolean;
   returning?: boolean;
 }) {
   const [reduceMotion, setReduceMotion] = useState(true);
@@ -260,9 +273,15 @@ export default function MerchantPlusPaymentState({
     !!status?.unresolved_payment_id &&
     (!returning || exhausted);
   const limited = exhausted && state === "checking";
+  const blocked =
+    startOverBlocked &&
+    !confirmed &&
+    (state === "checking" || state === "unknown");
   let presentation: keyof typeof STATUS = state;
   if (resumable) {
     presentation = "resumable";
+  } else if (blocked) {
+    presentation = "startOverBlocked";
   } else if (confirmed && state === "unknown") {
     presentation = "activationReview";
   } else if (unconfirmed) {
@@ -280,13 +299,15 @@ export default function MerchantPlusPaymentState({
     : null;
   const showProgress =
     !resumable &&
+    !blocked &&
     (state === "activating" ||
       state === "unknown" ||
       (state === "checking" && !!status?.unresolved_payment_id));
-  const canRecheck = exhausted || state === "unknown";
+  const canRecheck = exhausted || blocked || state === "unknown";
   const showCheck =
-    !resumable &&
-    (canRecheck || (!returning && (unconfirmed || state === "activating")));
+    canRecheck || (!returning && (unconfirmed || state === "activating"));
+  const showStartOver =
+    !!onStartOver && returning && presentation === "unconfirmed";
 
   return (
     <View className="gap-5">
@@ -376,20 +397,32 @@ export default function MerchantPlusPaymentState({
               onPress={onCheck}
             />
           )}
+          {showStartOver && (
+            <Button
+              title="Start over"
+              rounded="full"
+              variant="soft"
+              onPress={onStartOver}
+            />
+          )}
           {(returning || active) && (
             <Button
               title={
                 active
                   ? "View Analytics"
-                  : exhausted
+                  : exhausted && !blocked
                     ? "Return to Analytics"
                     : "Return to Merchant Plus"
               }
               rounded="full"
               variant={
-                canRecheck || state === "checking" || state === "activating"
-                  ? "soft"
-                  : "primary"
+                showStartOver
+                  ? "outline"
+                  : canRecheck ||
+                      state === "checking" ||
+                      state === "activating"
+                    ? "soft"
+                    : "primary"
               }
               onPress={onContinue}
             />

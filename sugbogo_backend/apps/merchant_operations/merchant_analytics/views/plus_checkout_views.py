@@ -33,7 +33,7 @@ class MerchantPlusCheckoutView(APIView):
         self,
         request,
     ):
-        """Accept an optional retry reference without accepting purchase overrides."""
+        """Accept an optional checkout reference without accepting purchase overrides."""
         if not request.body:
             raise ValidationError("A JSON object is required.")
         query = EmptyPlusInputSerializer(data=request.query_params)
@@ -43,6 +43,9 @@ class MerchantPlusCheckoutView(APIView):
         data, status_code = CheckoutService.create_checkout(
             request.user,
             retry_checkout_reference=serializer.validated_data.get("retry_checkout_reference"),
+            start_over_checkout_reference=serializer.validated_data.get(
+                "start_over_checkout_reference",
+            ),
         )
         message = "Secure checkout is ready."
         if status_code == 202:

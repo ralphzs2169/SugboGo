@@ -14,6 +14,8 @@ from rest_framework.test import APITestCase
 from apps.business.models import Business
 from apps.payments.models import Payment, PaymentCheckoutSession, PaymentProviderEvent
 from apps.payments.services.payment_service import PaymentService
+from apps.shared.services.maya_checkout_service import MayaPaymentUnavailable
+from apps.shared.services.maya_payment_evidence import MayaPaymentEvidence
 from apps.shared.tests.test_maya_checkout_service import CHECKOUT_ID, CHECKOUT_URL, maya_response
 from apps.users.models import User
 
@@ -33,6 +35,55 @@ CHECKOUT_TEST_SETTINGS = {
 }
 
 
+class FakeMayaPayments:
+    """Answer payment lookups and cancellations the way Maya Sandbox does."""
+
+    SERVICE = "apps.shared.services.maya_checkout_service.MayaCheckoutService"
+
+    def __init__(self):
+        self.statuses = {}
+        self.cancelled = []
+        self.status_after_cancellation = "PAYMENT_CANCELLED"
+
+    def retrieve(
+        self,
+        *,
+        mode,
+        payment_id,
+    ):
+        operation = PaymentCheckoutSession.objects.get(PCHK_PROVIDER_SESSION_ID=payment_id)
+        status = self.statuses.get(
+            payment_id,
+            operation.PCHK_PROVIDER_STATUS or "PENDING_TOKEN",
+        )
+        if isinstance(status, Exception):
+            raise status
+        return MayaPaymentEvidence(
+            payment_id=payment_id,
+            status=status,
+            request_reference=str(operation.PCHK_OPERATION_REFERENCE),
+            amount_centavos=100,
+            currency="PHP",
+            paid_at=timezone.now() if status == "PAYMENT_SUCCESS" else None,
+        )
+
+    def cancel(
+        self,
+        *,
+        mode,
+        payment_id,
+    ):
+        self.cancelled.append(payment_id)
+        self.statuses[payment_id] = self.status_after_cancellation
+
+    def patch(self):
+        return patch.multiple(
+            self.SERVICE,
+            retrieve_payment=self.retrieve,
+            request_cancellation=self.cancel,
+        )
+
+
 @override_settings(**CHECKOUT_TEST_SETTINGS)
 class MerchantPlusCheckoutViewTests(MerchantAnalyticsFixtures, APITestCase):
     def setUp(self):
@@ -44,15 +95,30 @@ class MerchantPlusCheckoutViewTests(MerchantAnalyticsFixtures, APITestCase):
         self.post = patcher.start()
         self.addCleanup(patcher.stop)
         self.post.return_value = maya_response()
+        self.maya = FakeMayaPayments()
+        self.enterContext(self.maya.patch())
 
     def checkout(
         self,
         retry_reference=None,
+        *,
+        start_over_reference=None,
     ):
         body = {}
         if retry_reference is not None:
             body["retry_checkout_reference"] = str(retry_reference)
+        if start_over_reference is not None:
+            body["start_over_checkout_reference"] = str(start_over_reference)
         return self.client.post(self.url, body, format="json")
+
+    def prepare_next_checkout(self):
+        checkout_id = str(uuid4())
+        checkout_url = f"https://payments-web-sandbox.paymaya.com/v2/checkout?id={checkout_id}"
+        self.post.return_value = maya_response({
+            "checkoutId": checkout_id,
+            "redirectUrl": checkout_url,
+        })
+        return checkout_id, checkout_url
 
     def grant_paid(self):
         now = timezone.now()
@@ -224,9 +290,7 @@ class MerchantPlusCheckoutViewTests(MerchantAnalyticsFixtures, APITestCase):
             ("ready", "PENDING_TOKEN", timedelta(hours=2), False, 202),
             ("creating", "", timedelta(seconds=1), False, 202),
             ("creation_unknown", "", timedelta(minutes=5), False, 202),
-            ("ready", "PAYMENT_CANCELLED", timedelta(minutes=5), False, 202),
-            ("ready", "PAYMENT_FAILED", timedelta(minutes=5), False, 202),
-            ("expired", "PAYMENT_EXPIRED", timedelta(minutes=5), False, 409),
+            ("expired", "", timedelta(minutes=5), False, 409),
         )
         for state, provider_status, age, expected, response_code in cases:
             with self.subTest(state=state, provider_status=provider_status, age=age):
@@ -516,6 +580,184 @@ class MerchantPlusCheckoutViewTests(MerchantAnalyticsFixtures, APITestCase):
         self.assertEqual(payment.checkout_sessions.count(), 4)
         payment.refresh_from_db()
         self.assertEqual(payment.PYMT_STATUS, "pending")
+
+    def test_continue_gets_a_new_link_when_maya_has_closed_the_old_one(self):
+        for provider_status in ("PAYMENT_EXPIRED", "PAYMENT_CANCELLED", "PAYMENT_FAILED"):
+            with self.subTest(provider_status=provider_status):
+                cache.clear()
+                self.prepare_next_checkout()
+                old_id = self.checkout().data["data"]["checkout_session_id"]
+                old = PaymentCheckoutSession.objects.get(PCHK_PROVIDER_SESSION_ID=old_id)
+                self.maya.statuses[old_id] = provider_status
+                new_id, new_url = self.prepare_next_checkout()
+
+                response = self.checkout()
+
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertEqual(response.data["data"]["next_action"], "open_checkout")
+                self.assertEqual(response.data["data"]["checkout_session_id"], new_id)
+                self.assertEqual(response.data["data"]["checkout_url"], new_url)
+                old.refresh_from_db()
+                self.assertEqual(old.PCHK_PROVIDER_STATUS, provider_status)
+                self.assertIn(old.PCHK_STATE, {"expired", "superseded"})
+        self.assertEqual(self.maya.cancelled, [])
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_continue_uses_a_stored_ending_that_arrived_after_the_screen_loaded(self):
+        for state, provider_status in (
+            ("expired", "PAYMENT_EXPIRED"),
+            ("ready", "PAYMENT_CANCELLED"),
+        ):
+            with self.subTest(provider_status=provider_status):
+                cache.clear()
+                self.prepare_next_checkout()
+                old_id = self.checkout().data["data"]["checkout_session_id"]
+                PaymentCheckoutSession.objects.filter(PCHK_PROVIDER_SESSION_ID=old_id).update(
+                    PCHK_STATE=state,
+                    PCHK_PROVIDER_STATUS=provider_status,
+                )
+                new_id, _ = self.prepare_next_checkout()
+                response = self.checkout()
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertEqual(response.data["data"]["checkout_session_id"], new_id)
+
+    def test_continue_activates_a_payment_that_maya_already_received(self):
+        self.checkout()
+        self.maya.statuses[CHECKOUT_ID] = "PAYMENT_SUCCESS"
+        with patch("apps.payments.tasks.dispatch_merchant_plus_fulfilment") as dispatch:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.checkout()
+        dispatch.assert_called_once_with(Payment.objects.get().pk)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["data"]["payment_status"], "paid")
+        self.assertIsNone(response.data["data"]["checkout_url"])
+        self.post.assert_called_once()
+
+    def test_continue_withholds_the_link_while_maya_cannot_be_reached(self):
+        self.checkout()
+        self.maya.statuses[CHECKOUT_ID] = MayaPaymentUnavailable()
+        response = self.checkout()
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(CHECKOUT_URL, str(response.data))
+        self.post.assert_called_once()
+        self.assertEqual(PaymentCheckoutSession.objects.get().PCHK_STATE, "ready")
+
+    def test_start_over_cancels_the_pending_checkout_before_replacing_it(self):
+        for age in (timedelta(minutes=5), timedelta(hours=2)):
+            with self.subTest(age=age):
+                cache.clear()
+                self.prepare_next_checkout()
+                self.checkout()
+                old = PaymentCheckoutSession.objects.latest("PCHK_ID")
+                PaymentCheckoutSession.objects.filter(pk=old.pk).update(
+                    PCHK_CREATED_AT=timezone.now() - age,
+                )
+                status = self.client.get(reverse("merchant-plus-status")).data["data"]
+                reference = status["checkout_start_over_reference"]
+                self.assertEqual(reference, str(old.PCHK_OPERATION_REFERENCE))
+                self.assertIsNone(status["checkout_retry_reference"])
+                new_id, new_url = self.prepare_next_checkout()
+                self.post.reset_mock()
+
+                response = self.checkout(start_over_reference=reference)
+
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertEqual(response.data["data"]["checkout_url"], new_url)
+                self.assertEqual(self.maya.cancelled, [old.PCHK_PROVIDER_SESSION_ID])
+                old.refresh_from_db()
+                self.assertEqual(old.PCHK_STATE, "superseded")
+                self.assertEqual(old.PCHK_PROVIDER_STATUS, "PAYMENT_CANCELLED")
+
+                # Repeating the same request must keep the replacement, not cancel it.
+                repeated = self.checkout(start_over_reference=reference)
+                self.assertEqual(repeated.status_code, 200)
+                self.assertEqual(repeated.data["data"]["checkout_session_id"], new_id)
+                self.assertEqual(self.maya.cancelled, [old.PCHK_PROVIDER_SESSION_ID])
+                self.post.assert_called_once()
+                self.maya.cancelled.clear()
+                self.maya.statuses[new_id] = "PAYMENT_EXPIRED"
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(Payment.objects.get().PYMT_STATUS, "pending")
+
+    def test_start_over_creates_nothing_until_maya_confirms_the_old_checkout_closed(self):
+        self.checkout()
+        reference = PaymentCheckoutSession.objects.get().PCHK_OPERATION_REFERENCE
+        for after_cancellation, expected_code in (
+            ("PENDING_TOKEN", 202),
+            ("PENDING_PAYMENT", 202),
+            ("PAYMENT_PROCESSING", 202),
+            (MayaPaymentUnavailable(), 503),
+        ):
+            with self.subTest(after_cancellation=after_cancellation):
+                cache.clear()
+                self.maya.cancelled.clear()
+                self.maya.statuses[CHECKOUT_ID] = "PENDING_TOKEN"
+                self.maya.status_after_cancellation = after_cancellation
+                response = self.checkout(start_over_reference=reference)
+                self.assertEqual(response.status_code, expected_code)
+                self.assertEqual(self.maya.cancelled, [CHECKOUT_ID])
+                self.assertNotIn(CHECKOUT_URL, str(response.data))
+                if expected_code == 202:
+                    self.assertEqual(response.data["data"]["next_action"], "wait")
+                    self.assertEqual(response.data["data"]["payment_status"], "pending")
+        self.post.assert_called_once()
+        self.assertEqual(PaymentCheckoutSession.objects.count(), 1)
+
+    def test_start_over_does_not_cancel_a_payment_maya_is_processing(self):
+        self.checkout()
+        reference = PaymentCheckoutSession.objects.get().PCHK_OPERATION_REFERENCE
+        for provider_status in (
+            "FOR_AUTHENTICATION", "AUTHENTICATING", "AUTH_SUCCESS", "PAYMENT_PROCESSING",
+        ):
+            with self.subTest(provider_status=provider_status):
+                cache.clear()
+                self.maya.statuses[CHECKOUT_ID] = provider_status
+                response = self.checkout(start_over_reference=reference)
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(response.data["data"]["next_action"], "wait")
+                status = self.client.get(reverse("merchant-plus-status")).data["data"]
+                self.assertIsNone(status["checkout_start_over_reference"])
+        self.assertEqual(self.maya.cancelled, [])
+        self.post.assert_called_once()
+
+    def test_start_over_activates_a_payment_completed_before_or_during_cancellation(self):
+        for paid_first in (True, False):
+            with self.subTest(paid_first=paid_first):
+                cache.clear()
+                merchant = self.merchant_a if paid_first else self.merchant_b
+                self.client.force_authenticate(merchant)
+                checkout_id, _ = self.prepare_next_checkout()
+                self.checkout()
+                operation = PaymentCheckoutSession.objects.get(
+                    PCHK_PROVIDER_SESSION_ID=checkout_id,
+                )
+                self.post.reset_mock()
+                if paid_first:
+                    self.maya.statuses[checkout_id] = "PAYMENT_SUCCESS"
+                self.maya.status_after_cancellation = "PAYMENT_SUCCESS"
+                response = self.checkout(
+                    start_over_reference=operation.PCHK_OPERATION_REFERENCE,
+                )
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(response.data["data"]["payment_status"], "paid")
+                self.assertIsNone(response.data["data"]["checkout_url"])
+                self.assertEqual(checkout_id in self.maya.cancelled, not paid_first)
+                self.post.assert_not_called()
+
+    def test_start_over_needs_the_owners_current_checkout(self):
+        self.checkout()
+        reference = PaymentCheckoutSession.objects.get().PCHK_OPERATION_REFERENCE
+        unknown = self.checkout(start_over_reference=uuid4())
+        self.assertEqual(unknown.status_code, 200)
+        self.assertEqual(unknown.data["data"]["checkout_session_id"], CHECKOUT_ID)
+        self.assertEqual(
+            self.checkout(reference, start_over_reference=reference).status_code,
+            400,
+        )
+        self.client.force_authenticate(self.merchant_b)
+        self.assertEqual(self.checkout(start_over_reference=reference).status_code, 409)
+        self.assertEqual(self.maya.cancelled, [])
+        self.post.assert_called_once()
 
     def test_retry_requires_stored_terminal_provider_evidence(self):
         self.assertEqual(self.checkout().status_code, 201)

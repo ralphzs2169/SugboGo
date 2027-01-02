@@ -284,10 +284,12 @@ it("offers the existing Maya checkout without presenting it as an unconfirmed pa
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(mockStart).not.toHaveBeenCalled();
 
-  expect(
-    screen.queryByRole("button", { name: "Check payment status" }),
-  ).toBeNull();
   expect(mockPush).not.toHaveBeenCalled();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Check payment status" }),
+  );
+  expect(mockPush).toHaveBeenCalledWith("/(merchant)/merchant-plus/return");
+  expect(mockStart).not.toHaveBeenCalled();
 
   await fireEvent.press(
     screen.getByRole("button", { name: "Continue checkout" }),

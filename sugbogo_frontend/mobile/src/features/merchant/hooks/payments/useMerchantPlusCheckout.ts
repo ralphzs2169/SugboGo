@@ -9,11 +9,17 @@ import {
   isAuthSessionCurrent,
 } from "@/shared/api/authSessionGeneration.service";
 import { throwOnApiError } from "@/shared/utils/throwOnApiError";
-import { createMerchantPlusCheckout } from "../../api/merchantPlusCheckout.service";
+import {
+  createMerchantPlusCheckout,
+  startOverMerchantPlusCheckout,
+} from "../../api/merchantPlusCheckout.service";
 import { merchantPlusStatusKey } from "../analytics/merchantPlusAnalyticsQueryKeys";
 import { isMayaSandboxCheckoutUrl } from "../../utils/merchantPlusPayment";
 
 let openingCheckout = false;
+
+/** Tells the payment screen what to show once a start-over request has finished. */
+export type StartOverResult = "opened" | "blocked" | "checking" | "failed";
 
 /** Serializes explicit purchase taps and fences browser/navigation effects to the current session. */
 export default function useMerchantPlusCheckout() {
@@ -46,7 +52,8 @@ export default function useMerchantPlusCheckout() {
       accountId: number;
       generation: number;
       retryCheckoutReference?: string;
-    }) => {
+      startOverCheckoutReference?: string;
+    }): Promise<StartOverResult | undefined> => {
       const operationScope = `${operation.accountId}:${operation.generation}`;
       const current = () =>
         active.current &&
@@ -59,10 +66,15 @@ export default function useMerchantPlusCheckout() {
       controller.current = new AbortController();
       try {
         const checkout = throwOnApiError(
-          await createMerchantPlusCheckout(
-            controller.current.signal,
-            operation.retryCheckoutReference,
-          ),
+          operation.startOverCheckoutReference
+            ? await startOverMerchantPlusCheckout(
+                operation.startOverCheckoutReference,
+                controller.current.signal,
+              )
+            : await createMerchantPlusCheckout(
+                controller.current.signal,
+                operation.retryCheckoutReference,
+              ),
         );
         if (!current()) return;
         if (checkout.next_action === "open_checkout") {
@@ -105,7 +117,10 @@ export default function useMerchantPlusCheckout() {
             stopWatchingBrowser.current?.();
             throw error;
           }
-          return;
+          return "opened";
+        }
+        if (operation.startOverCheckoutReference) {
+          return checkout.payment_status === "pending" ? "blocked" : "checking";
         }
         router.replace("/(merchant)/merchant-plus/return");
       } finally {
@@ -119,20 +134,41 @@ export default function useMerchantPlusCheckout() {
       }
     },
   });
-  const startCheckout = (retryCheckoutReference?: string) => {
+  const begin = () => {
     if (
       !accountId ||
       !active.current ||
       !isAuthSessionCurrent(generation) ||
       openingCheckout
     )
-      return;
+      return null;
     openingCheckout = true;
     setProgress({ scope, phase: "preparing" });
-    mutation.mutate({ accountId, generation, retryCheckoutReference });
+    return { accountId, generation };
+  };
+  const startCheckout = (retryCheckoutReference?: string) => {
+    const session = begin();
+    if (session) mutation.mutate({ ...session, retryCheckoutReference });
+  };
+  const startOver = (
+    startOverCheckoutReference: string,
+    onResult: (result: StartOverResult) => void,
+  ) => {
+    const session = begin();
+    if (!session) return;
+    mutation.mutate(
+      { ...session, startOverCheckoutReference },
+      {
+        onSuccess: (result) => {
+          if (result) onResult(result);
+        },
+        onError: () => onResult("failed"),
+      },
+    );
   };
   return {
     startCheckout,
+    startOver,
     phase,
     busy: phase !== "idle",
     error:

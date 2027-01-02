@@ -22,6 +22,7 @@ from config.payments import parse_maya_return_url
 
 from ..constants import MERCHANT_PLUS_PRODUCT
 from ..models import Payment, PaymentCheckoutSession, PaymentMode, PaymentProvider
+from .maya_reconciliation_service import reconcile_merchant_plus_payment
 from .payment_service import PaymentService
 
 
@@ -59,6 +60,12 @@ class CheckoutService:
         "PAYMENT_FAILED": "failed",
         "PAYMENT_EXPIRED": "expired",
     }
+    # Maya documents cancellation from these; blank means its status was not read yet.
+    UNPAID_MAYA_STATUSES = frozenset({
+        "",
+        "PENDING_TOKEN",
+        "PENDING_PAYMENT",
+    })
 
     @staticmethod
     def is_enabled():
@@ -152,14 +159,16 @@ class CheckoutService:
         )
         if operation is None:
             operation = operations.order_by("-PCHK_ID").first()
-        if retry_checkout_reference is not None:
-            if (
-                operation is None
+        ended = operation is not None and cls.can_retry(payment, operation)
+        if (
+            retry_checkout_reference is not None
+            and (
+                not ended
                 or operation.PCHK_OPERATION_REFERENCE != retry_checkout_reference
-                or not cls.can_retry(payment, operation)
-            ):
-                return payment, operation, False
-
+            )
+        ):
+            return payment, operation, False
+        if ended:
             # Retain Maya evidence while freeing the single open operation slot.
             if operation.PCHK_STATE == PaymentCheckoutSession.State.READY:
                 operation.PCHK_STATE = PaymentCheckoutSession.State.SUPERSEDED
@@ -285,23 +294,68 @@ class CheckoutService:
         ])
         return locked, valid_relationships
 
+    @staticmethod
+    def _refresh_from_maya(
+        user,
+        payment,
+        operation,
+    ):
+        """Apply Maya's current answer to the stored purchase before it is used again."""
+        reconcile_merchant_plus_payment(user)
+        payment.refresh_from_db()
+        operation.refresh_from_db()
+
     @classmethod
     def create_checkout(
         cls,
         user,
         *,
         retry_checkout_reference=None,
+        start_over_checkout_reference=None,
     ):
-        """Create once or resume checkout while leaving payment and fulfilment untouched."""
+        """Create once, resume after checking Maya, or replace a checkout Maya has closed."""
         PaymentService.require_merchant(user)
         if not cls.is_enabled():
             raise PermissionDenied("Merchant Plus checkout is not enabled.")
+        replaced_reference = start_over_checkout_reference or retry_checkout_reference
         payment, operation, reserved = cls._reserve(
             user,
-            retry_checkout_reference=retry_checkout_reference,
+            retry_checkout_reference=replaced_reference,
         )
+        can_open = True
+        if (
+            not reserved
+            and operation is not None
+            and operation.PCHK_STATE == PaymentCheckoutSession.State.READY
+        ):
+            # Maya can close a hosted link before its expected lifetime ends.
+            cls._refresh_from_maya(user, payment, operation)
+            if operation.PCHK_OPERATION_REFERENCE == start_over_checkout_reference:
+                # Never hand back the link that the merchant asked to replace.
+                can_open = False
+                if cls.can_start_over(payment, operation):
+                    try:
+                        MayaCheckoutService.request_cancellation(
+                            mode=payment.PYMT_MODE,
+                            payment_id=operation.PCHK_PROVIDER_SESSION_ID,
+                        )
+                    except MayaConfigurationError:
+                        raise CheckoutUnavailable() from None
+                    cls._refresh_from_maya(user, payment, operation)
+            if cls.can_retry(payment, operation):
+                previous = operation
+                payment, operation, reserved = cls._reserve(
+                    user,
+                    retry_checkout_reference=previous.PCHK_OPERATION_REFERENCE,
+                )
+                can_open = True
         if not reserved:
-            return cls._response(payment, operation, created=False)
+            return cls._response(
+                payment,
+                operation,
+                created=False,
+                can_open=can_open,
+            )
         try:
             checkout = MayaCheckoutService.create_checkout(
                 mode=payment.PYMT_MODE,
@@ -358,17 +412,17 @@ class CheckoutService:
             or operation.PCHK_LAST_ERROR == "provider_identity_conflict"
         ):
             raise CheckoutConflict()
-        if retry_checkout_reference is not None:
+        if replaced_reference is not None:
             payment.refresh_from_db()
         return cls._response(payment, operation, created=True)
 
     @classmethod
-    def can_resume(
+    def can_start_over(
         cls,
         payment,
         operation,
     ):
-        """Apply the shared payment, checkout identity, and URL-release rules."""
+        """Offer cancellation only for an identified checkout with no submitted payment."""
         if operation is None:
             return False
         try:
@@ -384,13 +438,20 @@ class CheckoutService:
                 "provider_identity_conflict",
                 "ownership_requires_review",
             }
-            and timezone.now() < operation.PCHK_CREATED_AT + cls.MAYA_CHECKOUT_LIFETIME
-            and operation.PCHK_PROVIDER_STATUS in {
-                "",
-                "PENDING_TOKEN",
-                "PENDING_PAYMENT",
-            }
+            and operation.PCHK_PROVIDER_STATUS in cls.UNPAID_MAYA_STATUSES
             and MayaCheckoutService.is_checkout_id(operation.PCHK_PROVIDER_SESSION_ID)
+        )
+
+    @classmethod
+    def can_resume(
+        cls,
+        payment,
+        operation,
+    ):
+        """Apply the shared payment, checkout identity, and URL-release rules."""
+        return (
+            cls.can_start_over(payment, operation)
+            and timezone.now() < operation.PCHK_CREATED_AT + cls.MAYA_CHECKOUT_LIFETIME
             and MayaCheckoutService.is_safe_checkout_url(operation.PCHK_CHECKOUT_URL)
         )
 
@@ -431,6 +492,7 @@ class CheckoutService:
         operation,
         *,
         created,
+        can_open=True,
     ):
         """Present only the owner's resumable checkout or safe waiting instructions."""
         checkout_state = operation.PCHK_STATE if operation is not None else None
@@ -441,7 +503,7 @@ class CheckoutService:
         check_after_seconds = 5
         if checkout_state == PaymentCheckoutSession.State.READY:
             check_after_seconds = None
-            if cls.can_resume(payment, operation):
+            if can_open and cls.can_resume(payment, operation):
                 session_id = operation.PCHK_PROVIDER_SESSION_ID
                 checkout_url = operation.PCHK_CHECKOUT_URL
                 next_action = "open_checkout"

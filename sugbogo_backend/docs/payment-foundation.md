@@ -162,6 +162,33 @@ reconciliation. Local elapsed time alone cannot authorize replacement. The
 general Plus status endpoint exposes the owner's pending references and states
 without the hosted URL.
 
+### Checking Maya before reuse, and starting over
+
+Maya can close a hosted link before SugboGo's one-hour estimate. A ready checkout
+is therefore reconciled with Maya before its URL is returned again:
+
+| Maya's answer | Result |
+| --- | --- |
+| Still pending | `200` with the same URL, or `202` after one hour |
+| Cancelled, failed, or expired | `201` with a new checkout |
+| Paid | `202`; the payment is recorded and fulfilment is dispatched |
+| No usable answer | `503` or `409`; no URL and no new checkout |
+
+Maya can keep a payment pending after its link stops working. For that case the
+status endpoint returns `checkout_start_over_reference`, and the checkout endpoint
+accepts it as `start_over_checkout_reference`. The server reconciles, asks Maya to
+cancel the payment if it is unpaid, and reconciles again. Only a final unpaid
+status from that second lookup permits a replacement. Otherwise it returns `202`
+with `next_action=wait` and no URL. The cancellation response is never used as
+evidence. A payment that is being authenticated or processed is not cancelled.
+Repeating a start-over request returns the replacement and does not cancel it.
+
+On January 3, 2027, Sandbox moved unpaid `PENDING_TOKEN` checkouts to
+`PAYMENT_CANCELLED`, both before and after the hosted page was opened. A second
+cancellation returned HTTP `400`. Cancelling `PENDING_PAYMENT` is documented by
+Maya but was not exercised.
+[Maya Cancel Payment](https://developers.maya.ph/reference/cancelv1paymentviaidviapostmethod)
+
 Outbound HTTP uses verified TLS, 3.05-second connect and 10-second read
 timeouts, a 64 KiB response limit, and disabled redirects. Only recognizable
 pre-creation Maya validation or authentication errors are classified as
@@ -371,7 +398,7 @@ Responses retain `success`, `message`, `data`. Safe data contains `payment_id`,
 | HTTP | Meaning |
 | --- | --- |
 | 201 | A new provider session was saved as ready; next_action=open_checkout. |
-| 200 | Existing ready checkout reused, including its exact tokenized URL. |
+| 200 | Existing ready checkout reused after Maya reports it pending, including its exact tokenized URL. |
 | 202 | Creating/creation_unknown; next_action=wait, URL/session=null, check after 5 seconds. |
 | 409 | Paid access active, paid purchase awaiting fulfilment/review, changed ownership, or unsafe replacement. |
 | 502 | Validated definite provider rejection; operation=creation_failed, Payment still pending. |
@@ -413,9 +440,9 @@ before network I/O. The view opts out of ATOMIC_REQUESTS so enabling that settin
 later cannot silently hold the reservation open during provider I/O. Callers of
 the domain orchestrator must likewise not wrap it in an outer transaction.
 
-Ready sessions are reused regardless of elapsed local time or browser closure.
-Expired/completed sessions are not replaced in this task. Replacement requires a
-later authoritative recovery workflow. An older open operation takes precedence
+Browser closure does not end a ready session. Replacement requires a final unpaid
+status from Maya, as described under "Checking Maya before reuse, and starting
+over". An older open operation takes precedence
 over any historical failed operation.
 
 Read/connect timeouts, connection interruptions (including TLS/stream failures),
