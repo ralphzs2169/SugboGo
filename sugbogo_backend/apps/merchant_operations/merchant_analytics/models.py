@@ -5,6 +5,8 @@ from django.db import models
 
 from apps.business.models import Business
 
+from .repeated_concern_models import BusinessRepeatedConcern  # noqa: F401
+
 
 class PaidMerchantPlusEntitlement(models.Model):
     """Link a protected paid purchase to its first successfully activated access period."""

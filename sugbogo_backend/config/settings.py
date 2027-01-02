@@ -301,6 +301,19 @@ try:
 except ValueError:
     raise ImproperlyConfigured("GEMINI_SENTIMENT_SHADOW_BUSINESS_IDS must contain positive integer IDs.") from None
 
+# Repeated concerns (Merchant Plus). Off by default; an empty business list means nobody.
+REPEATED_CONCERNS_ENABLED = _environment_bool("REPEATED_CONCERNS_ENABLED", default=False)
+try:
+    REPEATED_CONCERNS_BUSINESS_IDS = frozenset(
+        int(value.strip()) for value in os.getenv("REPEATED_CONCERNS_BUSINESS_IDS", "").split(",") if value.strip()
+    )
+    if any(value <= 0 for value in REPEATED_CONCERNS_BUSINESS_IDS):
+        raise ValueError
+except ValueError:
+    raise ImproperlyConfigured("REPEATED_CONCERNS_BUSINESS_IDS must contain positive integer IDs.") from None
+# The timer only looks for due businesses; the daily limits decide whether Gemini is called.
+REPEATED_CONCERNS_CHECK_SECONDS = 300
+
 
 # Product-defined Metro Cebu urban-core scope for Explorer origin autocomplete.
 # It covers Cebu City, Mandaue, Lapu-Lapu/Mactan, and the adjacent urban
@@ -746,6 +759,12 @@ if TRANSIT_GRAPH_PUBLICATION_ENABLED:
         and not EXPERIMENTAL_ITINERARY_DEVELOPMENT_GRAPH_ENABLED
     ):
         CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "x-transit-base-revision")
+
+if REPEATED_CONCERNS_ENABLED:
+    CELERY_BEAT_SCHEDULE["schedule-repeated-concerns"] = {
+        "task": "apps.merchant_operations.merchant_analytics.tasks.schedule_repeated_concerns",
+        "schedule": float(REPEATED_CONCERNS_CHECK_SECONDS),
+    }
 
 if MAYA_WEBHOOK_ENABLED:
     CELERY_BEAT_SCHEDULE["recover-maya-events"] = {
