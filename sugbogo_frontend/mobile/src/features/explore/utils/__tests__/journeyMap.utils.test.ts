@@ -66,6 +66,32 @@ describe("journey map geometry", () => {
       ).toEqual(["left"]);
     });
 
+    it("covers a stop before the pin of a landmark, but is not left out", () => {
+      const pin = landmarkPinBox({ point: { x: 200, y: 285 } });
+      const surround = {
+        ...space,
+        // Every side is taken: the landmark is above, and a stop is below.
+        landmarks: [pin],
+        dots: [
+          markerBox({ x: 200, y: 330 }, { width: 16, above: 8, below: 8 }),
+        ],
+        pictures: [
+          markerBox({ x: 100, y: 320 }, { width: 36, above: 50 }),
+          markerBox({ x: 300, y: 320 }, { width: 36, above: 50 }),
+        ],
+      };
+      expect(arrangeBubbles([bubble], surround)).toEqual(["below"]);
+      expect(
+        arrangeBubbles([bubble], {
+          ...surround,
+          pictures: [
+            ...surround.pictures,
+            markerBox({ x: 200, y: 350 }, { width: 36, above: 20 }),
+          ],
+        }),
+      ).toEqual(["above"]);
+    });
+
     it("prefers covering a little of the route to running off the screen", () => {
       const nearEdge = { x: 345, y: 300 };
       const picture = markerBox({ x: 270, y: 320 }, { width: 36, above: 50 });
@@ -173,6 +199,49 @@ describe("journey map geometry", () => {
       expect(
         placeLandmarks(Array(6).fill(landmark), { covers: [], visible }),
       ).toContain(null);
+    });
+
+    it("keeps a name off the icon of a place that is not named", () => {
+      const passed = {
+        ...landmark,
+        point: { x: 200, y: 250 },
+        pin: PASSING_PIN,
+        isUnnamed: true,
+      };
+      expect(
+        placeLandmarks([landmark, passed], { covers: [], visible }),
+      ).toEqual([{ x: 0, y: 0.5 }, null]);
+    });
+
+    it("raises a name that would touch the small icon next to its own pin", () => {
+      // The business covers the left, a bubble the space below, a passed place the right.
+      const business = markerBox({ x: 175, y: 305 }, { width: 36, above: 50 });
+      const passed = {
+        ...landmark,
+        point: { x: 246, y: 280 },
+        pin: PASSING_PIN,
+        isUnnamed: true,
+      };
+      const below = markerBox(landmark.point, {
+        width: 300,
+        above: 0,
+        below: 60,
+      });
+      const [anchor] = placeLandmarks([landmark, passed], {
+        covers: [business, below],
+        visible,
+      });
+      expect(anchor).toEqual({ x: 0.5, y: 1, lift: 14 });
+      expect(landmarkNameSpace(anchor!).bottom).toBe(
+        landmarkNameSpace({ x: 0.5, y: 1 }).bottom + 14,
+      );
+      // Above the business, it would read as the name of the business.
+      expect(
+        placeLandmarks([landmark], {
+          covers: [markerBox(landmark.point, { width: 36, above: 50 }), below],
+          visible,
+        })[0]?.lift,
+      ).toBeUndefined();
     });
 
     it("covers the route line only when allowed and nothing else is free", () => {

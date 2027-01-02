@@ -35,6 +35,7 @@ import {
   screenUnprojector,
   validCoordinate,
   type BubbleSide,
+  type LandmarkAnchor,
 } from "../../utils/journeyMap.utils";
 import { rideLandmarks, spotLandmark } from "../../utils/itinerarySpot.utils";
 import { journeyWalks, type WalkingPath } from "../../utils/walkingPath.utils";
@@ -45,7 +46,7 @@ import type {
 } from "../../types/experimentalItinerary.types";
 
 export type JourneyMapStep = {
-  kind: "ride" | "transfer" | "access" | "egress";
+  kind: "ride" | "transfer" | "access" | "egress" | "arrival";
   index: number;
 };
 const DOT_SIZE = 16;
@@ -83,8 +84,10 @@ const ARROW_LINE_WIDTH = 1.75;
 /** Added to a color to fade the rides that are not selected. */
 const FADED_ALPHA = "59";
 /**
- * Both platforms hide Google's place names, so that only this trip's landmarks
- * show. Street names are darker than on other maps because they cross the route.
+ * Google's place and area names are hidden, because the app cannot tell where
+ * they are and would draw this trip's names over them. Street names stay, as
+ * passengers need them to find a corner. They are darker than on other maps
+ * because they cross the route.
  */
 export const JOURNEY_MAP_STYLE: MapStyleElement[] = [
   ...ANDROID_LIGHT_MAP_STYLE,
@@ -92,6 +95,16 @@ export const JOURNEY_MAP_STYLE: MapStyleElement[] = [
     featureType: "road",
     elementType: "labels.text.fill",
     stylers: [{ color: "#5f6b73" }],
+  },
+  {
+    featureType: "administrative",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
+  },
+  {
+    featureType: "landscape",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
   },
 ];
 /** Lay out a bubble so that its pointer meets the stop on any side. */
@@ -428,9 +441,9 @@ export default function ExperimentalItineraryMap({
   );
   /** Where the names of the selected step's landmarks go, once they have space. */
   const [landmarkPlaces, setLandmarkPlaces] = useState<
-    Record<string, { x: number; y: number } | null>
+    Record<string, LandmarkAnchor | null>
   >({});
-  /** The landmark whose name the passenger asked for, even where it covers something. */
+  /** The landmark that the passenger tapped for its name, which shows even without free space. */
   const [namedLandmark, setNamedLandmark] = useState<string | null>(null);
   /** The arrows that fit on each ride's line at the current zoom. */
   const [arrows, setArrows] = useState<ItineraryCoordinate[][][]>([]);
@@ -536,6 +549,7 @@ export default function ExperimentalItineraryMap({
     let points: ItineraryCoordinate[] | undefined;
     if (selectedStep?.kind === "ride")
       points = itinerary.ride_legs[selectedStep.index]?.geometry;
+    else if (selectedStep?.kind === "arrival") points = [itinerary.destination];
     else if (selectedWalkLine?.length) points = selectedWalkLine;
     if (points)
       points = [
@@ -655,15 +669,18 @@ export default function ExperimentalItineraryMap({
         },
       ];
       const line = lines.flatMap((path) => sampleLine(path.map(project)));
-      const names = selectedLandmarks.map(({ name, location, isPassing }) => ({
-        point: project(location),
-        ...landmarkSize(name),
-        pin: isPassing ? PASSING_PIN : undefined,
+      const names = selectedLandmarks.map((landmark) => ({
+        point: project(landmark.location),
+        ...landmarkSize(landmark.name, true),
+        pin: landmark.isPassing ? PASSING_PIN : undefined,
+        // The steps already name the places a ride passes.
+        isUnnamed: landmark.isPassing && landmark.id !== namedLandmark,
         // The place to get ready is always near the line, and its name matters most.
-        canCoverRide: selectedStep?.kind === "ride" && !isPassing,
+        canCoverRide: selectedStep?.kind === "ride" && !landmark.isPassing,
       }));
       const sides = arrangeBubbles(bubbles, {
-        dots: [...stops, ...names.map(landmarkPinBox)],
+        dots: [...stops, ...names.filter(({ pin }) => pin).map(landmarkPinBox)],
+        landmarks: names.filter(({ pin }) => !pin).map(landmarkPinBox),
         pictures,
         line,
         visible,
@@ -697,6 +714,7 @@ export default function ExperimentalItineraryMap({
   }, [
     labels,
     selectedLandmarks,
+    namedLandmark,
     startsAtCurrentLocation,
     selectedStep,
     showLabels,
@@ -842,11 +860,14 @@ export default function ExperimentalItineraryMap({
           location={location}
           visible={isSameStep(step, selectedStep)}
           quiet={isPassing}
+          hasBacking
           zIndex={isPassing ? MARKER_LAYER.passing : MARKER_LAYER.landmark}
           nameZIndex={MARKER_LAYER.landmark}
           anchor={
-            landmarkPlaces[id] ??
-            (id === namedLandmark ? { x: 0.5, y: 1 } : null)
+            isPassing && id !== namedLandmark
+              ? null
+              : (landmarkPlaces[id] ??
+                (id === namedLandmark ? { x: 0.5, y: 1 } : null))
           }
           onPress={() =>
             setNamedLandmark((current) => (current === id ? null : id))

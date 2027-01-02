@@ -8,6 +8,7 @@ import {
   landmarkLines,
   landmarkNameSpace,
   PASSING_PIN,
+  type LandmarkAnchor,
 } from "../../utils/journeyMap.utils";
 import LandmarkIcon from "./LandmarkIcon";
 
@@ -20,10 +21,12 @@ const TEXT_OUTLINE = [-1.5, 0, 1.5].flatMap((x) =>
 );
 
 /** Estimate the size of a landmark's name, which is enough to find it a place. */
-export function landmarkSize(name: string) {
+export function landmarkSize(name: string, hasBacking = false) {
   const lines = landmarkLines(name);
   return {
-    width: 8 + Math.max(...lines.map((line) => line.length)) * 6.6,
+    width:
+      (hasBacking ? 16 : 8) +
+      Math.max(...lines.map((line) => line.length)) * 6.6,
     height: 4 + lines.length * LANDMARK_LINE_HEIGHT,
   };
 }
@@ -34,6 +37,7 @@ export default function LandmarkMarker({
   location,
   visible = true,
   quiet = false,
+  hasBacking = false,
   anchor,
   zIndex,
   nameZIndex = zIndex,
@@ -44,13 +48,15 @@ export default function LandmarkMarker({
   visible?: boolean;
   /** Show a landmark that the ride only passes, without competing with the stops. */
   quiet?: boolean;
+  /** Put the name on white, where it can cross the map's street names. */
+  hasBacking?: boolean;
   /** The point of the name that faces the landmark, or null to hide only the name. */
-  anchor: { x: number; y: number } | null;
+  anchor: LandmarkAnchor | null;
   zIndex: number;
   nameZIndex?: number;
   onPress: () => void;
 }) {
-  const place = anchor ?? { x: 0.5, y: 1 };
+  const place: LandmarkAnchor = anchor ?? { x: 0.5, y: 1 };
   const space = landmarkNameSpace(place, quiet ? PASSING_PIN : LANDMARK_PIN);
   return (
     <>
@@ -81,8 +87,8 @@ export default function LandmarkMarker({
       <SnapshotMapMarker
         testID="journey-landmark-label"
         coordinate={location}
-        anchor={place}
-        snapshotKey={`${name}:${place.x}:${place.y}`}
+        anchor={{ x: place.x, y: place.y }}
+        snapshotKey={`${name}:${place.x}:${place.y}:${place.lift ?? 0}`}
         tappable={false}
         opacity={visible && anchor ? 1 : 0}
         zIndex={nameZIndex}
@@ -95,9 +101,10 @@ export default function LandmarkMarker({
             paddingBottom: space.bottom,
           }}
         >
-          <OutlinedName
+          <LandmarkName
             name={name}
             quiet={quiet}
+            hasBacking={hasBacking}
             align={place.x === 0 ? "left" : place.x === 1 ? "right" : "center"}
           />
         </View>
@@ -105,22 +112,26 @@ export default function LandmarkMarker({
     </>
   );
 }
-/** Outline text in white, as the map does, so that it reads without a card. */
-function OutlinedName({
+/** Outline the name in white, as the map does, unless it has its own backing. */
+function LandmarkName({
   name,
   quiet,
+  hasBacking,
   align,
 }: {
   name: string;
   quiet: boolean;
+  hasBacking: boolean;
   align: "left" | "center" | "right";
 }) {
   const text = landmarkLines(name).join("\n");
   const weight = quiet ? "medium" : "bold";
   const style = { lineHeight: LANDMARK_LINE_HEIGHT, textAlign: align };
   return (
-    <View className="p-0.5">
-      {TEXT_OUTLINE.map(([left, top]) => (
+    <View
+      className={hasBacking ? "rounded-md bg-white px-1.5 py-0.5" : "p-0.5"}
+    >
+      {(hasBacking ? [] : TEXT_OUTLINE).map(([left, top]) => (
         <AppText
           key={`${left}:${top}`}
           weight={weight}
