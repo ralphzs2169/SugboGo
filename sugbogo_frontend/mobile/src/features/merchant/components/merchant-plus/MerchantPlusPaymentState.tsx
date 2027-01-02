@@ -95,8 +95,7 @@ const STATUS = {
   active: {
     badge: "Access active",
     title: "Merchant Plus is active",
-    description:
-      "Peer comparisons, specialty trends, and visit timing are ready in Analytics.",
+    description: "All your Plus reports are ready in Analytics.",
     icon: "check-circle-outline",
     tone: "success",
     animation: approvedAnimation,

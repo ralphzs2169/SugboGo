@@ -117,6 +117,7 @@ export function AnalyticsHeatmapSkeleton() {
   );
 }
 
+/** Covers the summary only; the report keeps its own "Commonly mentioned" section while loading. */
 export function AnalyticsInsightsSkeleton() {
   return (
     <View
@@ -137,12 +138,6 @@ export function AnalyticsInsightsSkeleton() {
           <Skeleton className="h-3 w-3/5 rounded" />
         </View>
         <Skeleton className="h-3 w-28 rounded" />
-      </View>
-      <View className="gap-4 border-t border-border-primary/60 pt-5">
-        <AppText weight="bold" className="text-base text-text-primary">
-          Commonly mentioned
-        </AppText>
-        <AnalyticsRowsSkeleton />
       </View>
     </View>
   );

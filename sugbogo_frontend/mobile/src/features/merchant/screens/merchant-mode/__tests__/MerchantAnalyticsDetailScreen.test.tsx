@@ -17,6 +17,7 @@ import {
   reviewReport,
   specialtyReport,
 } from "../../../__tests__/merchantPlusAnalytics.fixtures";
+import { storedInsightsReport } from "../../../__tests__/merchantAdvancedAnalytics.fixtures";
 import MerchantAnalyticsDetailScreen from "../MerchantAnalyticsDetailScreen";
 import type { PlusDetailKind } from "../../../types/merchantPlusAnalytics.types";
 
@@ -26,6 +27,8 @@ jest.mock("@gorhom/bottom-sheet", () =>
     .analyticsSheetMock(),
 );
 jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  useRouter: () => ({ push: jest.fn() }),
   useIsFocused: () => true,
   useNavigation: () => ({ isFocused: () => true }),
 }));
@@ -34,6 +37,9 @@ jest.mock("../../../api/merchantPlusAnalytics.service", () => ({
   getMerchantPlusPocket: jest.fn(),
   getMerchantPlusSpecialties: jest.fn(),
   getMerchantPlusReviewPerformance: jest.fn(),
+  getMerchantPlusStoredInsights: jest.fn(),
+  getMerchantPlusPeers: jest.fn(),
+  getMerchantPlusProfileTiming: jest.fn(),
 }));
 jest.mock("../../../hooks/business-profile/useMerchantBusinessProfile", () => ({
   __esModule: true,
@@ -92,6 +98,12 @@ describe("lazy Core Plus detail reports", () => {
       .mocked(service.getMerchantPlusReviewPerformance)
       .mockReset()
       .mockResolvedValue(plusSuccess(reviewReport()));
+    jest
+      .mocked(service.getMerchantPlusStoredInsights)
+      .mockReset()
+      .mockResolvedValue(plusSuccess(storedInsightsReport()));
+    jest.mocked(service.getMerchantPlusPeers).mockReset();
+    jest.mocked(service.getMerchantPlusProfileTiming).mockReset();
   });
   afterEach(async () => {
     await cleanup();
@@ -616,6 +628,49 @@ describe("lazy Core Plus detail reports", () => {
     );
     await screen.findByLabelText(/^Recorded saves: 5\./);
   });
+
+  it("opens the free review insights for a restricted merchant", async () => {
+    client.setQueryData(merchantPlusStatusKey(42), plusStatus(false));
+    jest
+      .mocked(service.getMerchantPlusStatus)
+      .mockResolvedValue(plusSuccess(plusStatus(false)));
+    const screen = await renderDetail("review-insights");
+    await screen.findByText("Stored narrative from eligible reviews.");
+    expect(screen.queryByText("Merchant Plus required")).toBeNull();
+  });
+
+  it("opens the free review insights when Plus access cannot be checked", async () => {
+    client.removeQueries({ queryKey: merchantPlusStatusKey(42) });
+    jest.mocked(service.getMerchantPlusStatus).mockResolvedValue({
+      success: false,
+      code: "NETWORK_ERROR",
+      message: "Offline",
+    });
+    const screen = await renderDetail("review-insights");
+    await screen.findByText("Stored narrative from eligible reviews.");
+    expect(screen.queryByText("Unable to check report access")).toBeNull();
+  });
+
+  it.each(["pocket", "specialties", "reviews", "peers", "timing"] as const)(
+    "keeps the %s report locked for a restricted merchant",
+    async (kind) => {
+      client.setQueryData(merchantPlusStatusKey(42), plusStatus(false));
+      jest
+        .mocked(service.getMerchantPlusStatus)
+        .mockResolvedValue(plusSuccess(plusStatus(false)));
+      const screen = await renderDetail(kind);
+      await screen.findByText("Merchant Plus required");
+      for (const request of [
+        service.getMerchantPlusPocket,
+        service.getMerchantPlusSpecialties,
+        service.getMerchantPlusReviewPerformance,
+        service.getMerchantPlusPeers,
+        service.getMerchantPlusProfileTiming,
+      ]) {
+        expect(request).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("recovers a report failure and keeps cached data after a failed refresh", async () => {
     jest.mocked(service.getMerchantPlusPocket).mockResolvedValueOnce({

@@ -55,7 +55,7 @@ const REPORTS: ReportItem[] = [
   },
   {
     title: "Review performance",
-    description: "Review activity, replies, and sentiment",
+    description: "New reviews, reply rate, and reply time",
     icon: "comment-text-outline",
     kind: "reviews",
   },

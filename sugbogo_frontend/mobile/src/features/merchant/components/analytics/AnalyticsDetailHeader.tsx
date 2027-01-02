@@ -87,7 +87,7 @@ export default function AnalyticsDetailHeader({
 export const ANALYTICS_DETAIL_DESCRIPTIONS = {
   pocket: "Recorded saves and saving accounts during the selected dates.",
   specialties: "Vouches added during these dates that still count today.",
-  reviews: "Published review activity, sentiment, and your replies.",
+  reviews: "New reviews, reply rate, and reply time.",
   peers: "Your activity alongside anonymous similar businesses.",
   "review-insights": "A prepared review summary using its own review dates.",
   timing: "Recorded online profile visits by weekday and hour.",
