@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import DataErrorState from "@/shared/components/errors/DataErrorState";
 import useSelectedTransitRecord from "../../hooks/useSelectedTransitRecord";
 import { transitQueryKeys } from "../../hooks/transitQueryKeys";
+import { getDirectionEndpoints } from "../../utils/transitMapPoints";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import useApiErrorNotification from "@/shared/hooks/useApiErrorNotification";
@@ -672,13 +673,15 @@ function TransitWorkspace() {
       ),
     ];
   }, [recentlyCreatedRoutePoints, routeReferencePointsQuery.items]);
+  // Every point is needed only to choose one for a direction. Otherwise they hide the routes.
+  const routeMapPoints = isVariantMode
+    ? routeReferencePoints
+    : getDirectionEndpoints(selectedVariant ? [selectedVariant] : routeVariants);
   const mapTransitPoints =
-    context === TRANSIT_CONTEXTS.ROUTES
-      ? routeReferencePoints
-      : visiblePoints;
+    context === TRANSIT_CONTEXTS.ROUTES ? routeMapPoints : visiblePoints;
   const referenceLayerError =
     context === TRANSIT_CONTEXTS.ROUTES
-      ? routeReferencePointsQuery.error
+      ? isVariantMode && routeReferencePointsQuery.error
       : pointReferenceVariantsQuery.error;
   const retryReferenceLayer =
     context === TRANSIT_CONTEXTS.ROUTES
@@ -830,7 +833,7 @@ function TransitWorkspace() {
           referenceLayerError={referenceLayerError}
           referenceLayerLoading={
             context === TRANSIT_CONTEXTS.ROUTES
-              ? routeReferencePointsQuery.isLoading
+              ? isVariantMode && routeReferencePointsQuery.isLoading
               : context === TRANSIT_CONTEXTS.POINTS && pointReferenceVariantsQuery.isLoading
           }
           isFullscreen={fullscreen.isFullscreen}
