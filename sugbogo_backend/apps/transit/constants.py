@@ -10,6 +10,8 @@ RIDE_METERS_PER_MINUTE = 200.0
 BOARDING_WAIT_MINUTES = 5.0
 # A transfer costs a second wait plus the effort of finding the next jeepney.
 TRANSFER_MINUTES = 10.0
+# A minute on foot feels longer than a minute on a jeepney. Used only to order suggestions.
+WALKING_EFFORT_FACTOR = 1.5
 
 # Ranking costs are expressed in straight-line walking meters.
 STRAIGHT_LINE_WALKING_METERS_PER_MINUTE = WALKING_METERS_PER_MINUTE / WALKING_DETOUR_FACTOR

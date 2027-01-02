@@ -160,6 +160,15 @@ class CoordinateJeepneyJourney:
         )
 
     @property
+    def walking_cost_meters(self) -> float:
+        """Return the part of the ranking cost spent on foot."""
+        return (
+            self.ranking_cost_meters
+            - self.total_ride_distance_meters * RIDE_COST_PER_METER
+            - self.transfer_penalty_meters
+        )
+
+    @property
     def estimated_minutes(self) -> float:
         """Estimate door-to-door time, including the first wait, for comparison only."""
         return self.ranking_cost_meters / STRAIGHT_LINE_WALKING_METERS_PER_MINUTE + BOARDING_WAIT_MINUTES
